@@ -428,71 +428,12 @@ function buildMetricOptions(config) {
     return options;
 }
 
-function extractTeamxPData(matchObj, teamNumber) {
-    if (!matchObj || typeof matchObj !== "object") return null;
-    const teams = matchObj.teams;
-    if (!teams) return null;
-    const num = Number(teamNumber);
-    if (Array.isArray(teams)) {
-        return teams.find(t => {
-            const tNum = t.teamNumber || t.team_number || t.team || String(t.teamKey || "").replace(/\D/g, "");
-            return Number(tNum) === num;
-        }) || null;
-    }
-    if (typeof teams === "object") {
-        return teams[num]
-            || teams[String(num)]
-            || teams[`frc${num}`]
-            || teams[`ftc${num}`]
-            || teams[`frc_${num}`]
-            || null;
-    }
-    return null;
-}
-
-function getTeamxPMetricValue(teamxPData, metricId) {
-    if (!teamxPData) return 0;
-    if (metricId === "score_auto") {
-        return Number(teamxPData.xAutoPost ?? teamxPData.xAuto ?? teamxPData.xAutoPre ?? teamxPData.auto ?? teamxPData.auto_xP ?? teamxPData.auto_exp ?? teamxPData.autoExp ?? 0);
-    }
-    if (metricId === "score_teleop") {
-        return Number(teamxPData.xTelePost ?? teamxPData.xTele ?? teamxPData.xTelePre ?? teamxPData.teleop ?? teamxPData.teleop_xP ?? teamxPData.teleop_exp ?? teamxPData.teleopExp ?? 0);
-    }
-    if (metricId === "score_endgame") {
-        return Number(teamxPData.xEndPost ?? teamxPData.xEnd ?? teamxPData.xEndPre ?? teamxPData.endgame ?? teamxPData.endgame_xP ?? teamxPData.endgame_exp ?? teamxPData.endgameExp ?? 0);
-    }
-    return Number(teamxPData.xpPost ?? teamxPData.xp ?? teamxPData.xpPre ?? teamxPData.xP ?? teamxPData.exp ?? teamxPData.total ?? teamxPData.total_points ?? 0);
-}
-
 function getDatasourceLabel(datasource, isFtc = false) {
     if (datasource === "epa") return t('predictor.statbotics_epa', "Statbotics EPA");
     if (datasource === "xP" || datasource === "exp") return t('alliance-selection.match13_xP', "Match 13 xP");
     if (datasource === "opr") return isFtc ? t('predictor.ftcscout_opr', "FTC Scout OPR") : t('predictor.tba_opr', "TBA OPR");
     if (datasource === "all") return t('rankings.metric.all', "All Sources");
     return t('predictor.scouted_data', "Scouted Data");
-}
-
-function formatMatchKeyToLabel(matchKey) {
-    if (!matchKey) return "Match";
-    const str = String(matchKey).trim();
-    const parts = str.split('_');
-    const compPart = parts.length > 1 ? parts[1].toLowerCase() : str.toLowerCase();
-    if (compPart.startsWith("qm")) {
-        return `QM ${compPart.replace("qm", "")}`;
-    }
-    if (compPart.startsWith("qf")) {
-        const match = compPart.match(/qf(\d+)m(\d+)/);
-        return match ? `QF ${match[1]}-${match[2]}` : compPart.toUpperCase();
-    }
-    if (compPart.startsWith("sf")) {
-        const match = compPart.match(/sf(\d+)m(\d+)/);
-        return match ? `SF ${match[1]}-${match[2]}` : compPart.toUpperCase();
-    }
-    if (compPart.startsWith("f")) {
-        const match = compPart.match(/f(\d+)m(\d+)/);
-        return match ? `Final ${match[2]}` : compPart.toUpperCase();
-    }
-    return compPart.toUpperCase();
 }
 
 function getMatchSortWeightFromEntry(entry) {
@@ -949,7 +890,7 @@ async function renderGraphView(target, config, snapshot, live) {
     }
 
     function updateGraphTypeAvailability() {
-        const isAverages = state.dataView === "averages" || (state.datasource === "epa" || state.datasource === "opr");
+        const isAverages = state.dataView === "averages" || state.datasource === "opr";
         const currentMetric = state.metricMap.get(state.metricId) || state.metrics[0];
         const isCategory = (state.datasource === "scouted") && currentMetric && currentMetric.kind === "category";
 
@@ -998,7 +939,8 @@ async function renderGraphView(target, config, snapshot, live) {
             metricField?.classList.remove("hidden");
             viewField?.classList.remove("hidden");
             prescoutField?.classList.remove("hidden");
-        } else if (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all") {
+        } else if (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all" || state.datasource === "epa") {
+            // These sources have per-match history, so both views apply.
             metricField?.classList.remove("hidden");
             viewField?.classList.remove("hidden");
             prescoutField?.classList.add("hidden");
@@ -1091,7 +1033,7 @@ async function renderGraphView(target, config, snapshot, live) {
     const selectAllTypesBtn = document.getElementById("select-all-graph-types");
     if (selectAllTypesBtn) {
         selectAllTypesBtn.addEventListener("click", () => {
-            const isAverages = state.dataView === "averages" || (state.datasource === "epa" || state.datasource === "opr");
+            const isAverages = state.dataView === "averages" || state.datasource === "opr";
             const allTypes = GRAPH_TYPES.map(g => g.id).filter(id => state.is3D || !isAverages || (id !== "line" && id !== "area"));
             state.selectedGraphTypes = new Set(allTypes);
             document.querySelectorAll(".graph-type-checkbox").forEach(cb => {
@@ -1267,55 +1209,31 @@ async function renderGraphView(target, config, snapshot, live) {
             let series3DMatches = [];
             let series3DAverages = [];
             if (state.datasource && state.datasource !== 'scouted') {
-                if (state.datasource === 'epa' || state.datasource === 'opr') {
-                    output.appendChild(createNotice("3D X/Y/Z axes require multiple distinct metrics. Switch Data Source to Scouted Data, Match 13 xP, or All Sources."));
+                if (state.datasource === 'opr') {
+                    output.appendChild(createNotice("3D X/Y/Z axes require multiple distinct metrics. OPR is a single number per team. Switch Data Source to Scouted Data, Statbotics EPA, Match 13 xP, or All Sources."));
                     if (loading) loading.classList.add("hidden");
                     return;
                 }
-                const sortedSelTeams = selectedTeams.slice().sort((a, b) => Number(a) - Number(b));
-                series3DAverages = sortedSelTeams.map(tNum => {
-                    const tm = state.eventTeamsMap.get(Number(tNum));
-                    const tEntries = entries.filter(e => Number(e.targetTeamNumber || e.teamNumber) === Number(tNum) && (state.includePrescout || !e.isPrescout));
-                    const valFor = (m) => {
-                        if (state.datasource === 'xP' || state.datasource === 'exp') {
-                            let sum = 0, cnt = 0;
-                            (statsHistory.match13History || []).forEach(mo => {
-                                const td = extractTeamxPData(mo, tNum);
-                                if (td) { sum += getTeamxPMetricValue(td, m.id); cnt++; }
-                            });
-                            return cnt > 0 ? sum / cnt : (m.id === 'score_total' ? Number(tm?.xP ?? tm?.exp ?? tm?.match13xP ?? tm?.match13Exp ?? 0) : 0);
-                        }
-                        if (m?.kind === 'count') return tEntries.length;
-                        if (m?.id === 'ext_epa') return Number(tm?.epa ?? 0);
-                        if (m?.id === 'ext_xP' || m?.id === 'ext_exp') return Number(tm?.xP ?? tm?.exp ?? tm?.match13xP ?? tm?.match13Exp ?? 0);
-                        if (m?.id === 'ext_opr') return Number(tm?.opr ?? 0);
-                        if (!tEntries.length) return m.scope === 'total' ? Number(tm?.averagePoints ?? 0) : 0;
-                        let sum = 0, cnt = 0;
-                        tEntries.forEach(e => {
-                            const v = metricValue(e, m, state);
-                            if (v !== null && Number.isFinite(v)) { sum += v; cnt++; }
-                        });
-                        return cnt > 0 ? sum / cnt : 0;
+                const gs = window.ObsidianGraphSources;
+                if (gs) {
+                    const ctx3D = buildSourceContext(mz, selectedTeams);
+                    series3DAverages = gs.build3D(ctx3D, [mx, my, mz], false);
+                    series3DMatches = gs.build3D(ctx3D, [mx, my, mz], true).filter(s => s.points.length > 0);
+                    const teamOf = (s) => Number(String(s.name).replace(/\D/g, ""));
+                    const zOf = (s) => s.points.reduce((acc, p) => acc + p.z, 0) / (s.points.length || 1);
+                    const bySort = (x, y) => {
+                        if (state.sort === "team_asc") return teamOf(x) - teamOf(y);
+                        if (state.sort === "team_desc") return teamOf(y) - teamOf(x);
+                        if (state.sort === "value_asc") return zOf(x) - zOf(y);
+                        return zOf(y) - zOf(x);
                     };
-                    return { name: `Team ${tNum}`, points: [{ x: valFor(mx), y: valFor(my), z: valFor(mz), label: `${tNum}` }] };
-                });
-                if ((state.datasource === 'xP' || state.datasource === 'exp') && (statsHistory.match13History || []).length) {
-                    series3DMatches = sortedSelTeams.map(tNum => {
-                        const pts = [];
-                        (statsHistory.match13History || []).forEach(mo => {
-                            const td = extractTeamxPData(mo, tNum);
-                            if (!td) return;
-                            const mk = mo.key || mo.matchKey || mo.match_key || mo.match || '';
-                            pts.push({
-                                x: getTeamxPMetricValue(td, mx.id),
-                                y: getTeamxPMetricValue(td, my.id),
-                                z: getTeamxPMetricValue(td, mz.id),
-                                label: `${tNum}`,
-                                matchLabel: mk
-                            });
-                        });
-                        return { name: `Team ${tNum}`, points: pts };
-                    }).filter(s => s.points.length > 0);
+                    series3DAverages = series3DAverages.map(({ key, ...rest }) => rest).sort(bySort);
+                    series3DMatches = series3DMatches.map(({ key, ...rest }) => rest).sort(bySort);
+                }
+                if (!series3DAverages.length && !series3DMatches.length) {
+                    output.appendChild(createNotice("None of the selected teams have data for all three axes."));
+                    if (loading) loading.classList.add("hidden");
+                    return;
                 }
             } else {
                 const fEntries = entries.filter(e => state.selectedTeams.has(Number(e.targetTeamNumber || e.teamNumber)) && (state.includePrescout || !e.isPrescout));
@@ -1364,30 +1282,28 @@ async function renderGraphView(target, config, snapshot, live) {
             return;
         }
 
-        // Non-Scouted / External Datasource Rendering
+        // Non-Scouted / External Datasource Rendering (shared with graphs.js via graph-sources.js)
         if (state.datasource && state.datasource !== "scouted") {
+            const ctx2D = buildSourceContext(metric, selectedTeams);
             selectedGraphTypes.forEach(graphType => {
-                if ((graphType === "line" || graphType === "area") && state.dataView === "averages") {
-                    const typeLabel = graphType === "area" ? "Area" : "Line";
-                    const card = createGraphCard(`${getDatasourceLabel(state.datasource, state.isFtc)} - ${typeLabel}`, null, t(`graphs.${graphType}_not_supported_averages`, `${typeLabel} graphs are not supported for team averages as they require multiple data points across matches. Switch to Match-by-match view to use ${typeLabel} graphs.`));
-                    output.appendChild(card);
+                if (graphType === "density") return; // 3D-only type
+                const isDistribution = graphType === "box" || graphType === "violin" || graphType === "histogram";
+                const viewTitle = (state.dataView === "matches" || isDistribution) ? "Match-by-match" : "Team averages";
+                const cardTitle = `${getDatasourceLabel(state.datasource, state.isFtc)} (${metricLabel}) - ${graphType} (${viewTitle})`;
+                const result = window.ObsidianGraphSources
+                    ? window.ObsidianGraphSources.build(ctx2D, graphType, resolveThemeTokens())
+                    : { notice: "Graph sources failed to load." };
+                if (result.notice) {
+                    output.appendChild(createGraphCard(cardTitle, null, result.notice));
                     return;
                 }
-                if (graphType === "box" || graphType === "violin" || graphType === "histogram") {
-                    const card = createGraphCard(`${getDatasourceLabel(state.datasource, state.isFtc)} - ${graphType}`, null, "Distribution graphs are only supported for Scouted Data.");
-                    output.appendChild(card);
-                    return;
-                }
-
-                const chart = createPlotlyContainer(320);
-                const viewTitle = state.dataView === "matches" ? "Match-by-match" : "Team averages";
-                const cardTitle = (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all")
-                    ? `${getDatasourceLabel(state.datasource, state.isFtc)} (${metricLabel}) - ${graphType} (${viewTitle})`
-                    : `${getDatasourceLabel(state.datasource, state.isFtc)} - ${graphType} (${viewTitle})`;
-                const card = createGraphCard(cardTitle, chart);
-                output.appendChild(card);
-
-                renderNonScoutedGraph(graphType, chart, selectedTeams, state);
+                const chart = createPlotlyContainer(result.layout?.height || 320);
+                output.appendChild(createGraphCard(cardTitle, chart));
+                // One bad chart must not stop the rest (react rejects asynchronously).
+                Promise.resolve().then(() => plotly.react(chart, result.traces, result.layout, PLOTLY_CONFIG)).catch((error) => {
+                    console.error("Graph render failed:", error);
+                    chart.replaceWith(createNotice("This graph could not be drawn."));
+                });
             });
 
             if (loading) loading.classList.add("hidden");
@@ -1558,314 +1474,40 @@ async function renderGraphView(target, config, snapshot, live) {
         }
     }
 
-    function renderNonScoutedGraph(graphType, container, selectedTeams, st) {
-        const theme = resolveThemeTokens();
-
-        if (st.dataView === "matches") {
-            if (st.datasource === "xP" || st.datasource === "exp") {
-                const rawMatch13History = st.statsHistory?.match13History || [];
-                if (!rawMatch13History.length) {
-                    container.appendChild(createNotice(t('graphs.no_match13_data', "No Match 13 match data available for this event.")));
-                    return;
+    // Context for ObsidianGraphSources from the shared snapshot.
+    function buildSourceContext(metric, selectedTeams) {
+        const teamEntries = (teamNumber) => entries.filter(e => Number(e.targetTeamNumber || e.teamNumber) === Number(teamNumber) && (state.includePrescout || !e.isPrescout));
+        const isScoutedMetric = (m) => m && m.kind !== "category" && !String(m.id || "").startsWith("ext_");
+        return {
+            datasource: state.datasource,
+            dataView: state.dataView,
+            metric,
+            metricLabel: metric ? metric.label : "",
+            selectedTeams,
+            teamsMap: state.eventTeamsMap,
+            statsHistory,
+            sort: state.sort,
+            isFtc: state.isFtc,
+            enabled: { epa: state.effectiveUseEpa, xP: state.effectiveUsexP, opr: state.effectiveUseOpr },
+            scoutedMatches(teamNumber) {
+                const m = this.metric;
+                if (!isScoutedMetric(m)) return [];
+                const s = calculateTeamSeries(teamEntries(teamNumber), m, state.config)[0];
+                if (!s) return [];
+                return s.x.map((label, i) => ({ label, sortWeight: getMatchSortWeightFromLabel(label), value: s.y[i] }));
+            },
+            scoutedAverage(teamNumber) {
+                const m = this.metric;
+                if (!isScoutedMetric(m)) return null;
+                const vals = teamEntries(teamNumber).map(e => metricValue(e, m, state.config)).filter(v => typeof v === "number" && Number.isFinite(v));
+                if (vals.length) return vals.reduce((x, y) => x + y, 0) / vals.length;
+                if (window.ObsidianGraphSources?.scopeOf(m) === "total") {
+                    const avg = state.eventTeamsMap.get(Number(teamNumber))?.averagePoints;
+                    return (avg === null || avg === undefined) ? null : Number(avg);
                 }
-                const series = [];
-                selectedTeams.forEach(teamNumber => {
-                    const teamMatches = [];
-                    rawMatch13History.forEach(matchObj => {
-                        const teamData = extractTeamxPData(matchObj, teamNumber);
-                        if (!teamData) return;
-                        const matchKey = matchObj.key || matchObj.matchKey || matchObj.match_key || matchObj.match || "";
-                        const label = formatMatchKeyToLabel(matchKey);
-                        const sortWeight = getMatchSortWeightFromLabel(label);
-                        const value = getTeamxPMetricValue(teamData, st.metricId);
-                        teamMatches.push({ label, value, sortWeight });
-                    });
-                    teamMatches.sort((a, b) => a.sortWeight - b.sortWeight);
-                    if (teamMatches.length > 0) {
-                        series.push({
-                            name: `Team ${teamNumber}`,
-                            x: teamMatches.map(m => m.label),
-                            y: teamMatches.map(m => m.value)
-                        });
-                    }
-                });
-                if (!series.length) {
-                    container.appendChild(createNotice(t('graphs.no_match13_team_data', "No Match 13 match data found for the selected teams.")));
-                    return;
-                }
-                renderPlotlyMultiSeries(container, graphType, series, theme);
-                return;
+                return null;
             }
-
-            if (st.datasource === "all") {
-                const rawMatch13History = st.statsHistory?.match13History || [];
-                const series = [];
-                const metric = st.metricMap.get(st.metricId) || st.metrics[0];
-
-                selectedTeams.forEach(teamNumber => {
-                    const teamEntries = entries.filter(e => Number(e.targetTeamNumber || e.teamNumber) === Number(teamNumber));
-                    const sortedScouted = teamEntries
-                        .filter(e => metricValue(e, metric, st.config) !== null)
-                        .sort((a, b) => {
-                            const weightA = getMatchSortWeightFromEntry(a);
-                            const weightB = getMatchSortWeightFromEntry(b);
-                            if (weightA !== weightB) return weightA - weightB;
-                            return (a.matchNumber || 0) - (b.matchNumber || 0);
-                        });
-
-                    if (sortedScouted.length > 0) {
-                        series.push({
-                            name: `Team ${teamNumber} (Scouted)`,
-                            x: sortedScouted.map((e, idx) => formatMatchLabel(e, idx)),
-                            y: sortedScouted.map(e => metricValue(e, metric, st.config))
-                        });
-                    }
-
-                    if (st.effectiveUsexP && rawMatch13History.length > 0) {
-                        const xPMatches = [];
-                        rawMatch13History.forEach(matchObj => {
-                            const teamData = extractTeamxPData(matchObj, teamNumber);
-                            if (!teamData) return;
-                            const matchKey = matchObj.key || matchObj.matchKey || matchObj.match_key || matchObj.match || "";
-                            const label = formatMatchKeyToLabel(matchKey);
-                            const sortWeight = getMatchSortWeightFromLabel(label);
-                            const value = getTeamxPMetricValue(teamData, st.metricId);
-                            xPMatches.push({ label, value, sortWeight });
-                        });
-                        xPMatches.sort((a, b) => a.sortWeight - b.sortWeight);
-                        if (xPMatches.length > 0) {
-                            series.push({
-                                name: `Team ${teamNumber} (Match 13 xP)`,
-                                x: xPMatches.map(m => m.label),
-                                y: xPMatches.map(m => m.value)
-                            });
-                        }
-                    }
-                });
-
-                if (!series.length) {
-                    container.appendChild(createNotice(t('graphs.no_match_data_teams', "No match data found for the selected teams.")));
-                    return;
-                }
-                renderPlotlyMultiSeries(container, graphType, series, theme);
-                return;
-            }
-        }
-
-        // Averages View
-        const data = selectedTeams.map(teamNumber => {
-            const team = st.eventTeamsMap ? st.eventTeamsMap.get(teamNumber) : null;
-
-            // OPR resolution
-            let oprVal = (team && team.opr !== null && team.opr !== undefined) ? Number(team.opr) : null;
-            if (oprVal === null || isNaN(oprVal) || oprVal === 0) {
-                const oprs = st.statsHistory?.oprs || {};
-                const fallbackOpr = oprs[teamNumber] ?? oprs[String(teamNumber)] ?? oprs[`frc${teamNumber}`] ?? oprs[`ftc${teamNumber}`];
-                if (fallbackOpr !== null && fallbackOpr !== undefined) {
-                    oprVal = Number(fallbackOpr);
-                } else {
-                    oprVal = 0;
-                }
-            }
-
-            // EPA resolution
-            let epaVal = (team && team.epa !== null && team.epa !== undefined) ? Number(team.epa) : 0;
-            if (isNaN(epaVal) || epaVal === 0) {
-                epaVal = Number(team?.statboticsEpa ?? team?.normEpa ?? 0);
-            }
-
-            // xP resolution
-            const rawxP = team?.xP ?? team?.exp ?? team?.match13xP ?? team?.match13Exp;
-            let xPVal = (rawxP !== null && rawxP !== undefined) ? Number(rawxP) : 0;
-            if (isNaN(xPVal) || xPVal === 0) {
-                xPVal = Number(team?.match13_xp ?? team?.match13_xP ?? team?.match13_exp ?? 0);
-            }
-
-            // Scouted points resolution
-            let scoutedAvg = (team && team.averagePoints !== null && team.averagePoints !== undefined) ? Number(team.averagePoints) : null;
-            if (scoutedAvg === null || isNaN(scoutedAvg)) {
-                const metric = st.metricMap?.get(st.metricId) || st.metrics?.[0] || { id: "score_total", kind: "score", scope: "total" };
-                const teamEntries = entries.filter(e => Number(e.targetTeamNumber || e.teamNumber) === Number(teamNumber) && (st.includePrescout || !e.isPrescout));
-                if (teamEntries.length > 0) {
-                    const vals = teamEntries.map(e => metricValue(e, metric, st.config)).filter(v => typeof v === 'number');
-                    scoutedAvg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
-                } else {
-                    scoutedAvg = 0;
-                }
-            }
-
-            return {
-                teamNumber,
-                label: `Team ${teamNumber}`,
-                epa: epaVal,
-                xP: xPVal,
-                opr: oprVal,
-                scouted: scoutedAvg
-            };
-        });
-
-        const dsSortKey = st.datasource === "exp" ? "xP" : st.datasource;
-        const sortField = dsSortKey === "all"
-            ? (st.effectiveUseEpa ? "epa" : (st.effectiveUsexP ? "xP" : (st.effectiveUseOpr ? "opr" : "scouted")))
-            : dsSortKey;
-
-        data.sort((a, b) => {
-            if (st.sort === "team_asc") return a.teamNumber - b.teamNumber;
-            if (st.sort === "team_desc") return b.teamNumber - a.teamNumber;
-            if (st.sort === "value_asc") return a[sortField] - b[sortField];
-            return b[sortField] - a[sortField];
-        });
-
-        const labels = data.map(item => item.label);
-
-        if (graphType === "bar") {
-            if (st.datasource === "epa" && st.effectiveUseEpa) {
-                const trace = {
-                    type: "bar",
-                    orientation: "h",
-                    x: data.map(i => i.epa),
-                    y: labels,
-                    marker: { color: theme.accent },
-                    text: data.map(i => Number(i.epa).toFixed(1)),
-                    textposition: "auto",
-                    hovertemplate: "<b>%{y}</b><br>Statbotics EPA: %{x:.2f}<extra></extra>"
-                };
-                const layout = {
-                    height: Math.max(260, data.length * 32 + 80),
-                    margin: { l: 110, r: 24, t: 15, b: 40 },
-                    paper_bgcolor: "rgba(0,0,0,0)",
-                    plot_bgcolor: "rgba(0,0,0,0)",
-                    font: { color: theme.text },
-                    xaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true },
-                    yaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true }
-                };
-                plotly.react(container, [trace], layout, PLOTLY_CONFIG);
-                return;
-            }
-            if ((st.datasource === "xP" || st.datasource === "exp") && st.effectiveUsexP) {
-                const trace = {
-                    type: "bar",
-                    orientation: "h",
-                    x: data.map(i => i.xP),
-                    y: labels,
-                    marker: { color: theme.accent },
-                    text: data.map(i => Number(i.xP).toFixed(1)),
-                    textposition: "auto",
-                    hovertemplate: "<b>%{y}</b><br>Match 13 xP: %{x:.2f}<extra></extra>"
-                };
-                const layout = {
-                    height: Math.max(260, data.length * 32 + 80),
-                    margin: { l: 110, r: 24, t: 15, b: 40 },
-                    paper_bgcolor: "rgba(0,0,0,0)",
-                    plot_bgcolor: "rgba(0,0,0,0)",
-                    font: { color: theme.text },
-                    xaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true },
-                    yaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true }
-                };
-                plotly.react(container, [trace], layout, PLOTLY_CONFIG);
-                return;
-            }
-            if (st.datasource === "opr" && st.effectiveUseOpr) {
-                const trace = {
-                    type: "bar",
-                    orientation: "h",
-                    x: data.map(i => i.opr),
-                    y: labels,
-                    marker: { color: theme.accent },
-                    text: data.map(i => Number(i.opr).toFixed(1)),
-                    textposition: "auto",
-                    hovertemplate: `<b>%{y}</b><br>${st.isFtc ? 'FTC Scout' : 'TBA'} OPR: %{x:.2f}<extra></extra>`
-                };
-                const layout = {
-                    height: Math.max(260, data.length * 32 + 80),
-                    margin: { l: 110, r: 24, t: 15, b: 40 },
-                    paper_bgcolor: "rgba(0,0,0,0)",
-                    plot_bgcolor: "rgba(0,0,0,0)",
-                    font: { color: theme.text },
-                    xaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true },
-                    yaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true }
-                };
-                plotly.react(container, [trace], layout, PLOTLY_CONFIG);
-                return;
-            }
-            if (st.datasource === "all") {
-                const series = [];
-                series.push({
-                    type: "bar",
-                    name: "Scouted Average",
-                    x: labels,
-                    y: data.map(i => i.scouted),
-                    hovertemplate: "<b>%{x}</b><br>Scouted: %{y:.2f}<extra></extra>"
-                });
-                if (st.effectiveUseEpa) {
-                    series.push({
-                        type: "bar",
-                        name: "Statbotics EPA",
-                        x: labels,
-                        y: data.map(i => i.epa),
-                        hovertemplate: "<b>%{x}</b><br>Statbotics EPA: %{y:.2f}<extra></extra>"
-                    });
-                }
-                if (st.effectiveUsexP) {
-                    series.push({
-                        type: "bar",
-                        name: "Match 13 xP",
-                        x: labels,
-                        y: data.map(i => i.xP),
-                        hovertemplate: "<b>%{x}</b><br>Match 13 xP: %{y:.2f}<extra></extra>"
-                    });
-                }
-                if (st.effectiveUseOpr) {
-                    series.push({
-                        type: "bar",
-                        name: st.isFtc ? "FTC Scout OPR" : "TBA OPR",
-                        x: labels,
-                        y: data.map(i => i.opr),
-                        hovertemplate: `<b>%{x}</b><br>${st.isFtc ? 'FTC Scout' : 'TBA'} OPR: %{y:.2f}<extra></extra>`
-                    });
-                }
-                const layout = {
-                    height: 340,
-                    margin: { l: 55, r: 20, t: 30, b: 65 },
-                    paper_bgcolor: "rgba(0,0,0,0)",
-                    plot_bgcolor: "rgba(0,0,0,0)",
-                    font: { color: theme.text },
-                    xaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true, tickangle: -45 },
-                    yaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true },
-                    barmode: "group",
-                    legend: { orientation: "h", y: 1.1, x: 0.5, xanchor: "center" }
-                };
-                plotly.react(container, series, layout, PLOTLY_CONFIG);
-                return;
-            }
-        }
-
-        if (graphType === "scatter") {
-            const series = [];
-            if (st.datasource === "scouted" || st.datasource === "all") {
-                series.push({ type: "scatter", name: "Scouted Average", x: labels, y: data.map(i => i.scouted), mode: "markers", marker: { size: 8 } });
-            }
-            if ((st.datasource === "epa" || st.datasource === "all") && st.effectiveUseEpa) {
-                series.push({ type: "scatter", name: "Statbotics EPA", x: labels, y: data.map(i => i.epa), mode: "markers", marker: { size: 8 } });
-            }
-            if ((st.datasource === "xP" || st.datasource === "exp" || st.datasource === "all") && st.effectiveUsexP) {
-                series.push({ type: "scatter", name: "Match 13 xP", x: labels, y: data.map(i => i.xP), mode: "markers", marker: { size: 8 } });
-            }
-            if ((st.datasource === "opr" || st.datasource === "all") && st.effectiveUseOpr) {
-                series.push({ type: "scatter", name: st.isFtc ? "FTC Scout OPR" : "TBA OPR", x: labels, y: data.map(i => i.opr), mode: "markers", marker: { size: 8 } });
-            }
-            const layout = {
-                height: 340,
-                margin: { l: 55, r: 20, t: 30, b: 65 },
-                paper_bgcolor: "rgba(0,0,0,0)",
-                plot_bgcolor: "rgba(0,0,0,0)",
-                font: { color: theme.text },
-                xaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true, tickangle: -45 },
-                yaxis: { gridcolor: theme.grid, zerolinecolor: theme.grid, automargin: true },
-                legend: { orientation: "h", y: 1.1, x: 0.5, xanchor: "center" }
-            };
-            plotly.react(container, series, layout, PLOTLY_CONFIG);
-        }
+        };
     }
 
     function renderPlotlyMultiSeries(container, graphType, seriesList, theme) {

@@ -166,6 +166,17 @@ function initMetricOptions(state) {
             { id: "score_teleop", label: t('alliance-selection.teleop_xP', "Teleop xP"), kind: "score", scope: "teleop" },
             { id: "score_endgame", label: t('alliance-selection.endgame_xP', "Endgame xP"), kind: "score", scope: "endgame" }
         ];
+    } else if (state.datasource === "epa") {
+        metrics = [
+            { id: "score_total", label: t('graphs.epa_total', "Total EPA"), kind: "score", scope: "total" },
+            { id: "score_auto", label: t('graphs.epa_auto', "Auto EPA"), kind: "score", scope: "auto" },
+            { id: "score_teleop", label: t('graphs.epa_teleop', "Teleop EPA"), kind: "score", scope: "teleop" },
+            { id: "score_endgame", label: t('graphs.epa_endgame', "Endgame EPA"), kind: "score", scope: "endgame" }
+        ];
+    } else if (state.datasource === "opr") {
+        metrics = [
+            { id: "score_total", label: t('graphs.opr_total', "OPR"), kind: "score", scope: "total" }
+        ];
     } else if (state.datasource === "all") {
         metrics = [
             { id: "score_total", label: t('graphs.total_points', "Total points"), kind: "score", scope: "total" },
@@ -373,7 +384,8 @@ function toggleFieldsForDatasource(state) {
         metricField?.classList.remove("hidden");
         prescoutField?.classList.remove("hidden");
         initMetricOptions(state);
-    } else if (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all") {
+    } else if (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all" || state.datasource === "epa") {
+        // These sources have per-match history, so both views apply.
         viewField?.classList.remove("hidden");
         metricField?.classList.remove("hidden");
         prescoutField?.classList.add("hidden");
@@ -382,6 +394,8 @@ function toggleFieldsForDatasource(state) {
         viewField?.classList.add("hidden");
         metricField?.classList.add("hidden");
         prescoutField?.classList.add("hidden");
+        initMetricOptions(state);
+        // OPR is one number per team, so only Team averages apply.
         state.dataView = "averages";
         if (viewSelect) {
             viewSelect.value = "averages";
@@ -539,7 +553,7 @@ function initTeamSelection(state) {
 }
 
 function updateGraphTypeAvailability(state) {
-    const isAverages = state.dataView === "averages" || (state.datasource === "epa" || state.datasource === "opr");
+    const isAverages = state.dataView === "averages" || state.datasource === "opr";
     const disableLineArea = isAverages && !state.is3D;
     const countBadge = document.getElementById("graph-type-selected-count");
 
@@ -585,7 +599,7 @@ function initGraphTypeControls(state) {
 
     if (selectAllBtn) {
         selectAllBtn.addEventListener("click", () => {
-            const isAverages = state.dataView === "averages" || (state.datasource === "epa" || state.datasource === "opr");
+            const isAverages = state.dataView === "averages" || state.datasource === "opr";
             const allTypes = GRAPH_TYPES
                 .map((g) => g.id)
                 .filter((id) => (state.is3D || id !== "density") && (state.is3D || !isAverages || (id !== "line" && id !== "area")));
@@ -1007,7 +1021,7 @@ function getVisibleTeams() {
 }
 
 function setGraphTypes(state, types, badge) {
-    const isAverages = state.dataView === "averages" || (state.datasource === "epa" || state.datasource === "opr");
+    const isAverages = state.dataView === "averages" || state.datasource === "opr";
     const filteredTypes = types.filter((t) => (state.is3D || t !== "density") && (state.is3D || !isAverages || (t !== "line" && t !== "area")));
     state.selectedGraphTypes = new Set(filteredTypes);
     document.querySelectorAll(".graph-type-checkbox").forEach((checkbox) => {
@@ -1181,28 +1195,6 @@ function openGraphFullscreen(titleText, sourceChart) {
     });
 }
 
-function extractTeamxPData(matchObj, teamNumber) {
-    if (!matchObj || typeof matchObj !== "object") return null;
-    const teams = matchObj.teams;
-    if (!teams) return null;
-    const num = Number(teamNumber);
-    if (Array.isArray(teams)) {
-        return teams.find(t => {
-            const tNum = t.teamNumber || t.team_number || t.team || String(t.teamKey || "").replace(/\D/g, "");
-            return Number(tNum) === num;
-        }) || null;
-    }
-    if (typeof teams === "object") {
-        return teams[num]
-            || teams[String(num)]
-            || teams[`frc${num}`]
-            || teams[`ftc${num}`]
-            || teams[`frc_${num}`]
-            || null;
-    }
-    return null;
-}
-
 async function generateGraphs(state) {
     const output = document.getElementById("graphs-output");
     const empty = document.getElementById("graphs-empty");
@@ -1254,7 +1246,9 @@ async function generateGraphs(state) {
         const metric = state.metricMap?.get(state.metricId) || state.metrics?.[0] || { label: "Total Points", id: "score_total" };
 
         const targetKey = state.eventKey || (state.settings ? (Obsidianscout.resolveEventKey(state.settings) || "") : "") || "";
-        if (targetKey && (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all") && (!state.statsHistory?.match13History || state.statsHistory.match13History.length === 0)) {
+        const needsxPHistory = (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all") && !(state.statsHistory?.match13History || []).length;
+        const needsEpaHistory = (state.datasource === "epa" || state.datasource === "all") && !(state.statsHistory?.epaHistory || []).length;
+        if (targetKey && (needsxPHistory || needsEpaHistory)) {
             try {
                 const refreshed = await Obsidianscout.request(`/api/stats/history?eventKey=${encodeURIComponent(targetKey)}`);
                 if (refreshed) {
@@ -1265,48 +1259,54 @@ async function generateGraphs(state) {
             }
         }
 
+        const graphCtx = buildGraphSourceContext(state, metric, selectedTeams);
+        const metricLabelText = (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(metric.label) : metric.label;
+
         selectedGraphTypes.forEach((graphType) => {
             if (state.is3D && window.Obsidian3DGraph) {
-                if (state.datasource === "epa" || state.datasource === "opr") {
-                    const card = createGraphCard(`3D ${graphType}`, null, "3D X/Y/Z axes require multiple distinct metrics. Switch Data Source to Scouted Data, Match 13 xP, or All Sources.");
+                if (state.datasource === "opr") {
+                    const card = createGraphCard(`3D ${graphType}`, null, "3D X/Y/Z axes require multiple distinct metrics. OPR is a single number per team. Switch Data Source to Scouted Data, Statbotics EPA, Match 13 xP, or All Sources.");
                     output.appendChild(card);
                     return;
                 }
-                const chart = createPlotlyContainer(460);
-                chart.style.height = "460px";
                 const mx = state.metricMap?.get(state.metricXId) || metric;
                 const my = state.metricMap?.get(state.metricYId) || metric;
                 const mz = state.metricMap?.get(state.metricZId) || metric;
                 const loc = (m) => (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(m.label) : m.label;
-                const card = createGraphCard(`3D ${graphType} (${loc(mx)} \u00D7 ${loc(my)} \u00D7 ${loc(mz)})`, chart);
-                output.appendChild(card);
                 const usePerTeam = (state.dataView === "matches" || graphType === "box" || graphType === "violin" || graphType === "histogram" || graphType === "density");
                 const series3D = build3DSeriesNonScouted(selectedTeams, mx, my, mz, state, usePerTeam);
+                if (!series3D.length) {
+                    output.appendChild(createGraphCard(`3D ${graphType} (${loc(mx)} \u00D7 ${loc(my)} \u00D7 ${loc(mz)})`, null, "None of the selected teams have data for all three axes."));
+                    return;
+                }
+                const chart = createPlotlyContainer(460);
+                chart.style.height = "460px";
+                const card = createGraphCard(`3D ${graphType} (${loc(mx)} \u00D7 ${loc(my)} \u00D7 ${loc(mz)})`, chart);
+                output.appendChild(card);
                 renderObsidian3DCard(chart, graphType, series3D, mx, my, mz);
                 return;
             }
 
-            if ((graphType === "line" || graphType === "area") && state.dataView === "averages") {
-                const typeLabel = graphType === "area" ? "Area" : "Line";
-                const card = createGraphCard(`${getDatasourceLabel(state.datasource, state)} - ${typeLabel}`, null, t(`graphs.${graphType}_not_supported_averages`, `${typeLabel} graphs are not supported for team averages as they require multiple data points across matches. Switch to Match-by-match view to use ${typeLabel} graphs.`));
-                output.appendChild(card);
+            if (graphType === "density") {
+                return; // 3D-only type
+            }
+            const isDistribution = graphType === "box" || graphType === "violin" || graphType === "histogram";
+            const viewTitle = (state.dataView === "matches" || isDistribution) ? "Match-by-match" : "Team averages";
+            const cardTitle = `${getDatasourceLabel(state.datasource, state)} (${metricLabelText}) - ${graphType} (${viewTitle})`;
+            const result = window.ObsidianGraphSources
+                ? window.ObsidianGraphSources.build(graphCtx, graphType, resolveThemeTokens())
+                : { notice: "Graph sources failed to load." };
+            if (result.notice || !window.Plotly) {
+                output.appendChild(createGraphCard(cardTitle, null, result.notice || "Plotly failed to load."));
                 return;
             }
-            if (graphType === "box" || graphType === "violin" || graphType === "histogram") {
-                const card = createGraphCard(`${getDatasourceLabel(state.datasource, state)} - ${graphType}`, null, "Distribution graphs are only supported for Scouted Data.");
-                output.appendChild(card);
-                return;
-            }
-
-            const chart = createPlotlyContainer(320);
-            const viewTitle = state.dataView === "matches" ? "Match-by-match" : "Team averages";
-            const metricLabel = (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(metric.label) : metric.label;
-            const cardTitle = (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all")
-                ? `${getDatasourceLabel(state.datasource, state)} (${metricLabel}) - ${graphType} (${viewTitle})`
-                : `${getDatasourceLabel(state.datasource, state)} - ${graphType} (${viewTitle})`;
-            const card = createGraphCard(cardTitle, chart);
-            output.appendChild(card);
-            renderNonScoutedGraph(graphType, chart, selectedTeams, state);
+            const chart = createPlotlyContainer(result.layout?.height || 320);
+            output.appendChild(createGraphCard(cardTitle, chart));
+            // One bad chart must not stop the rest (react rejects asynchronously).
+            Promise.resolve().then(() => window.Plotly.react(chart, result.traces, result.layout, PLOTLY_CONFIG)).catch((error) => {
+                console.error("Graph render failed:", error);
+                chart.replaceWith(buildNotice("This graph could not be drawn."));
+            });
         });
 
         if (loading) {
@@ -1398,43 +1398,6 @@ async function generateGraphs(state) {
     }
 }
 
-function formatMatchKeyToLabel(matchKey) {
-    if (!matchKey) return "Match";
-    const str = String(matchKey).trim();
-    const parts = str.split('_');
-    const compPart = parts.length > 1 ? parts[1].toLowerCase() : str.toLowerCase();
-    if (compPart.startsWith("qm")) {
-        return `QM ${compPart.replace("qm", "")}`;
-    }
-    if (compPart.startsWith("qf")) {
-        const match = compPart.match(/qf(\d+)m(\d+)/);
-        return match ? `QF ${match[1]}-${match[2]}` : compPart.toUpperCase();
-    }
-    if (compPart.startsWith("sf")) {
-        const match = compPart.match(/sf(\d+)m(\d+)/);
-        return match ? `SF ${match[1]}-${match[2]}` : compPart.toUpperCase();
-    }
-    if (compPart.startsWith("f")) {
-        const match = compPart.match(/f(\d+)m(\d+)/);
-        return match ? `Final ${match[2]}` : compPart.toUpperCase();
-    }
-    return compPart.toUpperCase();
-}
-
-function getTeamxPMetricValue(teamxPData, metricId) {
-    if (!teamxPData) return 0;
-    if (metricId === "score_auto") {
-        return Number(teamxPData.xAutoPost ?? teamxPData.xAuto ?? teamxPData.xAutoPre ?? teamxPData.auto ?? teamxPData.auto_xP ?? teamxPData.auto_exp ?? teamxPData.autoExp ?? 0);
-    }
-    if (metricId === "score_teleop") {
-        return Number(teamxPData.xTelePost ?? teamxPData.xTele ?? teamxPData.xTelePre ?? teamxPData.teleop ?? teamxPData.teleop_xP ?? teamxPData.teleop_exp ?? teamxPData.teleopExp ?? 0);
-    }
-    if (metricId === "score_endgame") {
-        return Number(teamxPData.xEndPost ?? teamxPData.xEnd ?? teamxPData.xEndPre ?? teamxPData.endgame ?? teamxPData.endgame_xP ?? teamxPData.endgame_exp ?? teamxPData.endgameExp ?? 0);
-    }
-    return Number(teamxPData.xpPost ?? teamxPData.xp ?? teamxPData.xpPre ?? teamxPData.xP ?? teamxPData.exp ?? teamxPData.total ?? teamxPData.total_points ?? 0);
-}
-
 function getDatasourceLabel(datasource, state) {
     const isFtc = (window.Obsidianscout && typeof Obsidianscout.getProgram === 'function')
         ? Obsidianscout.getProgram() === "FTC"
@@ -1444,259 +1407,6 @@ function getDatasourceLabel(datasource, state) {
     if (datasource === "opr") return isFtc ? t('predictor.ftcscout_opr', "FTC Scout OPR") : t('predictor.tba_opr', "TBA OPR");
     if (datasource === "all") return t('rankings.metric.all', "All Sources");
     return t('predictor.scouted_data', "Scouted Data");
-}
-
-function renderNonScoutedGraph(graphType, container, selectedTeams, state) {
-    const theme = resolveThemeTokens();
-    const isFtc = (window.Obsidianscout && typeof Obsidianscout.getProgram === 'function')
-        ? Obsidianscout.getProgram() === "FTC"
-        : (state.settings?.program === "FTC");
-    const effectiveUseEpa = !isFtc && state.settings?.useStatboticsEpa;
-    const effectiveUsexP = !isFtc && (state.settings?.useMatch13xP ?? state.settings?.useMatch13Exp);
-    const effectiveUseOpr = state.settings?.useTbaOpr;
-
-    // --- MATCH-BY-MATCH RENDERING ---
-    if (state.dataView === "matches" || forcePerTeamMatches) {
-        if (state.datasource === "xP" || state.datasource === "exp") {
-            const rawMatch13History = state.statsHistory?.match13History || [];
-            if (!rawMatch13History.length) {
-                container.appendChild(buildNotice(t('graphs.no_match13_data', "No Match 13 match data available for this event.")));
-                return;
-            }
-
-            const series = [];
-            selectedTeams.forEach((teamNumber) => {
-                const teamMatches = [];
-                rawMatch13History.forEach((matchObj) => {
-                    const teamData = extractTeamxPData(matchObj, teamNumber);
-                    if (!teamData) return;
-
-                    const matchKey = matchObj.key || matchObj.matchKey || matchObj.match_key || matchObj.match || "";
-                    const label = formatMatchKeyToLabel(matchKey);
-                    const sortWeight = getMatchSortWeightFromLabel(label);
-                    const value = getTeamxPMetricValue(teamData, state.metricId);
-                    teamMatches.push({ label, value, sortWeight });
-                });
-
-                teamMatches.sort((a, b) => a.sortWeight - b.sortWeight);
-
-                if (teamMatches.length > 0) {
-                    series.push({
-                        name: `Team ${teamNumber}`,
-                        x: teamMatches.map(m => m.label),
-                        y: teamMatches.map(m => m.value)
-                    });
-                }
-            });
-
-            if (!series.length) {
-                container.appendChild(buildNotice(t('graphs.no_match13_team_data', "No Match 13 match data found for the selected teams.")));
-                return;
-            }
-
-            if (graphType === "bar") {
-                renderPlotlyMultiBar(container, series);
-            } else if (graphType === "line" || graphType === "scatter" || graphType === "area") {
-                renderPlotlyMultiLine(container, series, { mode: graphType, dataView: "matches" });
-            } else {
-                container.appendChild(buildNotice("Unsupported graph type for Match-by-match view."));
-            }
-            return;
-        }
-
-        if (state.datasource === "all") {
-            const rawMatch13History = state.statsHistory?.match13History || [];
-            const metric = state.metricMap?.get(state.metricId) || state.metrics?.[0] || { label: "Total Points", id: "score_total" };
-            const filteredEntries = getFilteredEntriesForTeams(state);
-
-            const series = [];
-            selectedTeams.forEach((teamNumber) => {
-                // 1. Scouted series
-                const teamEntries = filteredEntries.filter(e => Number(e.targetTeamNumber) === Number(teamNumber));
-                const sortedScouted = teamEntries
-                    .filter(e => metricValue(e, metric, state) !== null)
-                    .sort((a, b) => {
-                        const weightA = getMatchSortWeightFromEntry(a);
-                        const weightB = getMatchSortWeightFromEntry(b);
-                        if (weightA !== weightB) return weightA - weightB;
-                        return (a.matchNumber || 0) - (b.matchNumber || 0);
-                    });
-
-                if (sortedScouted.length > 0) {
-                    series.push({
-                        name: `Team ${teamNumber} (Scouted)`,
-                        x: sortedScouted.map((entry, idx) => {
-                            let level = "QM";
-                            if (entry.isPrescout) level = "Prescout";
-                            else if (entry.isPractice) level = "Practice";
-                            else if (entry.matchKey) {
-                                const parts = entry.matchKey.split('_');
-                                if (parts.length > 1) level = parts[1].replace(/[0-9]/g, "").toUpperCase();
-                            }
-                            return `${level} ${entry.matchNumber || (idx + 1)}`;
-                        }),
-                        y: sortedScouted.map(e => metricValue(e, metric, state))
-                    });
-                }
-
-                // 2. Match 13 xP series
-                if (effectiveUsexP && rawMatch13History.length > 0) {
-                    const xPMatches = [];
-                    rawMatch13History.forEach((matchObj) => {
-                        const teamData = extractTeamxPData(matchObj, teamNumber);
-                        if (!teamData) return;
-
-                        const matchKey = matchObj.key || matchObj.matchKey || matchObj.match_key || matchObj.match || "";
-                        const label = formatMatchKeyToLabel(matchKey);
-                        const sortWeight = getMatchSortWeightFromLabel(label);
-                        const value = getTeamxPMetricValue(teamData, state.metricId);
-                        xPMatches.push({ label, value, sortWeight });
-                    });
-
-                    xPMatches.sort((a, b) => a.sortWeight - b.sortWeight);
-
-                    if (xPMatches.length > 0) {
-                        series.push({
-                            name: `Team ${teamNumber} (Match 13 xP)`,
-                            x: xPMatches.map(m => m.label),
-                            y: xPMatches.map(m => m.value)
-                        });
-                    }
-                }
-            });
-
-            if (!series.length) {
-                container.appendChild(buildNotice(t('graphs.no_match_data_teams', "No match data found for the selected teams.")));
-                return;
-            }
-
-            if (graphType === "bar") {
-                renderPlotlyMultiBar(container, series);
-            } else if (graphType === "line" || graphType === "scatter" || graphType === "area") {
-                renderPlotlyMultiLine(container, series, { mode: graphType, dataView: "matches" });
-            } else {
-                container.appendChild(buildNotice("Unsupported graph type for Match-by-match view."));
-            }
-        }
-    }
-
-    // --- TEAM AVERAGES RENDERING ---
-    // 1. Build the data series
-    const data = selectedTeams.map(teamNumber => {
-        const team = state.eventTeamsMap ? state.eventTeamsMap.get(teamNumber) : null;
-        return {
-            teamNumber,
-            label: `Team ${teamNumber}`,
-            epa: team ? (team.epa !== null && team.epa !== undefined ? team.epa : 0) : 0,
-            xP: team ? (team.xP ?? team.exp ?? team.match13xP ?? team.match13Exp ?? 0) : 0,
-            opr: team ? (team.opr !== null && team.opr !== undefined ? team.opr : 0) : 0,
-            scouted: team ? (team.averagePoints !== null && team.averagePoints !== undefined ? team.averagePoints : 0) : 0
-        };
-    });
-
-    // 2. Sort the data based on state.sort
-    const dsSortKey = state.datasource === "exp" ? "xP" : state.datasource;
-    const sortField = dsSortKey === "all"
-        ? (effectiveUseEpa ? "epa" : (effectiveUsexP ? "xP" : (effectiveUseOpr ? "opr" : "scouted")))
-        : dsSortKey;
-
-    data.sort((a, b) => {
-        if (state.sort === "team_asc") return a.teamNumber - b.teamNumber;
-        if (state.sort === "team_desc") return b.teamNumber - a.teamNumber;
-        if (state.sort === "value_asc") return a[sortField] - b[sortField];
-        return b[sortField] - a[sortField]; // value_desc
-    });
-
-    const labels = data.map(item => item.label);
-
-    if (graphType === "bar") {
-        if (state.datasource === "epa" && effectiveUseEpa) {
-            const series = data.map(item => ({ label: item.label, value: item.epa }));
-            renderPlotlyBar(container, series, { orientation: "h" });
-        } else if ((state.datasource === "xP" || state.datasource === "exp") && effectiveUsexP) {
-            const series = data.map(item => ({ label: item.label, value: item.xP }));
-            renderPlotlyBar(container, series, { orientation: "h" });
-        } else if (state.datasource === "opr" && effectiveUseOpr) {
-            const series = data.map(item => ({ label: item.label, value: item.opr }));
-            renderPlotlyBar(container, series, { orientation: "h" });
-        } else if (state.datasource === "all") {
-            const series = [];
-            series.push({
-                name: "Scouted Average",
-                x: labels,
-                y: data.map(item => item.scouted)
-            });
-            if (effectiveUseEpa) {
-                series.push({
-                    name: "Statbotics EPA",
-                    x: labels,
-                    y: data.map(item => item.epa)
-                });
-            }
-            if (effectiveUsexP) {
-                series.push({
-                    name: "Match 13 xP",
-                    x: labels,
-                    y: data.map(item => item.xP)
-                });
-            }
-            if (effectiveUseOpr) {
-                series.push({
-                    name: isFtc ? "FTC Scout OPR" : "TBA OPR",
-                    x: labels,
-                    y: data.map(item => item.opr)
-                });
-            }
-            renderPlotlyMultiBar(container, series, { dataView: "averages" });
-        }
-        return;
-    }
-
-    if (graphType === "line" || graphType === "area") {
-        const typeLabel = graphType === "area" ? "Area" : "Line";
-        container.appendChild(buildNotice(t(`graphs.${graphType}_not_supported_averages`, `${typeLabel} graphs are not supported for team averages as they require multiple data points across matches. Switch to Match-by-match view to use ${typeLabel} graphs.`)));
-        return;
-    }
-
-    if (graphType === "scatter") {
-        const series = [];
-        if (state.datasource === "scouted" || state.datasource === "all") {
-            series.push({
-                name: "Scouted Average",
-                x: labels,
-                y: data.map(item => item.scouted)
-            });
-        }
-        if (state.datasource === "epa" || state.datasource === "all") {
-            if (effectiveUseEpa) {
-                series.push({
-                    name: "Statbotics EPA",
-                    x: labels,
-                    y: data.map(item => item.epa)
-                });
-            }
-        }
-        if (state.datasource === "xP" || state.datasource === "exp" || state.datasource === "all") {
-            if (effectiveUsexP) {
-                series.push({
-                    name: "Match 13 xP",
-                    x: labels,
-                    y: data.map(item => item.xP)
-                });
-            }
-        }
-        if (state.datasource === "opr" || state.datasource === "all") {
-            if (effectiveUseOpr) {
-                series.push({
-                    name: isFtc ? "FTC Scout OPR" : "TBA OPR",
-                    x: labels,
-                    y: data.map(item => item.opr)
-                });
-            }
-        }
-        renderPlotlyMultiLine(container, series, { mode: "scatter", dataView: "averages" });
-        return;
-    }
 }
 
 function getMatchSortWeightFromEntry(entry) {
@@ -1805,7 +1515,7 @@ function renderGraphType(graphType, container, entries, metric, state) {
             renderPlotlyBar(container, series, { orientation: "h" });
             return;
         }
-        if (state.dataView === "matches" || forcePerTeamMatches) {
+        if (state.dataView === "matches") {
             const series = buildTeamSeries(entries, metric, state);
             renderPlotlyMultiBar(container, series);
             return;
@@ -2251,11 +1961,6 @@ function sortTeamStats(stats, sort) {
     return stats.sort((a, b) => b.value - a.value);
 }
 
-function isMatchingEvent(keyA, keyB) {
-    if (!keyA || !keyB) return false;
-    return String(keyA).trim().toLowerCase() === String(keyB).trim().toLowerCase();
-}
-
 function buildTeamSeries(entries, metric, state) {
     if (state.dataView === "averages") {
         const stats = sortTeamStats(buildTeamStats(entries, metric, state), state.sort);
@@ -2619,26 +2324,6 @@ function renderObsidian3DCard(container, graphType, series, mx, my, mz) {
     window.Obsidian3DGraph.render(container, cfg);
 }
 
-function resolveTeamExternalMetric3D(teamNumber, metric, state) {
-    const team = state.eventTeamsMap ? state.eventTeamsMap.get(Number(teamNumber)) : null;
-    if (!metric || !metric.id) return 0;
-    if (metric.id === "ext_epa") return Number(team?.epa ?? 0);
-    if (metric.id === "ext_xP" || metric.id === "ext_exp") {
-        const rawHistory = state.statsHistory?.match13History || [];
-        let sum = 0, cnt = 0;
-        rawHistory.forEach((matchObj) => {
-            const td = extractTeamxPData(matchObj, teamNumber);
-            if (!td) return;
-            sum += getTeamxPMetricValue(td, "score_total");
-            cnt++;
-        });
-        if (cnt > 0) return sum / cnt;
-        return Number(team?.xP ?? team?.exp ?? team?.match13xP ?? team?.match13Exp ?? 0);
-    }
-    if (metric.id === "ext_opr") return Number(team?.opr ?? 0);
-    return 0;
-}
-
 function resolveEntryOrTeamMetric3D(entry, teamNumber, metric, state) {
     if (metric && typeof metric.id === "string" && metric.id.startsWith("ext_")) {
         return resolveTeamExternalMetric3D(teamNumber, metric, state);
@@ -2700,76 +2385,70 @@ function build3DSeriesScouted(entries, mx, my, mz, state, forcePerTeamMatches = 
     }));
 }
 
-function build3DSeriesNonScouted(selectedTeams, mx, my, mz, state, forcePerTeamMatches = false) {
-    const rawHistory = state.statsHistory?.match13History || [];
-    if ((state.datasource === "xP" || state.datasource === "exp") && (state.dataView === "matches" || (forcePerTeamMatches && rawHistory.length > 0))) {
-        return selectedTeams.map((teamNumber) => {
-            const pts = [];
-            rawHistory.forEach((matchObj) => {
-                const td = extractTeamxPData(matchObj, teamNumber);
-                if (!td) return;
-                const matchKey = matchObj.key || matchObj.matchKey || matchObj.match_key || matchObj.match || "";
-                const label = formatMatchKeyToLabel(matchKey);
-                pts.push({
-                    x: getTeamxPMetricValue(td, mx.id),
-                    y: getTeamxPMetricValue(td, my.id),
-                    z: getTeamxPMetricValue(td, mz.id),
-                    label: `${teamNumber}`,
-                    matchLabel: label,
-                    sortWeight: getMatchSortWeightFromLabel(label)
-                });
-            });
-            pts.sort((a, b) => a.sortWeight - b.sortWeight);
-            return { name: `Team ${teamNumber}`, points: pts };
-        }).filter((s) => s.points.length > 0);
-    }
+// Context for ObsidianGraphSources: what this page knows about teams, external stats and scouted entries.
+function buildGraphSourceContext(state, metric, selectedTeams) {
+    const isFtc = (window.Obsidianscout && typeof Obsidianscout.getProgram === 'function')
+        ? Obsidianscout.getProgram() === "FTC"
+        : (state.settings?.program === "FTC");
+    const entries = getFilteredEntriesForTeams(state);
+    const entriesFor = (teamNumber) => entries.filter((e) => Number(e.targetTeamNumber) === Number(teamNumber));
+    const isScoutedMetric = (m) => m && m.kind !== "category" && !String(m.id || "").startsWith("ext_");
+    return {
+        datasource: state.datasource,
+        dataView: state.dataView,
+        metric,
+        metricLabel: (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(metric.label) : metric.label,
+        selectedTeams,
+        teamsMap: state.eventTeamsMap,
+        statsHistory: state.statsHistory,
+        sort: state.sort,
+        isFtc,
+        enabled: {
+            epa: !isFtc && Boolean(state.settings?.useStatboticsEpa),
+            xP: !isFtc && Boolean(state.settings?.useMatch13xP ?? state.settings?.useMatch13Exp),
+            opr: Boolean(state.settings?.useTbaOpr)
+        },
+        scoutedMatches(teamNumber) {
+            const m = this.metric;
+            if (!isScoutedMetric(m)) return [];
+            const s = buildTeamSeries(entriesFor(teamNumber), m, Object.assign({}, state, { dataView: "matches" }))[0];
+            if (!s) return [];
+            return s.x.map((label, i) => ({ label, sortWeight: getMatchSortWeightFromLabel(label), value: s.y[i] }));
+        },
+        scoutedAverage(teamNumber) {
+            const m = this.metric;
+            if (!isScoutedMetric(m)) return null;
+            const vals = entriesFor(teamNumber).map((e) => metricValue(e, m, state)).filter((v) => typeof v === "number" && Number.isFinite(v));
+            if (vals.length) return vals.reduce((a, b) => a + b, 0) / vals.length;
+            if (window.ObsidianGraphSources?.scopeOf(m) === "total") {
+                const team = state.eventTeamsMap ? state.eventTeamsMap.get(Number(teamNumber)) : null;
+                const avg = team?.averagePoints;
+                return (avg === null || avg === undefined) ? null : Number(avg);
+            }
+            return null;
+        }
+    };
+}
 
-    if (state.datasource === "all" && (state.dataView === "matches" || forcePerTeamMatches)) {
-        const filtered = getFilteredEntriesForTeams(state);
-        const byTeam = build3DSeriesScouted(filtered, mx, my, mz, state, true);
+// An "ext_*" metric's value for one team, or null when that source has nothing for the team.
+function resolveTeamExternalMetric3D(teamNumber, metric, state) {
+    const sources = window.ObsidianGraphSources;
+    if (!sources || !metric?.id) return null;
+    const source = metric.id === "ext_epa" ? "epa" : (metric.id === "ext_opr" ? "opr" : "xP");
+    return sources.teamValue(buildGraphSourceContext(state, metric, [teamNumber]), source, teamNumber);
+}
+
+function build3DSeriesNonScouted(selectedTeams, mx, my, mz, state, forcePerTeamMatches = false) {
+    const perMatch = state.dataView === "matches" || forcePerTeamMatches;
+    if (state.datasource === "all" && perMatch) {
+        const byTeam = build3DSeriesScouted(getFilteredEntriesForTeams(state), mx, my, mz, state, true);
         if (byTeam.length > 0) return byTeam;
     }
-
-    const filteredEntries = state.datasource === "all" ? getFilteredEntriesForTeams(state) : [];
-    const teamRows = selectedTeams.map((teamNumber) => {
-        const team = state.eventTeamsMap ? state.eventTeamsMap.get(Number(teamNumber)) : null;
-        const teamEntries = filteredEntries.filter(e => Number(e.targetTeamNumber) === Number(teamNumber));
-
-        const avgxPMetric = (metricId) => {
-            let sum = 0, cnt = 0;
-            rawHistory.forEach((matchObj) => {
-                const td = extractTeamxPData(matchObj, teamNumber);
-                if (!td) return;
-                sum += getTeamxPMetricValue(td, metricId);
-                cnt++;
-            });
-            if (cnt > 0) return sum / cnt;
-            if (metricId === "score_total") return Number(team?.xP ?? team?.exp ?? team?.match13xP ?? team?.match13Exp ?? 0);
-            return 0;
-        };
-
-        const avgScoutedMetric = (m) => {
-            if (m?.kind === "count") return teamEntries.length;
-            if (!teamEntries.length) return m?.scope === "total" ? Number(team?.averagePoints ?? 0) : 0;
-            let sum = 0, cnt = 0;
-            teamEntries.forEach((e) => {
-                const v = metricValue(e, m, state);
-                if (v !== null && Number.isFinite(v)) { sum += v; cnt++; }
-            });
-            return cnt > 0 ? sum / cnt : 0;
-        };
-
-        const valFor = (m) => {
-            if (state.datasource === "xP" || state.datasource === "exp") return avgxPMetric(m.id);
-            if (m?.id?.startsWith("ext_")) return resolveTeamExternalMetric3D(teamNumber, m, state);
-            return avgScoutedMetric(m);
-        };
-        return { team: Number(teamNumber), x: valFor(mx), y: valFor(my), z: valFor(mz) };
-    });
-
-    teamRows.sort((a, b) => compare3DTeamsBySort(a.team, a.z, b.team, b.z, state.sort));
-    return teamRows.map((item) => ({
-        name: `Team ${item.team}`,
-        points: [{ x: item.x, y: item.y, z: item.z, label: `${item.team}` }]
-    }));
+    const sources = window.ObsidianGraphSources;
+    if (!sources) return [];
+    const series = sources.build3D(buildGraphSourceContext(state, mz, selectedTeams), [mx, my, mz], perMatch);
+    const teamOf = (s) => Number(String(s.name).replace(/\D/g, ""));
+    const zOf = (s) => (s.points.length === 1 ? s.points[0].z : s.points.reduce((a, p) => a + p.z, 0) / s.points.length);
+    series.sort((a, b) => compare3DTeamsBySort(teamOf(a), zOf(a), teamOf(b), zOf(b), state.sort));
+    return series.map(({ key, ...rest }) => rest);
 }

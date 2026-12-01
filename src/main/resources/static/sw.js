@@ -197,6 +197,7 @@ const ASSETS = [
     '/js/compare.js',
     '/js/data-validation.js',
     '/js/graphs.js',
+    '/js/graph-sources.js',
     '/js/events.js',
     '/js/teams.js',
     '/js/rankings.js',
