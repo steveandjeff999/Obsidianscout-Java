@@ -94,6 +94,7 @@ import {
     initTheme,
     wireThemeToggle,
     applyCustomTheme,
+    applyCustomFont,
     toggleThemeMode,
     bindThemeToggleButtons
 } from './layout/theme.js';
@@ -411,6 +412,7 @@ window.Obsidianscout = {
     resetCachesForUser,
     initTheme,
     wireThemeToggle,
+    applyCustomFont,
     applyNavLayout,
     formatTimestamp,
     getDeviceTimezone,
@@ -579,6 +581,7 @@ export {
     resetCachesForUser,
     initTheme,
     wireThemeToggle,
+    applyCustomFont,
     applyNavLayout,
     formatTimestamp,
     getDeviceTimezone,

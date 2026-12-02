@@ -494,6 +494,59 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
+    function wirePersonalFontWidget() {
+        const fontSelect = document.getElementById("personal-font-preset");
+        const customWrap = document.getElementById("personal-custom-font-wrap");
+        const customInput = document.getElementById("personal-custom-font");
+        const customApply = document.getElementById("personal-custom-font-apply");
+        if (!fontSelect) return;
+
+        const savedPreset = Obsidianscout.safeGetItem("obsidian-font-preset") || "default";
+        const savedCustom = Obsidianscout.safeGetItem("obsidian-custom-font") || "";
+        fontSelect.value = savedPreset;
+        if (customInput) customInput.value = savedCustom;
+
+        function syncCustomWrap(preset) {
+            if (customWrap) {
+                customWrap.classList.toggle("hidden", preset !== "custom");
+            }
+        }
+        syncCustomWrap(savedPreset);
+
+        fontSelect.addEventListener("change", (e) => {
+            const val = e.target.value;
+            Obsidianscout.safeSetItem("obsidian-font-preset", val);
+            syncCustomWrap(val);
+            const customName = customInput ? customInput.value : savedCustom;
+            if (typeof Obsidianscout.applyCustomFont === "function") {
+                Obsidianscout.applyCustomFont(val, customName);
+            }
+            Obsidianscout.showToast("Font preference updated", "success");
+        });
+
+        function applyCustomInput() {
+            if (!customInput) return;
+            const raw = customInput.value.trim();
+            Obsidianscout.safeSetItem("obsidian-custom-font", raw);
+            if (typeof Obsidianscout.applyCustomFont === "function") {
+                Obsidianscout.applyCustomFont(fontSelect.value, raw);
+            }
+            Obsidianscout.showToast("Custom font applied", "success");
+        }
+
+        if (customApply) {
+            customApply.addEventListener("click", applyCustomInput);
+        }
+        if (customInput) {
+            customInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyCustomInput();
+                }
+            });
+        }
+    }
+
     // Initialize personal setting dropdown
     const personalDisplaySelect = document.getElementById("personal-team-display");
     if (personalDisplaySelect) {
@@ -944,5 +997,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     wirePersonalReviewBeforeSubmitPrefWidget();
     wireLowBandwidthPrefWidget();
     wirePersonalNavLayoutWidget();
+    wirePersonalFontWidget();
     wirePersonalTutorialPrefWidget(me);
 });

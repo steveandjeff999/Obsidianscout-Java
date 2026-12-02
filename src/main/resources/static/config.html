@@ -277,6 +277,44 @@
 
                     </div>
 
+                    <div class="field">
+
+                        <label for="personal-font-preset" data-i18n="config.font_family">Site Font</label>
+
+                        <select id="personal-font-preset">
+
+                            <option value="default">Default (Site Type)</option>
+
+                            <option value="ibm-plex-sans">IBM Plex Sans</option>
+
+                            <option value="roboto">Roboto</option>
+
+                            <option value="system">System Default</option>
+
+                            <option value="newsreader">Newsreader (Serif)</option>
+
+                            <option value="ibm-plex-mono">IBM Plex Mono</option>
+
+                            <option value="custom">Custom Font...</option>
+
+                        </select>
+
+                        <div id="personal-custom-font-wrap" class="hidden" style="margin-top: 8px;">
+
+                            <div style="display: flex; gap: 8px; align-items: center;">
+
+                                <input id="personal-custom-font" type="text" placeholder="e.g. Segoe UI, Inter, Arial" style="flex: 1;" />
+
+                                <button id="personal-custom-font-apply" class="btn" type="button" style="padding: 8px 14px; font-size: 13px;">Apply</button>
+
+                            </div>
+
+                        </div>
+
+                        <p class="notice mt-6" style="margin-bottom: 0;">Choose a built-in font or enter a custom font installed on your device.</p>
+
+                    </div>
+
                 </div>
 
                 <div id="personal-local-ai-panel" class="card soft mt-16 hidden" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 16px; border-radius: var(--radius);">

@@ -270,11 +270,55 @@ export function applyCustomTheme(themeOrSettings) {
     }
 }
 
+const FONT_STACKS = {
+    "ibm-plex-sans": "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif",
+    "roboto": "'Roboto', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Arial, sans-serif",
+    "system": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+    "newsreader": "'Newsreader', Georgia, \"Times New Roman\", serif",
+    "ibm-plex-mono": "'IBM Plex Mono', ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+};
+
+export function sanitizeFontName(name) {
+    if (!name || typeof name !== "string") return "";
+    return name.replace(/['";{}\\]/g, "").trim();
+}
+
+export function applyCustomFont(preset, customName) {
+    const root = document.documentElement;
+    if (!root) return;
+    const p = preset || safeGetItem("obsidian-font-preset") || "default";
+    const c = customName !== undefined ? customName : (safeGetItem("obsidian-custom-font") || "");
+    if (p === "default") {
+        root.style.removeProperty("--font-sans");
+        root.style.removeProperty("--font-serif");
+        return;
+    }
+    let stack = FONT_STACKS[p] || null;
+    if (p === "custom") {
+        const safe = sanitizeFontName(c);
+        if (safe) {
+            const stripped = safe.replace(/\s+(?:Regular|Normal|Book|Roman|Medium|Semi\s*Bold|Demi\s*Bold|Extra\s*Bold|Ultra\s*Bold|Bold|Black|Heavy|Extra\s*Light|Ultra\s*Light|Light|Thin|Italic|Oblique)+$/i, "").trim();
+            const familyList = stripped && stripped.toLowerCase() !== safe.toLowerCase()
+                ? `"${safe}", "${stripped}"`
+                : `"${safe}"`;
+            stack = `${familyList}, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
+        }
+    }
+    if (stack) {
+        root.style.setProperty("--font-sans", stack);
+        root.style.setProperty("--font-serif", stack);
+    } else {
+        root.style.removeProperty("--font-sans");
+        root.style.removeProperty("--font-serif");
+    }
+}
+
 export function initTheme() {
     const saved = safeGetItem("obsidian-theme") || "light";
     const isDark = saved === "dark";
     document.body.classList.toggle("theme-dark", isDark);
     console.log("[Theme] Initialized theme:", saved, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
+    applyCustomFont();
     try {
         const cachedTheme = safeGetItem("obsidian-custom-theme-config");
         if (cachedTheme) {
