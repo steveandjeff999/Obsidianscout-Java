@@ -53,6 +53,7 @@ fun Application.configureRoutes() {
             configRoutes()
             scoutingRoutes()
             analyticsRoutes()
+            insightRoutes()
             eventAndMatchRoutes()
             chatRoutes()
             notificationRoutes()

@@ -1571,7 +1571,7 @@ object IntegrationService {
         body.trim().replace(Regex("\\s+"), " ").take(160).let { if (it.isBlank()) "" else ": $it" }
 
     /** TBA v3 GET. Throws [ApiSourceException] on any non-success answer, including 404 for an unknown event. */
-    private suspend fun tbaGet(settings: ApiSettings, path: String): JsonElement {
+    internal suspend fun tbaGet(settings: ApiSettings, path: String): JsonElement {
         val key = settings.apiKeys.tbaKey
         val response = cachedGet("https://www.thebluealliance.com/api/v3/$path", "tba:$key") {
             header("X-TBA-Auth-Key", key)
@@ -1811,6 +1811,40 @@ object IntegrationService {
             log.warn("Failed to parse Statbotics response: ${e.message}")
             emptyMap()
         }
+    }
+
+    /**
+     * Statbotics v3 GET for [pathAndQuery] (without the leading /v3/). Null when Statbotics has nothing (404);
+     * throws [ApiSourceException] for an unsafe base URL or any other failure.
+     */
+    internal suspend fun statboticsGet(settings: ApiSettings, pathAndQuery: String): JsonElement? {
+        val baseUrl = try {
+            validateExternalApiBaseUrl(settings.statboticsBaseUrl, "https://api.statbotics.io", stripSuffix = "/v3", resolveDns = true)
+        } catch (error: Exception) {
+            throw ApiSourceException("Unsafe Statbotics URL: ${error.message}")
+        }
+        val response = cachedGet("$baseUrl/v3/$pathAndQuery", "statbotics") {
+            header(HttpHeaders.Accept, "application/json")
+        }
+        if (response.status == HttpStatusCode.NotFound) return null
+        if (!response.status.isSuccess()) {
+            throw ApiSourceException("Statbotics HTTP ${response.status.value} for /$pathAndQuery${errorDetail(response.body)}")
+        }
+        if (response.body.isBlank()) return null
+        return JsonSupport.json.parseToJsonElement(response.body)
+    }
+
+    /** One team's Match 13 season xP with its rank among rated teams, from the cached season list. */
+    internal data class Match13SeasonXp(val xp: Double, val rank: Int, val teamCount: Int)
+
+    /** Null when there's no Match 13 key or the team has no rating that season. */
+    internal suspend fun match13SeasonXp(settings: ApiSettings, year: Int, teamNumber: Int): Match13SeasonXp? {
+        val key = settings.apiKeys.match13Key
+        if (key.isBlank()) return null
+        val ratings = fetchMatch13SeasonRatings(settings, key, year)
+        val rating = ratings[teamNumber] ?: return null
+        val rank = 1 + ratings.values.count { it.xp > rating.xp }
+        return Match13SeasonXp(rating.xp, rank, ratings.size)
     }
 
     suspend fun syncEpaOprHistory(settings: ApiSettings, eventKey: String) {
@@ -2533,7 +2567,7 @@ object IntegrationService {
      * path) give an empty array; any other failure throws [ApiSourceException] so bad credentials or a
      * wrong event code show up in the sync status instead of looking like an empty event.
      */
-    private suspend fun fetchFirstJson(settings: ApiSettings, year: Int, path: String): JsonElement {
+    internal suspend fun fetchFirstJson(settings: ApiSettings, year: Int, path: String): JsonElement {
         val user = settings.apiKeys.firstUsername
         val key = settings.apiKeys.firstKey
         if (user.isBlank() || key.isBlank()) {

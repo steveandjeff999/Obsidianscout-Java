@@ -196,6 +196,7 @@ export const PAGE_SEARCH_KEYWORDS = {
     "fcm-settings": ["push notifications", "firebase", "fcm", "notificaciones"],
     "default-configs": ["schema presets", "game config", "form config", "configuraciones predeterminadas"],
     "settings": ["preferences", "config", "dark mode", "theme", "language", "color", "configuracion"],
+    "controller-settings": ["gamepad", "controller", "joystick", "xbox", "playstation", "keyboard", "bindings", "haptics", "rumble", "mando", "control"],
     "backup": ["export", "import", "data sharing", "json export", "copia de seguridad"],
     "migration": ["database migration", "postgres", "sqlite", "transfer", "migracion"],
     "redis-status": ["redis", "cache", "memory", "cluster cache", "failover", "estado de redis"],
@@ -271,7 +272,7 @@ export function adjustNavForRole(user) {
                 if (allowedPages && Array.isArray(allowedPages)) {
                     document.querySelectorAll('.sidebar-link[data-page]').forEach((link) => {
                         const page = link.dataset.page;
-                        const bypassPages = ["settings", "login", "index", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
+                        const bypassPages = ["settings", "controller-settings", "login", "index", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
                         if (isAdmin(role) || isSuperAdmin(role)) {
                             bypassPages.push("assignments");
                         }
@@ -346,7 +347,7 @@ export function isMatchPredictionsEnabled() {
 
 export function isPageAccessible(page, role) {
     if (isSuperAdmin(role)) return true;
-    const bypassPages = ["dashboard", "settings", "login", "index", "theme-editor", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
+    const bypassPages = ["dashboard", "settings", "controller-settings", "login", "index", "theme-editor", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
     if (isAdmin(role)) {
         bypassPages.push("assignments");
     }

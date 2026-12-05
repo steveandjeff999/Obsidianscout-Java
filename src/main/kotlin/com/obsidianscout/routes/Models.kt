@@ -598,7 +598,61 @@ data class MatchPredictionResponse(
     @kotlinx.serialization.json.JsonNames("useMatch13Exp")
     val useMatch13xP: Boolean = false,
     val match13Pred: Match13PredictionDetail? = null,
-    val recencyWeighted: Boolean = false
+    val recencyWeighted: Boolean = false,
+    /** Why the prediction came out the way it did: built from the numbers above by PredictionExplainer. */
+    val explanation: PredictionExplanation? = null
+)
+
+/** One data source's call: alliance totals, who it favors (red, blue or tie) and the margin as a share of the total. */
+@Serializable
+data class PredictionSourceVerdict(
+    /** scouted, epa, xP or opr. */
+    val source: String,
+    val red: Double,
+    val blue: Double,
+    val favored: String,
+    val marginPct: Double
+)
+
+/** How much one robot adds to its alliance's total in one source, and how that compares with the opposing robots. */
+@Serializable
+data class PredictionTeamDriver(
+    val teamNumber: Int,
+    val teamKey: String? = null,
+    val alliance: String,
+    val value: Double,
+    /** This robot's share of its alliance's total, 0..1. */
+    val shareOfAlliance: Double,
+    /** value minus the opposing alliance's per-robot average. */
+    val vsOpponentAverage: Double
+)
+
+/**
+ * A reason to trust the prediction less. kind is one of: no_scouted_data, few_scouted_matches, discrepancy,
+ * sources_disagree, scouting_vs_external (scouting gives a robot a much bigger or smaller share of its alliance
+ * than EPA/xP/OPR does), close_margin, missing_source_data.
+ */
+@Serializable
+data class PredictionCaution(
+    val kind: String,
+    val teamNumber: Int? = null,
+    val teamKey: String? = null,
+    val source: String? = null,
+    val value: Double? = null
+)
+
+@Serializable
+data class PredictionExplanation(
+    /** red, blue, split (sources disagree), tie or none (no data). */
+    val consensus: String,
+    /** high, medium or low. */
+    val confidence: String,
+    /** The source the summary leans on: scouted when both alliances have scouting, otherwise the first external one. */
+    val primarySource: String? = null,
+    val sources: List<PredictionSourceVerdict> = emptyList(),
+    /** Every robot's contribution per source, biggest first. */
+    val drivers: Map<String, List<PredictionTeamDriver>> = emptyMap(),
+    val cautions: List<PredictionCaution> = emptyList()
 )
 
 // ─────────────────────────────────────

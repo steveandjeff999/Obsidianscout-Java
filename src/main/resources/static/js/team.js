@@ -142,7 +142,7 @@ async function loadTeamProfile() {
         if (!foundTeam) {
             if (quiet) return;
             loadingContainer.classList.add("hidden");
-            profileContainer.classList.add("hidden");
+            showSeasonOnly(profileContainer);
             if (notFoundContainer) {
                 const notFoundDesc = document.getElementById("not-found-desc");
                 if (notFoundDesc) {
@@ -179,7 +179,8 @@ async function loadTeamProfile() {
 
         // Hide loading, show profile
         loadingContainer.classList.add("hidden");
-        profileContainer.classList.remove("hidden");
+        if (notFoundContainer) notFoundContainer.classList.add("hidden");
+        profileContainer.classList.remove("hidden", "season-only");
 
         renderHeader();
         renderStats();
@@ -853,7 +854,28 @@ function renderScoutingRecords() {
     });
 }
 
+/**
+ * For a team that isn't at the current event: everything on the profile is about that event except the season
+ * stats, which cover the whole year, so show only the Season tab (opened, which loads it) under the notice.
+ */
+function showSeasonOnly(profileContainer) {
+    const seasonBtn = document.querySelector('.team-tab-btn[data-tab="season"]');
+    if (!seasonBtn) {
+        profileContainer.classList.add("hidden");
+        return;
+    }
+    setupTabs();
+    profileContainer.classList.add("season-only");
+    profileContainer.classList.remove("hidden");
+    seasonBtn.click();
+}
+
+let tabsWired = false;
+
 function setupTabs() {
+    // Called from both the full profile and the season-only view; bind the buttons only once.
+    if (tabsWired) return;
+    tabsWired = true;
     const tabBtns = document.querySelectorAll(".team-tab-btn");
     const contents = document.querySelectorAll(".team-tab-content");
 

@@ -331,7 +331,7 @@ object PredictorService {
                 useTbaOpr = useTbaOpr,
                 match13Pred = match13Pred,
                 recencyWeighted = (redPredictions + bluePredictions).any { it.recencyWeighted }
-            )
+            ).let { it.copy(explanation = PredictionExplainer.explain(it)) }
         }
     }
 
@@ -610,7 +610,7 @@ object PredictorService {
                     useTbaOpr = useTbaOpr,
                     match13Pred = match13Pred,
                     recencyWeighted = (redPredictions + bluePredictions).any { it.recencyWeighted }
-                )
+                ).let { it.copy(explanation = PredictionExplainer.explain(it)) }
             }
         }
         }

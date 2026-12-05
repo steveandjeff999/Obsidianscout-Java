@@ -175,7 +175,7 @@ export async function requireAuth() {
     if (currentPage && settings && PAGE_LIST_ROLES.includes(me.role)) {
         const allowedPages = allowedPagesForRole(me.role, settings);
         if (allowedPages && Array.isArray(allowedPages)) {
-            const bypassPages = ["settings", "login", "index", "dashboard", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
+            const bypassPages = ["settings", "controller-settings", "login", "index", "dashboard", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
             if (isAdmin(me.role) || isSuperAdmin(me.role)) {
                 bypassPages.push("assignments");
             }

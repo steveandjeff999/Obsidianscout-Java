@@ -4,6 +4,7 @@
  */
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
+import { t } from '../base/i18n.js';
 
 function parseHexColor(str) {
     if (!str || typeof str !== 'string') return null;
@@ -313,11 +314,122 @@ export function applyCustomFont(preset, customName) {
     }
 }
 
+const CB_PROFILE_KEY = "obsidian-cb-profile";
+const CB_ALLIANCES_KEY = "obsidian-cb-alliances";
+const CB_PATTERNS_KEY = "obsidian-cb-patterns";
+const CB_PROFILE_CLASSES = ["cb-protanopia", "cb-deuteranopia", "cb-tritanopia", "cb-high-contrast"];
+
+export function getColorblindSettings() {
+    const profile = safeGetItem(CB_PROFILE_KEY) || "off";
+    const safeAlliances = safeGetItem(CB_ALLIANCES_KEY) === "true";
+    const patterns = safeGetItem(CB_PATTERNS_KEY) === "true";
+    return { profile, safeAlliances, patterns };
+}
+
+export function applyColorblindSettings(settings = getColorblindSettings()) {
+    const body = document.body;
+    if (!body) return;
+    CB_PROFILE_CLASSES.forEach((cls) => body.classList.remove(cls));
+    if (settings.profile && settings.profile !== "off") {
+        const cls = `cb-${settings.profile.replace(/_/g, "-")}`;
+        body.classList.add(cls);
+    }
+    body.classList.toggle("cb-safe-alliances", Boolean(settings.safeAlliances));
+    body.classList.toggle("cb-patterns", Boolean(settings.patterns));
+    window.dispatchEvent(new CustomEvent("obsidian:colorblind-changed", { detail: settings }));
+}
+
+export function setColorblindSettings(partial) {
+    const current = getColorblindSettings();
+    const next = { ...current, ...partial };
+    safeSetItem(CB_PROFILE_KEY, next.profile || "off");
+    safeSetItem(CB_ALLIANCES_KEY, String(Boolean(next.safeAlliances)));
+    safeSetItem(CB_PATTERNS_KEY, String(Boolean(next.patterns)));
+    applyColorblindSettings(next);
+    return next;
+}
+
+export function openColorblindModal() {
+    let modal = document.getElementById("obsidian-a11y-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "obsidian-a11y-modal";
+        modal.setAttribute("role", "dialog");
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("aria-labelledby", "obsidian-a11y-title");
+        modal.style.cssText = "position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.55);padding:16px;";
+        modal.innerHTML = `
+            <div style="background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:var(--radius,8px);max-width:440px;width:100%;padding:20px;box-shadow:var(--shadow-hover);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                    <h3 id="obsidian-a11y-title" style="margin:0;font-size:1.05rem;" data-i18n="config.cb_title">Color Vision &amp; Accessibility</h3>
+                    <button type="button" id="a11y-close-btn" aria-label="Close" style="background:transparent;border:1px solid var(--border);color:var(--ink);border-radius:var(--radius-sm,4px);padding:4px 9px;cursor:pointer;">&times;</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:14px;">
+                    <label style="display:flex;flex-direction:column;gap:6px;font-size:0.9rem;">
+                        <span style="font-weight:600;display:inline-flex;align-items:center;gap:4px;"><span data-i18n="config.cb_profile">Color Vision Profile</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Adapts status colors (success/warning/danger) and chart palettes for this device." data-i18n-title="config.cb_profile_tip">info</span></span>
+                        <select id="a11y-profile-select" style="padding:8px 10px;border-radius:var(--radius-sm,4px);border:1px solid var(--border);background:var(--surface-2);color:var(--ink);">
+                            <option value="off" data-i18n="config.cb_profile_off">Standard (Off)</option>
+                            <option value="protanopia" data-i18n="config.cb_profile_protanopia">Protanopia (Red-Weak)</option>
+                            <option value="deuteranopia" data-i18n="config.cb_profile_deuteranopia">Deuteranopia (Green-Weak)</option>
+                            <option value="tritanopia" data-i18n="config.cb_profile_tritanopia">Tritanopia (Blue-Yellow)</option>
+                            <option value="high-contrast" data-i18n="config.cb_profile_high_contrast">High Contrast</option>
+                        </select>
+                    </label>
+                    <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-size:0.9rem;">
+                        <span>
+                            <strong style="display:inline-flex;align-items:center;gap:4px;"><span data-i18n="config.cb_safe_alliances">Colorblind-Safe Alliance Colors</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Uses high-contrast Orange and Blue instead of Red and Blue for alliance badges and predictions." data-i18n-title="config.cb_safe_alliances_tip">info</span></strong>
+                            <small style="color:var(--muted);display:block;" data-i18n="config.cb_safe_alliances_hint">Uses high-contrast Orange &amp; Blue instead of Red &amp; Blue for alliance badges.</small>
+                        </span>
+                        <input type="checkbox" id="a11y-safe-alliances" />
+                    </label>
+                    <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-size:0.9rem;">
+                        <span>
+                            <strong style="display:inline-flex;align-items:center;gap:4px;"><span data-i18n="config.cb_patterns">Always Show Symbols &amp; Patterns</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Adds R/B labels, dashed vs. solid borders, status icons, and distinct chart markers so meaning never relies on color alone." data-i18n-title="config.cb_patterns_tip">info</span></strong>
+                            <small style="color:var(--muted);display:block;" data-i18n="config.cb_patterns_hint">Adds dashed borders, status icons, and R/B cues alongside colors.</small>
+                        </span>
+                        <input type="checkbox" id="a11y-patterns" />
+                    </label>
+                    <div id="a11y-preview-strip" style="display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                        <span style="padding:3px 9px;border-radius:var(--radius-pill,5px);background:var(--alliance-red-surface);color:var(--alliance-red);border:1px solid var(--alliance-red);font-size:0.8rem;font-weight:600;" data-i18n="config.cb_preview_red">Red</span>
+                        <span style="padding:3px 9px;border-radius:var(--radius-pill,5px);background:var(--alliance-blue-surface);color:var(--alliance-blue);border:1px solid var(--alliance-blue);font-size:0.8rem;font-weight:600;" data-i18n="config.cb_preview_blue">Blue</span>
+                        <span style="padding:3px 9px;border-radius:var(--radius-pill,5px);color:var(--success);border:1px solid var(--success);font-size:0.8rem;font-weight:600;" data-i18n="config.cb_preview_ok">OK</span>
+                        <span style="padding:3px 9px;border-radius:var(--radius-pill,5px);color:var(--warning);border:1px solid var(--warning);font-size:0.8rem;font-weight:600;" data-i18n="config.cb_preview_warn">Warn</span>
+                        <span style="padding:3px 9px;border-radius:var(--radius-pill,5px);color:var(--danger);border:1px solid var(--danger);font-size:0.8rem;font-weight:600;" data-i18n="config.cb_preview_alert">Alert</span>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const close = () => { modal.style.display = "none"; };
+        modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+        modal.querySelector("#a11y-close-btn").addEventListener("click", close);
+
+        const profileSel = modal.querySelector("#a11y-profile-select");
+        const safeChk = modal.querySelector("#a11y-safe-alliances");
+        const patChk = modal.querySelector("#a11y-patterns");
+
+        profileSel.addEventListener("change", () => setColorblindSettings({ profile: profileSel.value }));
+        safeChk.addEventListener("change", () => setColorblindSettings({ safeAlliances: safeChk.checked }));
+        patChk.addEventListener("change", () => setColorblindSettings({ patterns: patChk.checked }));
+    }
+
+    const cur = getColorblindSettings();
+    modal.querySelector("#a11y-profile-select").value = cur.profile === "high_contrast" ? "high-contrast" : cur.profile;
+    modal.querySelector("#a11y-safe-alliances").checked = cur.safeAlliances;
+    modal.querySelector("#a11y-patterns").checked = cur.patterns;
+    if (window.Obsidianscout && typeof window.Obsidianscout.applyTranslations === "function") {
+        window.Obsidianscout.applyTranslations();
+    }
+    modal.style.display = "flex";
+}
+
 export function initTheme() {
     const saved = safeGetItem("obsidian-theme") || "light";
     const isDark = saved === "dark";
     document.body.classList.toggle("theme-dark", isDark);
     console.log("[Theme] Initialized theme:", saved, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
+    applyColorblindSettings();
     applyCustomFont();
     try {
         const cachedTheme = safeGetItem("obsidian-custom-theme-config");
@@ -366,6 +478,42 @@ export function bindThemeToggleButtons(root = document) {
             e.stopPropagation();
             toggleThemeMode();
         });
+
+        const parent = button.parentElement;
+        if (parent && !parent.querySelector("[data-action='open-a11y-settings']")) {
+            const label = t("config.cb_title", "Color Vision & Accessibility");
+            const a11yBtn = document.createElement("button");
+            a11yBtn.type = "button";
+            // Strip the theme-toggle marker class so theme-only styling and i18n don't touch it.
+            a11yBtn.className = button.className.replace(/theme-toggle-btn/, "").trim();
+            a11yBtn.setAttribute("data-action", "open-a11y-settings");
+            a11yBtn.setAttribute("title", label);
+            a11yBtn.setAttribute("aria-label", label);
+            const inlineStyle = button.getAttribute("style");
+            if (inlineStyle) a11yBtn.setAttribute("style", inlineStyle);
+            if (button.querySelector("svg")) {
+                // Icon toggle: match it with an icon, plus a text label when the toggle has one
+                // (full sidebar), so the two buttons look alike in every nav layout.
+                a11yBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"></path></svg>`;
+                const toggleText = button.querySelector("span");
+                if (toggleText) {
+                    const span = document.createElement("span");
+                    span.className = toggleText.className;
+                    span.setAttribute("data-i18n", "config.cb_title");
+                    span.textContent = label;
+                    a11yBtn.appendChild(span);
+                }
+            } else {
+                // Text toggle (account dropdown): match it with a text label.
+                a11yBtn.textContent = label;
+            }
+            a11yBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openColorblindModal();
+            });
+            button.insertAdjacentElement("afterend", a11yBtn);
+        }
     });
 }
 

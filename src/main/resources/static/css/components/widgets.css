@@ -156,12 +156,12 @@ body.theme-dark .connection-widget {
 }
 
 .connection-widget.online .status-dot {
-    background: #10b981;
+    background: var(--success);
     box-shadow: none;
 }
 
 .connection-widget.offline .status-dot {
-    background: #c84b31;
+    background: var(--danger);
     animation: dot-pulse 1.6s infinite ease-in-out;
 }
 
@@ -174,11 +174,11 @@ body.theme-dark .connection-widget {
 }
 
 .connection-widget.online .status-text {
-    color: #10b981;
+    color: var(--success);
 }
 
 .connection-widget.offline .status-text {
-    color: #c84b31;
+    color: var(--danger);
 }
 
 /* Spinner and Async Load Error Styles */

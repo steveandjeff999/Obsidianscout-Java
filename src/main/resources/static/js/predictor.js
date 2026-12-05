@@ -504,6 +504,11 @@ function renderPrediction(data) {
     // 5. Build Team Breakdown Lists
     renderTeamList("red-team-list", red.teams, selectedSource, effectiveUseEpa, effectiveUsexP, effectiveUseOpr);
     renderTeamList("blue-team-list", blue.teams, selectedSource, effectiveUseEpa, effectiveUsexP, effectiveUseOpr);
+
+    // 6. Why this prediction
+    if (window.PredictionWhy) {
+        PredictionWhy.render(document.getElementById("prediction-why-card"), data, selectedSource, { isFtc });
+    }
 }
 
 function updateBar(redBarId, blueBarId, redVal, blueVal) {

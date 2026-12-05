@@ -92,7 +92,7 @@ object FtcIntegrationService {
      * Runs an FTC Scout GraphQL query. Values always go in [variables], never into the query text, so an
      * event code can't break or change the query. Throws [FtcSyncException] when there is no data.
      */
-    private suspend fun ftcScoutQuery(query: String, variables: JsonObject = JsonObject(emptyMap())): JsonObject {
+    internal suspend fun ftcScoutQuery(query: String, variables: JsonObject = JsonObject(emptyMap())): JsonObject {
         val response = client.post(FTC_SCOUT_URL) {
             contentType(ContentType.Application.Json)
             setBody(GraphQLRequest(query, variables))
@@ -126,7 +126,7 @@ object FtcIntegrationService {
     @Volatile
     private var seasonTypesCache: Pair<Instant, SeasonTypes>? = null
 
-    private suspend fun seasonTypes(year: Int): SeasonTypes {
+    internal suspend fun seasonTypes(year: Int): SeasonTypes {
         seasonTypesCache?.takeIf { it.first.isAfter(Instant.now().minusSeconds(6 * 3600)) }?.let { return it.second }
         return try {
             val data = ftcScoutQuery(

@@ -679,3 +679,172 @@ body.theme-dark .pit-profile-section {
     font-weight: 600;
     color: var(--ink);
 }
+
+/* ── Season tab (team-season.js) ───────────────────────────────────────── */
+/* A team that isn't at the current event: only the season stats apply (team.js showSeasonOnly). */
+#profile-container.season-only > :not(#tab-season) {
+    display: none;
+}
+
+#not-found-container:not(.hidden) + #profile-container.season-only {
+    margin-top: 20px;
+}
+
+.season-head .field label {
+    font-size: 12px;
+}
+
+.season-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.season-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    font-size: 12px;
+    color: var(--ink);
+}
+
+.season-source .material-symbols-outlined {
+    font-size: 16px;
+}
+
+.season-source-ok .material-symbols-outlined { color: var(--success); }
+.season-source-error .material-symbols-outlined { color: var(--danger); }
+.season-source-empty .material-symbols-outlined,
+.season-source-skipped .material-symbols-outlined { color: var(--muted); }
+
+.season-source-note {
+    color: var(--muted);
+}
+
+.season-tiles .stat-val {
+    font-size: 30px;
+}
+
+.season-tile-sub {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.season-tile-source {
+    margin-top: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.season-rank-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 220px) 1fr minmax(150px, auto);
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.season-rank-row:last-child {
+    border-bottom: none;
+}
+
+.season-rank-label {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.season-rank-bar {
+    height: 8px;
+    background: var(--surface-3);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.season-rank-bar span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: 4px;
+}
+
+.season-rank-value {
+    font-size: 14px;
+    text-align: right;
+}
+
+.season-events-table td {
+    vertical-align: top;
+}
+
+.season-event-meta {
+    margin-top: 2px;
+    font-size: 12px;
+}
+
+.season-row-current td {
+    background: var(--surface-2);
+}
+
+.season-current {
+    font-size: 11px;
+    margin-left: 6px;
+}
+
+.season-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: capitalize;
+    background: var(--surface-3);
+    color: var(--ink);
+}
+
+.season-status-ongoing {
+    background: var(--accent);
+    color: var(--on-primary);
+}
+
+.season-status-upcoming {
+    color: var(--muted);
+}
+
+.season-awards {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+}
+
+.season-award {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.season-award .material-symbols-outlined {
+    color: var(--warning);
+}
+
+@media (max-width: 640px) {
+    .season-rank-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+    }
+
+    .season-rank-value {
+        text-align: left;
+    }
+}

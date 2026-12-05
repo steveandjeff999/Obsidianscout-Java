@@ -455,15 +455,27 @@
 }
 
 .dash-alliance-group.red {
-    background: rgba(239, 68, 68, 0.1);
-    color: #ef4444;
-    border: 1px solid rgba(239, 68, 68, 0.2);
+    background: var(--alliance-red-surface);
+    color: var(--alliance-red);
+    border: 1px solid color-mix(in srgb, var(--alliance-red) 35%, transparent);
 }
 
 .dash-alliance-group.blue {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-    color: var(--accent);
-    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+    background: var(--alliance-blue-surface);
+    color: var(--alliance-blue);
+    border: 1px solid color-mix(in srgb, var(--alliance-blue) 35%, transparent);
+}
+
+body.cb-patterns .dash-alliance-group.red {
+    border-style: dashed;
+    border-width: 1.5px;
+    border-color: var(--alliance-red);
+}
+
+body.cb-patterns .dash-alliance-group.blue {
+    border-style: solid;
+    border-width: 1.5px;
+    border-color: var(--alliance-blue);
 }
 
 .dash-team-pill {
@@ -559,19 +571,19 @@
     border-radius: 50%;
     margin-top: 6px;
     flex-shrink: 0;
-    background: #10b981;
+    background: var(--success);
     box-shadow: none;
 }
 
 .dash-sync-indicator.syncing {
-    background: #f59e0b;
-    box-shadow: 0 0 8px #f59e0b;
+    background: var(--warning);
+    box-shadow: 0 0 8px var(--warning);
     animation: dot-pulse 1s infinite ease-in-out;
 }
 
 .dash-sync-indicator.error {
-    background: #ef4444;
-    box-shadow: 0 0 8px #ef4444;
+    background: var(--danger);
+    box-shadow: 0 0 8px var(--danger);
 }
 
 .dash-sync-text-group {

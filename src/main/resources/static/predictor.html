@@ -429,6 +429,9 @@
                         <div class="winner-name" id="spotlight-opr-winner">-</div>
                         <div class="winner-subtext" id="spotlight-opr-subtext" data-i18n="predictor.no_opr_data_synced">No OPR data synced</div>
                     </div>
+
+                    <!-- Why this prediction (components/prediction-why.js) -->
+                    <div class="card prediction-why hidden" id="prediction-why-card" aria-live="polite"></div>
                 </div>
             </div>
 
@@ -447,6 +450,7 @@
     </div>
 
     <script type="module" src="/js/common.js"></script>
+    <script defer src="/js/components/prediction-why.js"></script>
     <script defer src="/js/predictor.js"></script>
 </body>
 </html>

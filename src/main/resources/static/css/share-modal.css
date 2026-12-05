@@ -227,11 +227,11 @@
     font-weight: 600;
 }
 
-.share-badge-active { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
-.share-badge-expired { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+.share-badge-active { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+.share-badge-expired { background: var(--danger-surface); color: var(--danger); }
 .share-badge-revoked { background: rgba(168, 85, 247, 0.15); color: #a855f7; }
-.share-badge-pin { background: rgba(234, 179, 8, 0.15); color: #eab308; }
-.share-badge-team { background: rgba(59, 130, 246, 0.15); color: #3b82f6; }
+.share-badge-pin { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
+.share-badge-team { background: var(--alliance-blue-surface); color: var(--alliance-blue); }
 .share-badge-alliance { background: rgba(14, 165, 233, 0.15); color: #0ea5e9; }
 
 /* Management Table */

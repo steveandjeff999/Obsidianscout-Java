@@ -970,12 +970,54 @@ document.addEventListener("DOMContentLoaded", async () => {
         loadPasskeys();
     }
 
-    function wirePersonalGamepadSettingsWidget() {
-        const container = document.getElementById("personal-gamepad-settings-container");
-        if (!container) return;
-        if (window.GamepadSettingsUI && typeof window.GamepadSettingsUI.render === "function") {
-            window.GamepadSettingsUI.render(container);
+    function wirePersonalColorblindWidget() {
+        const profileSel = document.getElementById("personal-cb-profile");
+        const alliancesSel = document.getElementById("personal-cb-alliances");
+        const patternsSel = document.getElementById("personal-cb-patterns");
+        if (!profileSel && !alliancesSel && !patternsSel) return;
+
+        function syncFromSettings() {
+            const cur = typeof Obsidianscout.getColorblindSettings === "function"
+                ? Obsidianscout.getColorblindSettings()
+                : { profile: "off", safeAlliances: false, patterns: false };
+            if (profileSel) {
+                profileSel.value = cur.profile === "high_contrast" ? "high-contrast" : (cur.profile || "off");
+            }
+            if (alliancesSel) {
+                alliancesSel.value = cur.safeAlliances ? "enabled" : "disabled";
+            }
+            if (patternsSel) {
+                patternsSel.value = cur.patterns ? "enabled" : "disabled";
+            }
         }
+        syncFromSettings();
+
+        if (profileSel) {
+            profileSel.addEventListener("change", (e) => {
+                if (typeof Obsidianscout.setColorblindSettings === "function") {
+                    Obsidianscout.setColorblindSettings({ profile: e.target.value });
+                }
+                Obsidianscout.showToast(Obsidianscout.t("config.cb_saved", "Color vision settings updated"), "success");
+            });
+        }
+        if (alliancesSel) {
+            alliancesSel.addEventListener("change", (e) => {
+                if (typeof Obsidianscout.setColorblindSettings === "function") {
+                    Obsidianscout.setColorblindSettings({ safeAlliances: e.target.value === "enabled" });
+                }
+                Obsidianscout.showToast(Obsidianscout.t("config.cb_saved", "Color vision settings updated"), "success");
+            });
+        }
+        if (patternsSel) {
+            patternsSel.addEventListener("change", (e) => {
+                if (typeof Obsidianscout.setColorblindSettings === "function") {
+                    Obsidianscout.setColorblindSettings({ patterns: e.target.value === "enabled" });
+                }
+                Obsidianscout.showToast(Obsidianscout.t("config.cb_saved", "Color vision settings updated"), "success");
+            });
+        }
+
+        window.addEventListener("obsidian:colorblind-changed", syncFromSettings);
     }
 
     wirePersonalAvatarWidget(me);
@@ -990,7 +1032,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     wirePersonalNodeAlertsWidget(me);
     wirePersonalDeviceSessionsWidget(me);
     wirePersonalPasskeysWidget();
-    wirePersonalGamepadSettingsWidget();
     wirePersonalDeleteAccountWidget(me);
     wirePersonalHapticPrefWidget();
     wirePersonalKeepScreenOnPrefWidget();
@@ -998,5 +1039,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     wireLowBandwidthPrefWidget();
     wirePersonalNavLayoutWidget();
     wirePersonalFontWidget();
+    wirePersonalColorblindWidget();
     wirePersonalTutorialPrefWidget(me);
 });

@@ -96,7 +96,11 @@ import {
     applyCustomTheme,
     applyCustomFont,
     toggleThemeMode,
-    bindThemeToggleButtons
+    bindThemeToggleButtons,
+    getColorblindSettings,
+    setColorblindSettings,
+    applyColorblindSettings,
+    openColorblindModal
 } from './layout/theme.js';
 
 import {
@@ -413,6 +417,10 @@ window.Obsidianscout = {
     initTheme,
     wireThemeToggle,
     applyCustomFont,
+    getColorblindSettings,
+    setColorblindSettings,
+    applyColorblindSettings,
+    openColorblindModal,
     applyNavLayout,
     formatTimestamp,
     getDeviceTimezone,
@@ -582,6 +590,10 @@ export {
     initTheme,
     wireThemeToggle,
     applyCustomFont,
+    getColorblindSettings,
+    setColorblindSettings,
+    applyColorblindSettings,
+    openColorblindModal,
     applyNavLayout,
     formatTimestamp,
     getDeviceTimezone,

@@ -30,6 +30,32 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // 2. Load settings
     const previewBox = document.getElementById("theme-preview-box");
+    if (previewBox && previewBox.parentElement && !document.getElementById("theme-preview-vision-sim")) {
+        if (window.Obsidianscout && typeof Obsidianscout.injectLiquidGlassSVG === "function") {
+            Obsidianscout.injectLiquidGlassSVG();
+        }
+        const simBar = document.createElement("div");
+        simBar.style.cssText = "display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:8px;";
+        const tr = (key, fallback) => (window.Obsidianscout && typeof Obsidianscout.t === "function")
+            ? Obsidianscout.t(key, fallback)
+            : fallback;
+        simBar.innerHTML = `
+            <label for="theme-preview-vision-sim" style="font-size:0.85rem;color:var(--muted);" data-i18n="theme_editor.simulate_vision">${tr("theme_editor.simulate_vision", "Simulate Vision:")}</label>
+            <select id="theme-preview-vision-sim" style="padding:4px 8px;border-radius:var(--radius-sm,4px);border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font-size:0.85rem;">
+                <option value="off" data-i18n="theme_editor.sim_normal">${tr("theme_editor.sim_normal", "Normal")}</option>
+                <option value="protanopia" data-i18n="theme_editor.sim_protanopia">${tr("theme_editor.sim_protanopia", "Protanopia")}</option>
+                <option value="deuteranopia" data-i18n="theme_editor.sim_deuteranopia">${tr("theme_editor.sim_deuteranopia", "Deuteranopia")}</option>
+                <option value="tritanopia" data-i18n="theme_editor.sim_tritanopia">${tr("theme_editor.sim_tritanopia", "Tritanopia")}</option>
+                <option value="achromatopsia" data-i18n="theme_editor.sim_monochrome">${tr("theme_editor.sim_monochrome", "Monochrome")}</option>
+            </select>
+        `;
+        previewBox.parentElement.insertBefore(simBar, previewBox);
+        const simSelect = simBar.querySelector("#theme-preview-vision-sim");
+        simSelect.addEventListener("change", () => {
+            const val = simSelect.value;
+            previewBox.style.filter = val === "off" ? "" : `url(#cb-sim-${val})`;
+        });
+    }
     let loadedSettings = {};
     let themes = [];
     let activeThemeName = "";

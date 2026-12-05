@@ -174,8 +174,24 @@
         emerald: ["#10b981", "#059669", "#34d399", "#065f46", "#047857", "#6ee7b7", "#022c22", "#a7f3d0"],
         sunset: ["#f97316", "#ef4444", "#ec4899", "#f59e0b", "#fbbf24", "#db2777", "#ea580c", "#c2410c"],
         cyberpunk: ["#00f5d4", "#7b2cbf", "#f72585", "#4cc9f0", "#7209b7", "#3a0ca3", "#4361ee", "#4895ef"],
-        alliance: ["#2563eb", "#ef4444", "#38bdf8", "#f87171", "#1d4ed8", "#b91c1c"]
+        alliance: ["#2563eb", "#ef4444", "#38bdf8", "#f87171", "#1d4ed8", "#b91c1c"],
+        okabe_ito: ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#0072b2", "#d55e00", "#cc79a7", "#6e6b64"],
+        cividis: ["#002051", "#1f3b6d", "#4b546c", "#707173", "#979077", "#bfb06a", "#e6d14d", "#fdea45"]
     };
+
+    function resolvePaletteColors(name) {
+        const cb = window.Obsidianscout && typeof Obsidianscout.getColorblindSettings === "function"
+            ? Obsidianscout.getColorblindSettings()
+            : { profile: "off", safeAlliances: false };
+        const hasProfile = cb.profile && cb.profile !== "off";
+        if (name === "alliance" && (hasProfile || cb.safeAlliances)) {
+            return ["#0072b2", "#d55e00", "#56b4e9", "#e69f00", "#005587", "#a34300"];
+        }
+        if (hasProfile && name !== "okabe_ito" && name !== "cividis" && name !== "alliance") {
+            return PALETTES.okabe_ito;
+        }
+        return PALETTES[name] || PALETTES.obsidian;
+    }
 
     document.addEventListener("DOMContentLoaded", async () => {
         if (window.Obsidianscout && typeof Obsidianscout.initTheme === "function") {
@@ -851,7 +867,7 @@
         if (!container) return;
 
         const isDark = document.body.classList.contains("theme-dark");
-        const colors = PALETTES[widget.palette] || PALETTES.obsidian;
+        const colors = resolvePaletteColors(widget.palette);
 
         const layoutTheme = {
             paper_bgcolor: "rgba(0,0,0,0)",

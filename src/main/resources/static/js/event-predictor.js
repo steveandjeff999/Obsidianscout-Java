@@ -260,10 +260,11 @@ function renderPredictionsList() {
 
         // Helper to format teams list
         const buildAllianceTeamsHtml = (allianceTeams, color) => {
-            return allianceTeams.map(t => {
+            const badges = allianceTeams.map(t => {
                 const teamNum = t.teamNumber;
                 return `<span class="alliance-badge ${color}" title="${t.nickname || ''}">${teamNum}</span>`;
             }).join(" ");
+            return `<div class="alliance-teams-list">${badges}</div>`;
         };
 
         // 2. Red Alliance cell
@@ -339,8 +340,8 @@ function renderPredictionsList() {
                 if (effectiveUseEpa) {
                     epaRowHtml = `
                         <div class="score-row" style="font-size: 0.75rem;">
-                            <span style="color: #f59e0b; font-weight: 500;">EPA:</span>
-                            <span style="font-weight: 600; color: #e2e8f0;">R ${redEpa.toFixed(1)} - B ${blueEpa.toFixed(1)}</span>
+                            <span style="color: var(--warning); font-weight: 500;">EPA:</span>
+                            <span style="font-weight: 600; color: var(--ink);">R ${redEpa.toFixed(1)} - B ${blueEpa.toFixed(1)}</span>
                         </div>
                     `;
                 }
@@ -349,8 +350,8 @@ function renderPredictionsList() {
                 if (effectiveUsexP) {
                     xPRowHtml = `
                         <div class="score-row" style="font-size: 0.75rem;">
-                            <span style="color: #10b981; font-weight: 500;">xP:</span>
-                            <span style="font-weight: 600; color: #e2e8f0;">R ${redxP.toFixed(1)} - B ${bluexP.toFixed(1)}</span>
+                            <span style="color: var(--success); font-weight: 500;">xP:</span>
+                            <span style="font-weight: 600; color: var(--ink);">R ${redxP.toFixed(1)} - B ${bluexP.toFixed(1)}</span>
                         </div>
                     `;
                 }
@@ -359,8 +360,8 @@ function renderPredictionsList() {
                 if (effectiveUseOpr) {
                     oprRowHtml = `
                         <div class="score-row" style="font-size: 0.75rem;">
-                            <span style="color: #3b82f6; font-weight: 500;">${isFtc ? 'FTC OPR:' : 'OPR:'}</span>
-                            <span style="font-weight: 600; color: #e2e8f0;">R ${redOpr.toFixed(1)} - B ${blueOpr.toFixed(1)}</span>
+                            <span style="color: var(--alliance-blue); font-weight: 500;">${isFtc ? 'FTC OPR:' : 'OPR:'}</span>
+                            <span style="font-weight: 600; color: var(--ink);">R ${redOpr.toFixed(1)} - B ${blueOpr.toFixed(1)}</span>
                         </div>
                     `;
                 }

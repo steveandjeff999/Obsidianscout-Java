@@ -352,6 +352,7 @@ fun Route.staticWebRoutes() {
             "users" to "users.html",
             "scouter-report" to "scouter-report.html",
             "config" to "config.html",
+            "controller-settings" to "controller-settings.html",
             "admin-settings" to "admin-settings.html",
             "cluster-management" to "cluster-management.html",
             "storage-manager" to "storage-manager.html",

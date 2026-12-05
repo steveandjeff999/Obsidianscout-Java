@@ -40,10 +40,11 @@
             vertical-align: middle;
         }
 
-        .alliance-teams {
+        .alliance-teams-list {
             display: flex;
             gap: 6px;
             flex-wrap: wrap;
+            align-items: center;
         }
 
         .alliance-badge {
@@ -60,15 +61,29 @@
         }
 
         .alliance-badge.red {
-            background: rgba(239, 68, 68, 0.12);
-            color: #f87171;
-            border: 1px solid rgba(239, 68, 68, 0.25);
+            background: var(--alliance-red-surface);
+            color: var(--alliance-red);
+            border: 1px solid color-mix(in srgb, var(--alliance-red) 35%, transparent);
         }
 
         .alliance-badge.blue {
-            background: rgba(59, 130, 246, 0.12);
-            color: #60a5fa;
-            border: 1px solid rgba(59, 130, 246, 0.25);
+            background: var(--alliance-blue-surface);
+            color: var(--alliance-blue);
+            border: 1px solid color-mix(in srgb, var(--alliance-blue) 35%, transparent);
+        }
+
+        body.cb-patterns .alliance-badge.red,
+        body.cb-patterns .winner-badge.red-win {
+            border-style: dashed;
+            border-width: 1.5px;
+            border-color: var(--alliance-red);
+        }
+
+        body.cb-patterns .alliance-badge.blue,
+        body.cb-patterns .winner-badge.blue-win {
+            border-style: solid;
+            border-width: 1.5px;
+            border-color: var(--alliance-blue);
         }
 
         .winner-badge {
@@ -85,17 +100,15 @@
         }
 
         .winner-badge.red-win {
-            background: rgba(239, 68, 68, 0.2);
-            color: #f87171;
-            border: 1px solid rgba(239, 68, 68, 0.4);
-            text-shadow: 0 0 8px rgba(239, 68, 68, 0.3);
+            background: var(--alliance-red-surface);
+            color: var(--alliance-red);
+            border: 1px solid color-mix(in srgb, var(--alliance-red) 45%, transparent);
         }
 
         .winner-badge.blue-win {
-            background: rgba(59, 130, 246, 0.2);
-            color: #60a5fa;
-            border: 1px solid rgba(59, 130, 246, 0.4);
-            text-shadow: 0 0 8px rgba(59, 130, 246, 0.3);
+            background: var(--alliance-blue-surface);
+            color: var(--alliance-blue);
+            border: 1px solid color-mix(in srgb, var(--alliance-blue) 45%, transparent);
         }
 
         .winner-badge.draw-win {
@@ -274,13 +287,13 @@
         }
 
         .alliance-card.red-alliance {
-            box-shadow: 0 8px 32px 0 rgba(239, 68, 68, 0.1);
-            border-top: 4px solid #ef4444;
+            box-shadow: 0 8px 32px 0 var(--alliance-red-surface);
+            border-top: 4px solid var(--alliance-red);
         }
 
         .alliance-card.blue-alliance {
-            box-shadow: 0 8px 32px 0 rgba(59, 130, 246, 0.1);
-            border-top: 4px solid #3b82f6;
+            box-shadow: 0 8px 32px 0 var(--alliance-blue-surface);
+            border-top: 4px solid var(--alliance-blue);
         }
 
         .alliance-title {

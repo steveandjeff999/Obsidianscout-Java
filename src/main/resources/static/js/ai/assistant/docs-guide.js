@@ -89,7 +89,7 @@ export function getDocGuide(rawQuery = "") {
             summary: "Configure USB or Bluetooth gamepads (Xbox, PlayStation, Logitech) for tactile, rapid match scouting without looking at the screen.",
             keySteps: [
                 "Connect a gamepad via USB or Bluetooth to your device.",
-                "Go to Settings (/settings) -> Gamepad Profiles.",
+                "Go to Controller Settings (/controller-settings) (also linked from Settings /config).",
                 "Press any button on the controller to detect the device.",
                 "Map controller buttons (A, B, X, Y, Bumpers, Triggers, D-Pad) to scouting counters and scoring phases.",
                 "Open Live Scouting (/scout) to record game cycles using the controller with haptic feedback vibration."
@@ -100,7 +100,7 @@ export function getDocGuide(rawQuery = "") {
                 "",
                 "### Setup Instructions:",
                 "1. **Connect Gamepad:** Pair an Xbox, DualShock, Switch Pro, or generic USB controller.",
-                "2. **Configure Mappings:** Open [`/settings`](/settings) and navigate to **Gamepad Profiles**.",
+                "2. **Configure Mappings:** Open [`/controller-settings`](/controller-settings) (also linked from **Settings** [`/config`](/config)).",
                 "3. **Button Assignment:** Bind actions like *Speaker Cycle*, *Amp Note*, *Coral Placement*, or *Undo* to specific buttons.",
                 "4. **Haptics:** Enable vibration feedback so the controller buzzes on every successful increment.",
                 "5. **Live Scouting:** Open [`/scout`](/scout) and start recording without touching the screen."

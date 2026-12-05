@@ -54,7 +54,8 @@
                         <span class="material-symbols-outlined" style="font-size: 48px; color: var(--accent); opacity: 0.9;">search</span>
                     </div>
                     <h2 id="not-found-title" style="margin: 0 0 12px; font-size: 24px; font-weight: 700;" data-i18n="team.team_not_found">Team Not Found</h2>
-                    <p id="not-found-desc" style="color: var(--muted); margin: 0 0 24px; font-size: 15px; line-height: 1.5;" data-i18n="team.team_not_found_desc">Team was not found at this event.</p>
+                    <p id="not-found-desc" style="color: var(--muted); margin: 0 0 8px; font-size: 15px; line-height: 1.5;" data-i18n="team.team_not_found_desc">Team was not found at this event.</p>
+                    <p class="notice" style="margin: 0 0 24px;" data-i18n="team.season_only_note">This team's season stats are below.</p>
                     <div>
                         <a href="/teams" id="not-found-back-link" class="btn" style="display: inline-flex; align-items: center; gap: 8px; text-decoration: none;">
                             <span class="material-symbols-outlined">arrow_back</span>
@@ -102,6 +103,7 @@
                 <!-- Tabs -->
                 <div class="team-tabs">
                     <button class="team-tab-btn active" data-tab="analytics" data-i18n="team.analytics">Analytics</button>
+                    <button class="team-tab-btn" data-tab="season" data-i18n="team.season">Season</button>
                     <button class="team-tab-btn" data-tab="overview" data-i18n="team.overview">Overview</button>
                     <button class="team-tab-btn" data-tab="pit" data-i18n="team.pit_profile">Pit Profile</button>
                     <button class="team-tab-btn" data-tab="schedule" data-i18n="team.match_schedule">Match Schedule</button>
@@ -177,6 +179,28 @@
                             <!-- Populated by JS -->
                         </div>
                     </div>
+                </div>
+
+                <!-- Season (filled by team-season.js when the tab is opened) -->
+                <div class="team-tab-content" id="tab-season">
+                    <div class="card">
+                        <div class="row gap-12 wrap align-center season-head">
+                            <div>
+                                <h2 style="margin: 0;" id="season-title" data-i18n="team.season_stats">Season Stats</h2>
+                                <p class="notice" style="margin: 4px 0 0;" data-i18n="team.season_stats_desc">Every event this team played this season, combined from The Blue Alliance, FIRST, Statbotics, Match 13, FTC Scout and your own scouting.</p>
+                            </div>
+                            <div style="flex-grow: 1;"></div>
+                            <div class="field" style="margin-top: 0; min-width: 120px;">
+                                <label for="season-year" data-i18n="team.season_year">Season</label>
+                                <select id="season-year" class="select-wide"></select>
+                            </div>
+                            <button id="season-refresh" class="btn ghost" type="button" aria-label="Refresh season stats">
+                                <span class="material-symbols-outlined">refresh</span>
+                            </button>
+                        </div>
+                        <div id="season-sources" class="season-sources mt-12" aria-live="polite"></div>
+                    </div>
+                    <div id="season-body" class="mt-20"></div>
                 </div>
 
                 <!-- 2. Overview -->
@@ -281,6 +305,7 @@
 
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/team.js"></script>
+    <script defer src="/js/team-season.js"></script>
 
     <script type="module" src="/js/ai/ai-features.js"></script>
 </body>
