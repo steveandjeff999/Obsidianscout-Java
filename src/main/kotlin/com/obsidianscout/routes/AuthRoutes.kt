@@ -327,7 +327,7 @@ fun Route.authRoutes() {
                     if (cookieNeedsUpdate) {
                         call.sessions.set(responseSession.copy(profilePicture = null))
                     }
-                    call.respond(MeResponse(responseSession))
+                    call.respond(MeResponse(responseSession, com.obsidianscout.config.FeatureFlags.enabledFor(user.teamNumber, user.program)))
                 }
                 get("/status") {
                     val session = if (call.sessions.get<UserSession>() != null) {

@@ -9,7 +9,74 @@
     // Board changes arrive straight away as a push over the notification socket, from any cluster node, so there's no
     // timer. They skip LiveRefresh's waits on purpose: a pick should show on every screen in the room at once. A change
     // made while the socket was down or the tab was asleep was never announced, so check when either comes back.
-    Obsidianscout.onInvalidate(["alliance-selection"], () => pollServer());
+    Obsidianscout.onInvalidate(["alliance-selection"], () => {
+        pollServer();
+        if (window.PickComments) window.PickComments.invalidate();
+        loadComments();
+    });
+
+    // #52 pick-list comments, by team number, for the current event.
+    let commentsByTeam = new Map();
+    let commentsRole = "";
+
+    async function loadComments() {
+        if (!window.PickComments || !currentEventKey) return;
+        try {
+            commentsByTeam = await window.PickComments.load(currentEventKey);
+            if (typeof renderPickLists === "function") renderPickLists();
+            if (typeof updateRecommendations === "function") updateRecommendations();
+        } catch (err) {
+            console.warn("Pick-list comments failed:", err);
+        }
+    }
+
+    function teamComments(teamNumber) {
+        return commentsByTeam.get(Number(teamNumber)) || [];
+    }
+
+    /** Hover text for a team: its latest comments, so the drive coach sees a warning while picking. */
+    function commentsTitle(teamNumber) {
+        return teamComments(teamNumber).slice(-4).map(c => `${c.kind === "pro" ? "+" : (c.kind === "con" ? "-" : "*")} ${c.body}`).join("\n");
+    }
+
+    function commentsButtonHtml(teamNumber) {
+        if (!window.PickComments) return "";
+        const list = teamComments(teamNumber);
+        const esc = Obsidianscout.escapeHtml;
+        const label = Obsidianscout.t ? Obsidianscout.t("comments.open", "Comments") : "Comments";
+        return `<button type="button" class="pick-comments-btn" data-as-comments="${teamNumber}" title="${esc(commentsTitle(teamNumber) || label)}" aria-label="${esc(label)}">${list.length ? window.PickComments.countBadge(list) : '<span class="material-symbols-outlined" aria-hidden="true">add_comment</span>'}</button>`;
+    }
+
+    function openComments(teamNumber) {
+        let dlg = document.getElementById("as-comments-dialog");
+        if (!dlg) {
+            dlg = document.createElement("dialog");
+            dlg.id = "as-comments-dialog";
+            dlg.className = "pl-comments-dialog";
+            dlg.innerHTML = `<div class="row gap-8 align-center"><h2 style="margin:0;flex:1" class="pl-comments-title"></h2>
+                <button type="button" class="btn ghost small" data-close aria-label="Close"><span class="material-symbols-outlined">close</span></button></div>
+                <div class="pl-comments-thread mt-12"></div>`;
+            document.body.appendChild(dlg);
+            dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+            dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+        }
+        dlg.querySelector(".pl-comments-title").textContent = String(teamNumber);
+        window.PickComments.renderThread(dlg.querySelector(".pl-comments-thread"), {
+            eventKey: currentEventKey,
+            teamNumber,
+            canWrite: commentsRole !== "SCOUT",
+            onChange: () => loadComments()
+        });
+        if (!dlg.open) dlg.showModal();
+    }
+
+    document.addEventListener("click", (e) => {
+        const btn = e.target.closest && e.target.closest("[data-as-comments]");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openComments(Number(btn.dataset.asComments));
+    });
     window.addEventListener("obsidianscout:socket-reconnected", () => pollServer());
     document.addEventListener("visibilitychange", () => { if (!document.hidden) pollServer(); });
 
@@ -66,6 +133,7 @@
         if (!me) {
             return;
         }
+        commentsRole = String(me.role || "").toUpperCase();
 
         Obsidianscout.setUserBadge(me);
         Obsidianscout.setActiveNav();
@@ -370,6 +438,7 @@
             pickLists = normalizePickLists(res.pickLists);
             pickListsSyncedAt = res.updatedAt || 0;
             cachePickListsLocally();
+            loadComments();
         } catch (err) {
             console.warn("Failed to load pick lists from server, using local copy", err);
             try {
@@ -544,23 +613,13 @@
                     </span>
                 </div>
                 <div class="pick-row-sub">
-                    <input type="text" class="pick-note" maxlength="200" placeholder="Add a note..." aria-label="Note for team ${teamNumber}" />
+                    ${commentsButtonHtml(teamNumber)}
+                    ${teamComments(teamNumber).length ? `<span class="pick-comment-latest" title="${Obsidianscout.escapeHtml(commentsTitle(teamNumber))}">${Obsidianscout.escapeHtml(teamComments(teamNumber).slice(-1)[0].body)}</span>` : ""}
                     ${scoreBadge}
                     ${renderPickChipsHtml(teamNumber)}
                 </div>
             `;
 
-            const noteInput = row.querySelector(".pick-note");
-            noteInput.value = pickLists.notes[String(teamNumber)] || "";
-            noteInput.addEventListener("keydown", (e) => {
-                if (e.key === "Enter") noteInput.blur();
-            });
-            noteInput.addEventListener("change", () => setPickNote(teamNumber, noteInput.value));
-            noteInput.addEventListener("blur", () => {
-                setPickNote(teamNumber, noteInput.value);
-                // Apply any sync that arrived while typing.
-                setTimeout(renderPickLists, 0);
-            });
 
             row.querySelector('[data-act="up"]').addEventListener("click", () => moveInPickList(activePickTab, teamNumber, idx - 1));
             row.querySelector('[data-act="down"]').addEventListener("click", () => moveInPickList(activePickTab, teamNumber, idx + 1));
@@ -966,7 +1025,9 @@
                 : "";
 
             const displayName = team.nickname || team.name || `Team ${team.teamNumber}`;
-            const note = pickLists.notes[String(team.teamNumber)];
+            const recComments = teamComments(team.teamNumber);
+            const note = recComments.length ? recComments[recComments.length - 1].body : pickLists.notes[String(team.teamNumber)];
+            if (recComments.length) item.title = commentsTitle(team.teamNumber);
             item.innerHTML = `
                 <div class="rec-left">
                     <span class="rec-rank">#${idx + 1}</span>
@@ -977,6 +1038,7 @@
                     </div>
                 </div>
                 <div class="rec-right">
+                    ${commentsButtonHtml(team.teamNumber)}
                     ${renderPickChipsHtml(team.teamNumber)}
                     <div class="rec-score-block">
                         <span class="rec-score-badge" title="${esc(scoreTitle)}">${scoreVal}</span>
@@ -1171,7 +1233,8 @@
 
             const esc = Obsidianscout.escapeHtml;
             const listKey = getTeamPickList(team.teamNumber);
-            const listNote = pickLists.notes[String(team.teamNumber)];
+            const selComments = teamComments(team.teamNumber);
+            const listNote = selComments.length ? selComments[selComments.length - 1].body : pickLists.notes[String(team.teamNumber)];
             const listBadge = listKey
                 ? `<span class="pick-badge pick-badge-${listKey}" title="${esc(`On your ${pickListLabel(listKey)} list${listNote ? `: ${listNote}` : ""}`)}">${PICK_LISTS.find(l => l.key === listKey).chip}</span>`
                 : "";

@@ -828,6 +828,8 @@ object AuthService {
             PasskeyCredentials.deleteWhere { userId eq targetUuid }
             PasskeyChallenges.deleteWhere { userId eq targetUuid }
             com.obsidianscout.db.SlackUserPreferences.deleteWhere { com.obsidianscout.db.SlackUserPreferences.userId eq targetUuid }
+            com.obsidianscout.db.UserPreferences.deleteWhere { com.obsidianscout.db.UserPreferences.userId eq targetUuid }
+            com.obsidianscout.db.ScoutDeviceStatuses.deleteWhere { com.obsidianscout.db.ScoutDeviceStatuses.userId eq targetUuid }
 
             // Delete the target user
             Users.deleteWhere { Users.id eq targetUuid }

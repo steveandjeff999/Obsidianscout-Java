@@ -117,8 +117,16 @@ object SnapshotService {
         ScoutingAssignments,
         MatchPredictions,
         SlackIntegrations,
-        SlackUserPreferences
+        SlackUserPreferences,
+        FeatureFlagsTable,
+        UserPreferences,
+        PickListComments,
+        EntryResolutions,
+        SeasonRollovers
     )
+
+    /** Tables added with the selected-features work, copied as they are (see SELECTED_FEATURES_PLAN.md). */
+    private val newFeatureTables: List<Table> = listOf(FeatureFlagsTable, UserPreferences, PickListComments, EntryResolutions, SeasonRollovers)
 
     var customStorageDirectory: File? = null
 
@@ -274,6 +282,7 @@ object SnapshotService {
             val teamCacheOverridesList = DatabaseFactory.readTransaction { TeamCacheOverrides.selectAll().toList() }
             val slackIntegrationsList = DatabaseFactory.readTransaction { SlackIntegrations.selectAll().toList() }
             val slackPreferencesList = DatabaseFactory.readTransaction { SlackUserPreferences.selectAll().toList() }
+            val newFeatureRows = newFeatureTables.associateWith { table -> DatabaseFactory.readTransaction { table.selectAll().toList() } }
 
             // 3. Batch insert into SQLite inside an atomic transaction
             transaction(
@@ -605,6 +614,7 @@ object SnapshotService {
                 // Slack: tokens stay encrypted; cluster_secrets (copied below) holds the key that opens them.
                 copyRows(SlackIntegrations, slackIntegrationsList)
                 copyRows(SlackUserPreferences, slackPreferencesList)
+                newFeatureRows.forEach { (table, rows) -> copyRows(table, rows) }
 
                 // Secrets & Push Notifications
                 for (row in pushSubsList) {
@@ -795,6 +805,10 @@ object SnapshotService {
             // Null when the snapshot predates the Slack integration (the table is missing from the file).
             val slackIntegrations: List<ResultRow>? = runCatching { transaction(snapshotDb) { SlackIntegrations.selectAll().toList() } }.getOrNull()
             val slackPreferences: List<ResultRow> = runCatching { transaction(snapshotDb) { SlackUserPreferences.selectAll().toList() } }.getOrDefault(emptyList())
+            // Null per table when the snapshot predates it: then the current rows are kept.
+            val newFeatureRows: Map<Table, List<ResultRow>?> = newFeatureTables.associateWith { table ->
+                runCatching { transaction(snapshotDb) { table.selectAll().toList() } }.getOrNull()
+            }
 
             // Restore primary DB pointer
             if (previousDefaultDb != null) {
@@ -810,6 +824,10 @@ object SnapshotService {
                 ChatMessages.deleteAll()
                 UserChatLastRead.deleteAll()
                 SlackUserPreferences.deleteAll()
+                // These reference users, so they are always cleared before the users are replaced.
+                UserPreferences.deleteAll()
+                ScoutDeviceStatuses.deleteAll()
+                newFeatureRows.forEach { (table, rows) -> if (rows != null && table != UserPreferences) table.deleteAll() }
                 // An older snapshot has no Slack table: keep the current connection rather than wiping it.
                 if (slackIntegrations != null) SlackIntegrations.deleteAll()
                 PushSubscriptions.deleteAll()
@@ -1308,6 +1326,12 @@ object SnapshotService {
                 }
                 copyRows(SlackUserPreferences, slackPreferences)
                 restoredCounts["slack_user_preferences"] = slackPreferences.size.toLong()
+                newFeatureRows.forEach { (table, rows) ->
+                    if (rows != null) {
+                        copyRows(table, rows)
+                        restoredCounts[table.tableName] = rows.size.toLong()
+                    }
+                }
             }
 
             // The restore may have replaced the Slack data key and connections; drop what this node cached.

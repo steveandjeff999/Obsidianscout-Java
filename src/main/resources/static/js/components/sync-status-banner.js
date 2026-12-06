@@ -25,6 +25,7 @@ import {
 import * as offlineSync from '../services/offline-sync.js';
 import * as httpModule from '../base/http.js';
 import { showSaveReceipt, signInUrl } from './save-receipt.js';
+import { deviceWarningHtml, initDeviceWarning } from './device-warning.js';
 
 const isSignInNeeded = () => (typeof offlineSync.isSignInNeededForUpload === 'function' ? offlineSync.isSignInNeededForUpload() : false);
 const SIGN_IN_NEEDED_EVENT = offlineSync.SIGN_IN_NEEDED_EVENT || "obsidianscout:upload-sign-in-needed";
@@ -176,7 +177,7 @@ export function renderSyncStatusBanner() {
     _lastTotal = summary.total;
     if (summary.total === 0) _expanded = false;
 
-    let html = originNoteHtml() + signInNoteHtml(summary.total);
+    let html = originNoteHtml() + signInNoteHtml(summary.total) + deviceWarningHtml(summary.total);
 
     if (syncing && progress && progress.total > 0) {
         html += `
@@ -254,6 +255,7 @@ export function initSyncStatusBanner() {
     if (!SCOUTING_PAGES.includes(page)) return;
 
     renderSyncStatusBanner();
+    initDeviceWarning(() => renderSyncStatusBanner(), () => getPendingSummary().total);
     if (typeof offlineSync.queueReady === 'function') {
         offlineSync.queueReady().then(() => renderSyncStatusBanner()).catch(() => {});
     }

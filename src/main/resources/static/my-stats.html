@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | My Stats</title>
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="manifest" href="/manifest.json" />
+</head>
+<body data-page="my-stats">
+    <script>
+        document.addEventListener("submit", function(e) { e.preventDefault(); }, true);
+    </script>
+    <script>
+        (function() {
+            try {
+                const saved = localStorage.getItem("obsidian-theme") || "light";
+                if (saved === "dark") {
+                    document.body.classList.add("theme-dark");
+                }
+            } catch (e) {
+                console.warn("Theme storage access failed:", e);
+            }
+        })();
+    </script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div class="card">
+                <h1 data-i18n="mystats.title">My Stats</h1>
+                <p class="notice" data-i18n="mystats.notice">Your own scouting record: what you've submitted, your assignments, and how close your counts are to the official scores.</p>
+
+                <div class="prediction-toolbar">
+                    <div class="field">
+                        <label for="mystats-scope" data-i18n="mystats.scope">Show</label>
+                        <select id="mystats-scope" class="select-wide">
+                            <option value="event" data-i18n="mystats.scope_event">One event</option>
+                            <option value="year" data-i18n="mystats.scope_year">Whole season</option>
+                            <option value="all" data-i18n="mystats.scope_all">All time</option>
+                        </select>
+                    </div>
+                    <div class="field" id="mystats-event-field" style="min-width: 260px; flex: 1;">
+                        <label for="mystats-event" data-i18n="mystats.event">Event</label>
+                        <select id="mystats-event" class="select-wide"></select>
+                    </div>
+                    <div class="field hidden" id="mystats-year-field">
+                        <label for="mystats-year" data-i18n="mystats.season">Season</label>
+                        <select id="mystats-year" class="select-wide"></select>
+                    </div>
+                </div>
+
+                <div class="sf-kpis" id="mystats-kpis"></div>
+                <div id="mystats-accuracy"></div>
+            </div>
+
+            <div class="card mt-20">
+                <h2 data-i18n="mystats.by_event">By event</h2>
+                <div id="mystats-chart" style="min-height: 220px;"></div>
+                <p class="notice hidden" id="mystats-chart-empty" data-i18n="mystats.no_events">No entries yet.</p>
+            </div>
+
+            <div class="card mt-20">
+                <h2 data-i18n="mystats.recent">Recent entries</h2>
+                <div class="table-scroll">
+                    <table class="table" id="mystats-recent">
+                        <thead>
+                            <tr>
+                                <th data-i18n="mystats.col_when">When</th>
+                                <th data-i18n="mystats.col_type">Type</th>
+                                <th data-i18n="mystats.col_event">Event</th>
+                                <th data-i18n="mystats.col_match">Match</th>
+                                <th data-i18n="mystats.col_team">Team</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <p class="notice hidden" id="mystats-recent-empty" data-i18n="mystats.no_recent">You haven't submitted anything yet.</p>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script defer src="/vendor/plotly-2.32.0.min.js"></script>
+    <script defer src="/js/my-stats.js"></script>
+</body>
+</html>

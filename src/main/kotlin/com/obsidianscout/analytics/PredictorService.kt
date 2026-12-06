@@ -187,7 +187,8 @@ object PredictorService {
                     isPrescout = row[ScoutingEntries.isPrescout]
                 )
             }
-            val entries = com.obsidianscout.scouting.ScoutingService.resolveEntriesList(rawEntries, session.teamNumber, all = false)
+            val entries = com.obsidianscout.scouting.ScoutingService.resolveEntriesList(
+                com.obsidianscout.scouting.DoubleScoutService.mergeForAnalytics(rawEntries, session), session.teamNumber, all = false)
             val groupedEntries = entries.groupBy { it.targetTeamNumber }
             val entriesByTeam = teamNumbers.associateWith { teamNumber ->
                 val teamEntries = groupedEntries[teamNumber] ?: emptyList()
@@ -457,7 +458,8 @@ object PredictorService {
                     isPrescout = row[ScoutingEntries.isPrescout]
                 )
             }
-            val entries = com.obsidianscout.scouting.ScoutingService.resolveEntriesList(rawEntries, session.teamNumber, all = false)
+            val entries = com.obsidianscout.scouting.ScoutingService.resolveEntriesList(
+                com.obsidianscout.scouting.DoubleScoutService.mergeForAnalytics(rawEntries, session), session.teamNumber, all = false)
             val groupedEntries = entries.groupBy { it.targetTeamNumber }
             val entriesByTeam = teamNumbers.associateWith { teamNumber ->
                 val teamEntries = groupedEntries[teamNumber] ?: emptyList()

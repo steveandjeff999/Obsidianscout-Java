@@ -347,6 +347,7 @@ fun Route.staticWebRoutes() {
             "battery-tracker" to "battery-tracker.html",
             "match-predictions" to "match-predictions.html",
             "prediction-leaderboard" to "prediction-leaderboard.html",
+            "my-stats" to "my-stats.html",
             "assignments" to "assignments.html",
             "my-assignments" to "my-assignments.html",
             "users" to "users.html",

@@ -236,7 +236,7 @@
                             <input type="file" id="edit-avatar-input" accept="image/*" style="display:none" aria-label="Upload profile picture" />
                         </div>
                         <div class="profile-pic-actions">
-                            <label for="edit-avatar-input" class="profile-pic-label" data-i18n="config.upload_photo"><span class="material-symbols-outlined">photo_camera</span> Upload photo</label>
+                            <label for="edit-avatar-input" class="profile-pic-label"><span class="material-symbols-outlined">photo_camera</span> <span data-i18n="config.upload_photo">Upload photo</span></label>
                             <button type="button" id="edit-avatar-remove" class="profile-pic-remove" data-i18n="config.remove">Remove</button>
                             <p class="profile-pic-hint" data-i18n="users.max_display_size_9696_px">Max display size: 96×96 px</p>
                         </div>
@@ -285,6 +285,7 @@
     </div>
 
     <script type="module" src="/js/common.js"></script>
+    <script defer src="/js/components/user-export.js"></script>
     <script defer src="/js/users.js"></script>
 </body>
 </html>

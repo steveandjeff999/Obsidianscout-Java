@@ -58,6 +58,22 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Compare events (#50), filled by events-compare.js -->
+            <div class="card mt-20" id="event-compare-card">
+                <h2 data-i18n="compare_events.title">Compare events</h2>
+                <p class="notice" data-i18n="compare_events.notice">Pick up to 8 events to compare how strong each field is. FRC uses Statbotics EPA; FTC uses FTC Scout OPR.</p>
+                <div class="event-compare-picker">
+                    <input type="text" id="event-compare-input" list="event-compare-options" placeholder="Event key or name" data-i18n-placeholder="compare_events.placeholder" autocomplete="off" />
+                    <datalist id="event-compare-options"></datalist>
+                    <button class="btn secondary" type="button" id="event-compare-add" data-i18n="compare_events.add">Add</button>
+                    <button class="btn" type="button" id="event-compare-run" data-i18n="compare_events.run">Compare</button>
+                    <span id="event-compare-chips"></span>
+                </div>
+                <div id="event-compare-status" class="sf-muted"></div>
+                <div class="table-scroll mt-12"><table class="table hidden" id="event-compare-table"></table></div>
+                <div id="event-compare-plot" class="hidden mt-12"></div>
+            </div>
         </main>
     </div>
 
@@ -119,5 +135,7 @@
 
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/events.js"></script>
+    <script defer src="/vendor/plotly-2.32.0.min.js"></script>
+    <script defer src="/js/events-compare.js"></script>
 </body>
 </html>

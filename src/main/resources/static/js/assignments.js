@@ -87,6 +87,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     const assignmentNotesInput = document.getElementById("assignment-notes");
     const modalConflictBanner = document.getElementById("modal-conflict-banner");
     const modalConflictText = document.getElementById("modal-conflict-text");
+    const modalConflictMakeDouble = document.getElementById("modal-conflict-make-double");
+    // #28 double-scouting controls in the assignment modal
+    const fieldDoubleScout = document.getElementById("field-double-scout");
+    const assignmentDoubleScout = document.getElementById("assignment-double-scout");
+    const doubleScoutPartner = document.getElementById("double-scout-partner");
+    const doubleScoutPartnerText = document.getElementById("double-scout-partner-text");
+    const doubleScoutPartnerEdit = document.getElementById("double-scout-partner-edit");
+    const doubleScoutAddSecond = document.getElementById("double-scout-add-second");
+    /** Whether the edited assignment was a double-scout when the modal opened (to notice an untick). */
+    let editingWasDouble = false;
 
     // Bulk Wizard Modal Elements
     const bulkWizardModal = document.getElementById("bulk-wizard-modal");
@@ -302,6 +312,39 @@ document.addEventListener("DOMContentLoaded", async () => {
         return Number(asgn.targetTeamNumber) === Number(teamNum);
     }
 
+    /** Display name of an assignment's scout. */
+    function asgnScoutName(asgn, fallback = "scout") {
+        if (!asgn) return fallback;
+        const u = users.find(usr => (usr.id || usr.userId) === asgn.assignedUserId);
+        return asgn.assignedUserDisplayName || asgn.assignedUserName || asgn.assignedUsername || (u ? (u.displayName || u.username) : fallback);
+    }
+
+    /** Match assignments for one robot in one match, optionally leaving one out. */
+    function slotMatchAssignments(match, teamNum, excludeId) {
+        return assignments.filter(a => a.assignmentType === "MATCH" && isMatchForSlot(a, match, teamNum) && a.id !== excludeId);
+    }
+
+    /** #28: the other scout's assignment when this one is half of a planned double-scout, else null. */
+    function doubleScoutPartnerOf(asgn) {
+        if (!asgn || asgn.assignmentType !== "MATCH") return null;
+        const others = slotMatchAssignments(asgn, asgn.targetTeamNumber, asgn.id);
+        return others.length === 1 && isPlannedDouble([asgn, others[0]]) ? others[0] : null;
+    }
+
+    /** #28: "planned" (two scouts), "missing" (marked, second scout not added yet) or "" for a match assignment. */
+    function doubleScoutState(asgn) {
+        if (!asgn || asgn.assignmentType !== "MATCH") return "";
+        if (doubleScoutPartnerOf(asgn)) return "planned";
+        if (asgn.doubleScout && slotMatchAssignments(asgn, asgn.targetTeamNumber, asgn.id).length === 0) return "missing";
+        return "";
+    }
+
+    function fmtDs(key, fallback, vars) {
+        let text = dsT(key, fallback);
+        Object.entries(vars || {}).forEach(([k, v]) => { text = text.split(`{${k}}`).join(String(v)); });
+        return text;
+    }
+
     function isMatchForQualAlliance(asgn, match, allianceColor) {
         if (!isSameMatch(asgn, match)) return false;
         const asgnAlliance = (asgn.allianceColor || asgn.targetAlliance || "").trim().toLowerCase();
@@ -347,6 +390,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         return m.matchKey || "Match";
     }
+
+    // The double-scout card (assignments-double-scout.js) reloads the matrix after adding scouts.
+    window.__assignmentsReload = () => loadEventData();
 
     async function init() {
         try {
@@ -977,7 +1023,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (statConflictsChip) statConflictsChip.classList.add("has-conflicts");
             if (pill) {
                 pill.style.display = "inline-flex";
-                pill.textContent = `⚡ Resolve (${conflictCount})`;
+                pill.innerHTML = `<span class="material-symbols-outlined" style="font-size:13px; vertical-align:-2px" aria-hidden="true">bolt</span> Resolve (${Number(conflictCount) || 0})`;
             }
         } else {
             if (statConflictsChip) statConflictsChip.classList.remove("has-conflicts");
@@ -1263,9 +1309,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         let cardClass = `slot-card ${alliance}`;
         let scouterHtml = `<span class="slot-scouter-name unassigned">+ Assign</span>`;
         let assignmentId = "";
-        const isConflict = matching.length > 1;
+        const plannedDouble = isPlannedDouble(matching);
+        const isConflict = matching.length > 1 && !plannedDouble;
+        const nameOf = (asgn) => {
+            const u = users.find(usr => (usr.id || usr.userId) === asgn.assignedUserId);
+            return asgn.assignedUserDisplayName || asgn.assignedUserName || asgn.assignedUsername || (u ? (u.displayName || u.username) : "Scout");
+        };
 
-        if (isConflict) {
+        if (plannedDouble) {
+            // #28: show both scouts and how many have finished, e.g. "2/2".
+            assignmentId = matching[0].id;
+            const done = matching.filter(a => a.status === "COMPLETED").length;
+            cardClass += " assigned double-scout";
+            if (done === 2) cardClass += " completed";
+            scouterHtml = `<span class="slot-scouter-name" title="${escapeHtml(dsT("assignments.double_scout_tip", "Planned double-scout: two scouts on this robot"))}"><span class="material-symbols-outlined" style="font-size:12px">group</span><span>${escapeHtml(matching.map(nameOf).join(" + "))} (${done}/2)</span></span>`;
+        } else if (isConflict) {
             cardClass += " conflict";
             scouterHtml = `<span class="slot-scouter-name" style="color:#ef4444; font-weight:bold;">${matching.length} Scouts! (Fix)</span>`;
             assignmentId = matching[0].id;
@@ -1284,12 +1342,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
 
             const iconSvg = isDual
-                ? `<span title="Warning: Scout assigned to multiple targets in this match!" style="color:#f59e0b; margin-right:2px; font-weight:bold; font-size:11px;">⚠️</span>`
+                ? `<span class="material-symbols-outlined" title="${escapeHtml(dsT("assignments.multi_target_tip", "This scout has more than one assignment in this match"))}" style="color:#f59e0b; margin-right:2px; font-size:13px;">warning</span>`
                 : (asgn.status === "COMPLETED"
                     ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"></polyline></svg>`
                     : `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; opacity:0.7;"><circle cx="12" cy="12" r="10"></circle></svg>`);
 
-            scouterHtml = `<span class="slot-scouter-name">${iconSvg}<span>${escapeHtml(name)}${isDual ? ' (Dual)' : ''}</span></span>`;
+            if (asgn.doubleScout) cardClass += " double-scout-missing";
+            const half = asgn.doubleScout ? ` <span title="${escapeHtml(dsT("assignments.double_scout_missing", "Marked for double-scouting; the second scout is missing"))}"><span class="material-symbols-outlined" style="font-size:12px; vertical-align:-2px">group</span>(${asgn.status === "COMPLETED" ? 1 : 0}/2)</span>` : "";
+            scouterHtml = `<span class="slot-scouter-name">${iconSvg}<span>${escapeHtml(name)}${isDual ? ' (Dual)' : ''}${half}</span></span>`;
         }
 
         return `
@@ -1476,7 +1536,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
 
             const iconSvg = isDual
-                ? `<span title="Warning: Scout assigned to multiple targets in this match!" style="color:#f59e0b; margin-right:2px; font-weight:bold; font-size:11px;">⚠️</span>`
+                ? `<span class="material-symbols-outlined" title="${escapeHtml(dsT("assignments.multi_target_tip", "This scout has more than one assignment in this match"))}" style="color:#f59e0b; margin-right:2px; font-size:13px;">warning</span>`
                 : (asgn.status === "COMPLETED"
                     ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"></polyline></svg>`
                     : `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; opacity:0.7;"><circle cx="12" cy="12" r="10"></circle></svg>`);
@@ -1543,7 +1603,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
 
             const iconSvg = isDual
-                ? `<span title="Warning: Scout assigned to multiple targets in this match!" style="color:#f59e0b; margin-right:2px; font-weight:bold; font-size:11px;">⚠️</span>`
+                ? `<span class="material-symbols-outlined" title="${escapeHtml(dsT("assignments.multi_target_tip", "This scout has more than one assignment in this match"))}" style="color:#f59e0b; margin-right:2px; font-size:13px;">warning</span>`
                 : (asgn.status === "COMPLETED"
                     ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"></polyline></svg>`
                     : `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; opacity:0.7;"><circle cx="12" cy="12" r="10"></circle></svg>`);
@@ -1585,7 +1645,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         const searchVal = filterSearch ? filterSearch.value.trim().toLowerCase() : "";
 
         return assignments.filter(a => {
-            if (typeVal && a.assignmentType !== typeVal) return false;
+            if (typeVal === "DOUBLE") {
+                if (!doubleScoutState(a)) return false;
+            } else if (typeVal && a.assignmentType !== typeVal) return false;
             if (scouterVal && a.assignedUserId !== scouterVal) return false;
             if (statusVal && a.status !== statusVal) return false;
             if (searchVal) {
@@ -1693,6 +1755,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isDual = otherMatchAssignments.length > 0 && !isBothAlliancesQualPair;
 
             let conflictCell = `<span style="color:var(--muted); font-size:12px;">None</span>`;
+            const dsState = doubleScoutState(a);
+            const dsPartner = dsState === "planned" ? doubleScoutPartnerOf(a) : null;
+            let dsBadge = "";
+            if (dsPartner) {
+                const done = [a, dsPartner].filter(x => x.status === "COMPLETED").length;
+                dsBadge = `<span class="badge asgn-ds-badge" title="${escapeHtml(dsT("assignments.double_scout_tip", "Planned double-scout: two scouts on this robot"))}"><span class="material-symbols-outlined">group</span>${escapeHtml(fmtDs("assignments.ds_with", "Double-scout with @{name} ({done}/2)", { name: asgnScoutName(dsPartner), done }))}</span>`;
+            } else if (dsState === "missing") {
+                dsBadge = `<span class="badge asgn-ds-badge missing" title="${escapeHtml(dsT("assignments.double_scout_missing", "Marked for double-scouting; the second scout is missing"))}"><span class="material-symbols-outlined">group_add</span>${escapeHtml(dsT("assignments.ds_needs_second", "Double-scout: needs a 2nd scout"))}</span>`;
+            }
             if (isConflicted) {
                 conflictCell = `<span class="badge" style="background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.4); cursor:pointer;" title="Click to resolve"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-1px; margin-right:3px;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>Slot Conflict</span>`;
             } else if (isDual) {
@@ -1712,7 +1783,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     </td>
                     <td style="font-size:12px; white-space:nowrap;">${timeStr}${offsetBadge}</td>
                     <td>${statusBadge}</td>
-                    <td>${conflictCell}</td>
+                    <td>${dsBadge ? `${dsBadge}${isConflicted || isDual ? `<div style="margin-top:4px">${conflictCell}</div>` : ""}` : conflictCell}</td>
                     <td>
                         <div class="row gap-4">
                             <button class="btn ghost btn-icon-square btn-remind" data-id="${a.id}" title="Send Reminder Now" type="button" style="color:var(--primary);">
@@ -1866,6 +1937,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         populateModalMatchDropdowns();
         populateModalPitTeams();
+        editingWasDouble = false;
+        if (assignmentDoubleScout) assignmentDoubleScout.checked = Boolean(defaults.doubleScout);
 
         if (type === "MATCH") {
             if (defaults.matchKey) {
@@ -1920,6 +1993,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         populateModalMatchDropdowns();
         populateModalPitTeams();
 
+        editingWasDouble = Boolean(doubleScoutState(asgn));
+        if (assignmentDoubleScout) assignmentDoubleScout.checked = editingWasDouble;
+
         if (asgn.assignmentType === "MATCH") {
             if (asgn.matchKey) assignmentMatchSelect.value = asgn.matchKey;
             populateModalMatchTeams();
@@ -1954,6 +2030,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function updateModalTypeView(type) {
         formGroupMatch.classList.toggle("hidden", type !== "MATCH");
+        if (fieldDoubleScout) fieldDoubleScout.classList.toggle("hidden", type !== "MATCH");
         formGroupPit.classList.toggle("hidden", type !== "PIT");
         formGroupQual.classList.toggle("hidden", type !== "QUALITATIVE");
         updatePitGroupModeView();
@@ -1995,12 +2072,28 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         const currentAsgnId = assignmentIdInput.value;
         const matchAsgns = assignments.filter(a => a.assignmentType === "MATCH" && isSameMatch(a, selectedMatch) && a.id !== currentAsgnId);
+        const editingAsgn = currentAsgnId ? assignments.find(a => a.id === currentAsgnId) : null;
 
         assignmentTeamSelect.innerHTML = `<option value="">Select team...</option>` + matchTeams.map(t => {
-            const existing = matchAsgns.find(a => Number(a.targetTeamNumber) === t.teamNumber);
-            const userObj = existing ? users.find(u => (u.id || u.userId) === existing.assignedUserId) : null;
-            const existingName = existing ? (existing.assignedUserDisplayName || existing.assignedUserName || (userObj ? (userObj.displayName || userObj.username) : 'scout')) : '';
-            const annotation = existing ? ` (Assigned: @${existingName})` : ` (Unassigned)`;
+            const existing = matchAsgns.filter(a => Number(a.targetTeamNumber) === t.teamNumber);
+            const names = existing.map(a => `@${asgnScoutName(a)}`).join(" + ");
+            let annotation;
+            if (existing.length >= 2) {
+                annotation = isPlannedDouble(existing)
+                    ? ` (${fmtDs("assignments.ds_opt_full", "Double-scouted: {names}", { names })})`
+                    : ` (${fmtDs("assignments.ds_opt_many", "{n} scouts: {names}", { n: existing.length, names })})`;
+            } else if (existing.length === 1) {
+                // Editing one half of a double-scout: the other half is its partner, not an open slot.
+                const pairedWithEditing = editingAsgn && editingAsgn.assignmentType === "MATCH"
+                    && isMatchForSlot(editingAsgn, selectedMatch, t.teamNumber) && isPlannedDouble([editingAsgn, existing[0]]);
+                annotation = pairedWithEditing
+                    ? ` (${fmtDs("assignments.ds_opt_pair", "Double-scout with {names}", { names })})`
+                    : existing[0].doubleScout
+                        ? ` (${fmtDs("assignments.ds_opt_half", "Double-scout, 2nd scout open: {names}", { names })})`
+                        : ` (Assigned: ${names})`;
+            } else {
+                annotation = ` (Unassigned)`;
+            }
             return `<option value="${t.teamNumber}">${t.alliance} ${t.pos} - Team ${t.teamNumber}${annotation}</option>`;
         }).join("");
     }
@@ -2058,7 +2151,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         let redLabel = `Red Alliance (${redCount} teams)`;
         if (redTeamAsgns.length > 0) {
-            redLabel += ` ⚠️ (${redTeamAsgns.length} team(s) assigned)`;
+            redLabel += ` (${redTeamAsgns.length} team(s) assigned)`;
         } else if (redAllianceAsgn) {
             const u = users.find(usr => (usr.id || usr.userId) === redAllianceAsgn.assignedUserId);
             const name = redAllianceAsgn.assignedUserDisplayName || redAllianceAsgn.assignedUserName || (u ? (u.displayName || u.username) : "scout");
@@ -2067,7 +2160,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         let blueLabel = `Blue Alliance (${blueCount} teams)`;
         if (blueTeamAsgns.length > 0) {
-            blueLabel += ` ⚠️ (${blueTeamAsgns.length} team(s) assigned)`;
+            blueLabel += ` (${blueTeamAsgns.length} team(s) assigned)`;
         } else if (blueAllianceAsgn) {
             const u = users.find(usr => (usr.id || usr.userId) === blueAllianceAsgn.assignedUserId);
             const name = blueAllianceAsgn.assignedUserDisplayName || blueAllianceAsgn.assignedUserName || (u ? (u.displayName || u.username) : "scout");
@@ -2076,7 +2169,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         let bothLabel = `Both Alliances (${totalCount} teams)`;
         if (redAllianceAsgn || blueAllianceAsgn || redTeamAsgns.length > 0 || blueTeamAsgns.length > 0) {
-            bothLabel += ` ⚠️ (Some slots assigned)`;
+            bothLabel += ` (Some slots assigned)`;
         }
 
         assignmentQualTargetType.innerHTML = `
@@ -2147,26 +2240,72 @@ document.addEventListener("DOMContentLoaded", async () => {
         }).join("");
     }
 
+    /** #28: in the edit modal, link to the other scout of a double-scout, or offer to add one. */
+    function renderDoubleScoutPartner() {
+        if (!doubleScoutPartner) return;
+        const currentId = assignmentIdInput.value;
+        const editing = currentId ? assignments.find(a => a.id === currentId) : null;
+        const mKey = assignmentMatchSelect.value;
+        const tNum = Number(assignmentTeamSelect.value);
+        const show = (text, partnerId, canAdd) => {
+            doubleScoutPartner.classList.toggle("hidden", !text);
+            doubleScoutPartnerText.textContent = text || "";
+            doubleScoutPartnerEdit.classList.toggle("hidden", !partnerId);
+            doubleScoutPartnerEdit.dataset.id = partnerId || "";
+            doubleScoutAddSecond.classList.toggle("hidden", !canAdd);
+        };
+        // Only for a saved match assignment that still points at its own robot.
+        if (assignmentTypeSelect.value !== "MATCH" || !editing || editing.assignmentType !== "MATCH" || !mKey || !tNum
+            || (editing.matchKey || "").toLowerCase() !== mKey.toLowerCase() || Number(editing.targetTeamNumber) !== tNum) {
+            show("", null, false);
+            return;
+        }
+        const others = slotMatchAssignments(editing, tNum, editing.id);
+        if (others.length === 1) {
+            const o = others[0];
+            const status = o.status === "COMPLETED" ? dsT("assignments.ds_status_done", "done") : dsT("assignments.ds_status_open", "not done yet");
+            show(fmtDs("assignments.ds_partner", "Other scout on Team {team}: @{name} ({status})", { team: tNum, name: asgnScoutName(o), status }), o.id, false);
+        } else if (others.length === 0) {
+            show(assignmentDoubleScout && assignmentDoubleScout.checked
+                ? fmtDs("assignments.ds_partner_missing", "No second scout on Team {team} yet.", { team: tNum })
+                : fmtDs("assignments.ds_partner_none", "Only one scout on Team {team}.", { team: tNum }), null, true);
+        } else {
+            show("", null, false);
+        }
+    }
+
     // Real-time conflict warning banner inside modal
     function checkLiveModalConflict() {
         const type = assignmentTypeSelect.value;
         const currentId = assignmentIdInput.value;
         let conflictMsg = "";
+        let conflictInfo = false; // a planned double-scout: tell, don't warn
+        let offerDouble = false;  // a second scout on a robot: offer to make it a double-scout
 
         if (type === "MATCH") {
             const mKey = assignmentMatchSelect.value;
             const tNum = Number(assignmentTeamSelect.value);
             const selectedMatch = matches.find(m => (m.matchKey || "").toLowerCase() === (mKey || "").toLowerCase()) || { matchKey: mKey };
             if (mKey && tNum) {
-                const duplicate = assignments.find(a =>
-                    a.assignmentType === "MATCH" &&
-                    isMatchForSlot(a, selectedMatch, tNum) &&
-                    a.id !== currentId
-                );
-                if (duplicate) {
-                    const u = users.find(usr => (usr.id || usr.userId) === duplicate.assignedUserId);
-                    const name = duplicate.assignedUserDisplayName || duplicate.assignedUserName || (u ? (u.displayName || u.username) : "another scout");
-                    conflictMsg = `Warning: Team ${tNum} in this match is already assigned to @${name}!`;
+                const others = slotMatchAssignments(selectedMatch, tNum, currentId);
+                const scouterId = assignmentScouterSelect.value;
+                const wantDouble = Boolean(assignmentDoubleScout && assignmentDoubleScout.checked);
+                if (others.length >= 2) {
+                    conflictMsg = fmtDs("assignments.ds_full", "Team {team} already has two scouts in this match ({names}). Remove one first.",
+                        { team: tNum, names: others.map(o => `@${asgnScoutName(o)}`).join(" + ") });
+                } else if (others.length === 1) {
+                    const other = others[0];
+                    const name = asgnScoutName(other, "another scout");
+                    if (scouterId && other.assignedUserId === scouterId) {
+                        conflictMsg = fmtDs("assignments.ds_same_scout", "@{name} is already scouting Team {team} in this match. Pick a different scout.", { name, team: tNum });
+                    } else if (wantDouble || other.doubleScout) {
+                        if (assignmentDoubleScout && !wantDouble) assignmentDoubleScout.checked = true;
+                        conflictInfo = true;
+                        conflictMsg = fmtDs("assignments.ds_second", "Second scout for Team {team}: @{name} scouts it too, and the two entries are compared afterwards.", { name, team: tNum });
+                    } else {
+                        conflictMsg = `Warning: Team ${tNum} in this match is already assigned to @${name}!`;
+                        offerDouble = true;
+                    }
                 }
             }
         } else if (type === "PIT") {
@@ -2257,6 +2396,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else {
             modalConflictBanner.classList.add("hidden");
         }
+        modalConflictBanner.classList.toggle("info", conflictInfo);
+        if (modalConflictMakeDouble) modalConflictMakeDouble.classList.toggle("hidden", !offerDouble);
+        renderDoubleScoutPartner();
     }
 
     // Assigning a group (or editing a grouped row) replaces the whole unit on that pit team
@@ -2451,9 +2593,20 @@ document.addEventListener("DOMContentLoaded", async () => {
             status,
             notes
         };
+        if (type === "MATCH" && assignmentDoubleScout) payload.doubleScout = assignmentDoubleScout.checked;
 
         try {
             if (id) {
+                // #28: unticking a double-scout clears the flag on both halves, so the slot shows up as two scouts to sort out.
+                const partner = type === "MATCH" && editingWasDouble && assignmentDoubleScout && !assignmentDoubleScout.checked
+                    ? doubleScoutPartnerOf(assignments.find(a => a.id === id)) : null;
+                if (partner && partner.doubleScout) {
+                    await Obsidianscout.request(`/api/assignments/${encodeURIComponent(partner.id)}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ doubleScout: false })
+                    });
+                }
                 await Obsidianscout.request(`/api/assignments/${encodeURIComponent(id)}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
@@ -2590,6 +2743,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
 
+    function dsT(key, fallback) {
+        return (window.Obsidianscout && Obsidianscout.t) ? Obsidianscout.t(key, fallback) : fallback;
+    }
+
+    /** Two different scouts on one robot-match with the double-scout flag (#28): planned, not a conflict. */
+    function isPlannedDouble(list) {
+        return list.length === 2
+            && list.every(a => a.assignmentType === "MATCH")
+            && list.some(a => a.doubleScout)
+            && new Set(list.map(a => a.assignedUserId)).size === 2;
+    }
+
     function findAssignmentDiscrepancies() {
         const toDeleteIds = new Set();
         const conflictDetails = {
@@ -2620,7 +2785,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
 
         slotMap.forEach((list, slotKey) => {
-            if (list.length > 1) {
+            if (list.length > 1 && !isPlannedDouble(list)) {
                 // Priority: Keep COMPLETED, then IN_PROGRESS, then with notes, then oldest
                 const sorted = [...list].sort((x, y) => {
                     const score = (item) => (item.status === "COMPLETED" ? 3 : (item.status === "IN_PROGRESS" ? 2 : 1));
@@ -2875,7 +3040,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             if (unavoidableOverlapCount > 0) {
                 Obsidianscout.showToast(
-                    `Created ${createdCount} assignments. ⚠️ Warning: ${unavoidableOverlapCount} slot(s) have scouts dual-assigned to match & qual scouting due to limited scout pool!`,
+                    `Created ${createdCount} assignments. Warning: ${unavoidableOverlapCount} slot(s) have scouts dual-assigned to match & qual scouting due to limited scout pool!`,
                     "warning"
                 );
             } else if (continuityBreaksCount > 0) {
@@ -3625,6 +3790,26 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
         assignmentQualTeamSelect.addEventListener("change", checkLiveModalConflict);
         assignmentScouterSelect.addEventListener("change", checkLiveModalConflict);
+        if (assignmentDoubleScout) assignmentDoubleScout.addEventListener("change", checkLiveModalConflict);
+        if (modalConflictMakeDouble) modalConflictMakeDouble.addEventListener("click", () => {
+            if (assignmentDoubleScout) assignmentDoubleScout.checked = true;
+            checkLiveModalConflict();
+        });
+        if (doubleScoutPartnerEdit) doubleScoutPartnerEdit.addEventListener("click", () => {
+            const pid = doubleScoutPartnerEdit.dataset.id;
+            if (pid) openEditAssignmentModal(pid);
+        });
+        if (doubleScoutAddSecond) doubleScoutAddSecond.addEventListener("click", () => {
+            const editing = assignments.find(a => a.id === assignmentIdInput.value);
+            if (!editing) return;
+            openNewAssignmentModal({
+                type: "MATCH",
+                matchKey: editing.matchKey,
+                matchNumber: editing.matchNumber,
+                targetTeamNumber: editing.targetTeamNumber,
+                doubleScout: true
+            });
+        });
 
         // Form submissions
         assignmentForm.addEventListener("submit", saveAssignment);

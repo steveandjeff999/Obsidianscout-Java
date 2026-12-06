@@ -402,7 +402,15 @@ data class ApiSettings(
     /** Scouting shifts planned by time, applied to matches as the schedule syncs. */
     val assignmentShifts: List<AssignmentShift> = emptyList(),
     /** Which [PAGES_ADDED_BY_VERSION] entries have been applied to this team's page lists. */
-    val pageDefaultsVersion: Int = 0
+    val pageDefaultsVersion: Int = 0,
+    /** My Stats (#14): scouts see their own accuracy numbers. */
+    val scoutsSeeOwnAccuracy: Boolean = true,
+    /** Device warnings (#76): scout devices report battery / storage / unsent entries, shown on Scout Assignments. */
+    val showScoutDeviceStatus: Boolean = false,
+    /** Defense targets (#42): id of the match-form field that records "played defense" (blank = not set). */
+    val defensePlayedField: String = "",
+    /** Defense targets (#42): id of the match-form field that records "was defended" (blank = not set). */
+    val defendedField: String = ""
 ) {
     fun resolvedEventKey(): String {
         val code = eventCode.trim()

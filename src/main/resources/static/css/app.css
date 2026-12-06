@@ -34,6 +34,7 @@
 @import url('./components/timer-field.css');
 @import url('./components/canvas-form.css');
 @import url('./components/action-bar.css');
+@import url('./components/selected-features.css');
 
 /* 4. Page-Specific Styles */
 @import url('./pages/dashboard.css');

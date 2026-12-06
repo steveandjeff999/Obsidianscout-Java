@@ -150,7 +150,11 @@ private fun ApiSettings.toPayload(): ApiSettingsPayload {
         enableAssignmentEmailReminders = enableAssignmentEmailReminders,
         program = program,
         statboticsBaseUrl = statboticsBaseUrl,
-        match13BaseUrl = match13BaseUrl
+        match13BaseUrl = match13BaseUrl,
+        scoutsSeeOwnAccuracy = scoutsSeeOwnAccuracy,
+        showScoutDeviceStatus = showScoutDeviceStatus,
+        defensePlayedField = defensePlayedField,
+        defendedField = defendedField
     )
 }
 
@@ -647,6 +651,10 @@ fun Route.configRoutes() {
                     val assignmentReminderMinutes = payload.assignmentReminderMinutes ?: previous.assignmentReminderMinutes
                     val enableAssignmentPushReminders = payload.enableAssignmentPushReminders ?: previous.enableAssignmentPushReminders
                     val enableAssignmentEmailReminders = payload.enableAssignmentEmailReminders ?: previous.enableAssignmentEmailReminders
+                    val scoutsSeeOwnAccuracy = payload.scoutsSeeOwnAccuracy ?: previous.scoutsSeeOwnAccuracy
+                    val showScoutDeviceStatus = payload.showScoutDeviceStatus ?: previous.showScoutDeviceStatus
+                    val defensePlayedField = (payload.defensePlayedField ?: previous.defensePlayedField).trim().take(64)
+                    val defendedField = (payload.defendedField ?: previous.defendedField).trim().take(64)
                     val updated = SettingsService.updateSettings(
                         session.teamNumber,
                         payload.toSettings().copy(
@@ -662,6 +670,10 @@ fun Route.configRoutes() {
                             assignmentReminderMinutes = assignmentReminderMinutes,
                             enableAssignmentPushReminders = enableAssignmentPushReminders,
                             enableAssignmentEmailReminders = enableAssignmentEmailReminders,
+                            scoutsSeeOwnAccuracy = scoutsSeeOwnAccuracy,
+                            showScoutDeviceStatus = showScoutDeviceStatus,
+                            defensePlayedField = defensePlayedField,
+                            defendedField = defendedField,
                             customUserPages = previous.customUserPages,
                             // Edited on the assignments page, never sent by the settings form
                             pitScoutGroups = previous.pitScoutGroups,

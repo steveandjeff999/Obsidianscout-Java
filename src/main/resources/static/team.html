@@ -106,6 +106,8 @@
                     <button class="team-tab-btn" data-tab="season" data-i18n="team.season">Season</button>
                     <button class="team-tab-btn" data-tab="overview" data-i18n="team.overview">Overview</button>
                     <button class="team-tab-btn" data-tab="pit" data-i18n="team.pit_profile">Pit Profile</button>
+                    <button class="team-tab-btn" data-tab="photos" data-i18n="team.photos">Photos</button>
+                    <button class="team-tab-btn" data-tab="comments" data-i18n="team.comments">Comments</button>
                     <button class="team-tab-btn" data-tab="schedule" data-i18n="team.match_schedule">Match Schedule</button>
                     <button class="team-tab-btn" data-tab="records" data-i18n="team.scouting_records">Scouting Records</button>
                 </div>
@@ -257,6 +259,12 @@
 
                 <!-- 4. Match Schedule -->
                 <div class="team-tab-content" id="tab-schedule">
+                    <!-- Strength of schedule (#21), filled by team-sos.js when the tab is opened -->
+                    <div class="card hidden" id="team-sos-card">
+                        <h2 data-i18n="sos.title">Strength of schedule</h2>
+                        <p class="notice" data-i18n="sos.notice">How hard this team's qualification schedule is: the chance an average robot in their slot would lose. 0.50 is normal; higher is harder.</p>
+                        <div id="team-sos-body"></div>
+                    </div>
                     <div class="card">
                         <h2 data-i18n="team.match_schedule">Match Schedule</h2>
                         <p class="notice" data-i18n="team.matches_scheduled_for_this_tea">Matches scheduled for this team at the current event. The team is highlighted on their alliance.</p>
@@ -279,6 +287,41 @@
                 </div>
 
                 <!-- 5. Scouting Records -->
+                <!-- Robot photo history (#69), filled by team-photos.js when the tab is opened -->
+                <div class="team-tab-content" id="tab-photos">
+                    <div class="card">
+                        <div class="row gap-12 wrap align-center">
+                            <div>
+                                <h2 style="margin: 0;" data-i18n="photos.title">Robot Photo History</h2>
+                                <p class="notice" style="margin: 4px 0 0;" data-i18n="photos.notice">Every photo of this robot from pit scouting and prescouting, newest first, including alliance partners' photos.</p>
+                            </div>
+                            <div style="flex-grow: 1;"></div>
+                            <button id="photos-compare-btn" class="btn ghost" type="button" disabled>
+                                <span class="material-symbols-outlined" aria-hidden="true">compare</span>
+                                <span data-i18n="photos.compare">Compare</span>
+                            </button>
+                        </div>
+                        <p class="notice hidden" id="photos-compare-hint" data-i18n="photos.compare_hint">Pick two photos to see them side by side.</p>
+                        <div id="photos-compare" class="photo-compare hidden"></div>
+                        <div id="photos-body" class="mt-12"></div>
+                    </div>
+                </div>
+
+                <!-- Pick-list comments (#52) -->
+                <div class="team-tab-content" id="tab-comments">
+                    <div class="card">
+                        <div class="row gap-12 wrap align-center">
+                            <div>
+                                <h2 style="margin: 0;" data-i18n="comments.heading">Pick-List Comments</h2>
+                                <p class="notice" style="margin: 4px 0 0;" data-i18n="comments.notice">Pros, cons and notes your team wrote about this robot. Only your team sees them.</p>
+                            </div>
+                            <div style="flex-grow: 1;"></div>
+                            <label class="row gap-8 align-center"><input type="checkbox" id="comments-all-events" /> <span data-i18n="comments.all_events">Show comments from earlier events</span></label>
+                        </div>
+                        <div id="comments-thread" class="mt-12"></div>
+                    </div>
+                </div>
+
                 <div class="team-tab-content" id="tab-records">
                     <div class="card">
                         <div class="row gap-12 wrap align-center" style="width: 100%; margin-bottom: 20px;">
@@ -306,6 +349,9 @@
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/team.js"></script>
     <script defer src="/js/team-season.js"></script>
+    <script defer src="/js/components/pick-comments.js"></script>
+    <script defer src="/js/team-photos.js"></script>
+    <script defer src="/js/team-sos.js"></script>
 
     <script type="module" src="/js/ai/ai-features.js"></script>
 </body>

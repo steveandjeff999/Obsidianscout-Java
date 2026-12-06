@@ -7,6 +7,9 @@
     let ranking = [];
     let dnp = [];
     let notes = {};
+    // #52 comments per team and #69 newest robot photo per team, loaded beside the list.
+    let commentsByTeam = new Map();
+    let latestPhotos = new Map();
     let pickedLabels = new Map();
     let syncedAt = 0;
     let boardSyncedAt = null;
@@ -17,7 +20,11 @@
     // Pick list and board changes arrive straight away as a push over the notification socket, from any cluster node,
     // so there's no timer. A change made while the socket was down or the tab was asleep was never announced, so check
     // when either comes back.
-    Obsidianscout.onInvalidate(["alliance-selection"], () => poll());
+    Obsidianscout.onInvalidate(["alliance-selection"], () => {
+        poll();
+        if (window.PickComments) window.PickComments.invalidate();
+        loadComments();
+    });
     window.addEventListener("obsidianscout:socket-reconnected", () => poll());
     document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
     let dragTeamNumber = null;
@@ -44,6 +51,7 @@
     document.addEventListener("DOMContentLoaded", async () => {
         Obsidianscout.initTheme();
         const me = await Obsidianscout.requireAuth();
+        window.__plMe = me;
         if (!me) {
             return;
         }
@@ -164,7 +172,69 @@
         boardSyncedAt = null;
         await Promise.all([refreshPickList(true), refreshBoard()]);
         renderAll();
+        loadComments();
+        loadLatestPhotos();
     }
+
+    async function loadComments() {
+        if (!window.PickComments || !currentEventKey) return;
+        try {
+            commentsByTeam = await window.PickComments.load(currentEventKey);
+            renderAll();
+        } catch (err) {
+            console.warn("Pick-list comments failed:", err);
+        }
+    }
+
+    async function loadLatestPhotos() {
+        const teams = (allTeams || []).map(t => t.teamNumber).filter(Boolean);
+        if (!teams.length) return;
+        try {
+            const list = await Obsidianscout.request(`/api/teams/photos/latest?teams=${teams.slice(0, 120).join(",")}`);
+            latestPhotos = new Map((Array.isArray(list) ? list : []).map(p => [p.teamNumber, p]));
+            renderAll();
+        } catch (err) {
+            console.warn("Latest photos failed:", err);
+        }
+    }
+
+    function openComments(teamNumber) {
+        let dlg = document.getElementById("pl-comments-dialog");
+        if (!dlg) {
+            dlg = document.createElement("dialog");
+            dlg.id = "pl-comments-dialog";
+            dlg.className = "pl-comments-dialog";
+            dlg.innerHTML = `<div class="row gap-8 align-center"><h2 style="margin:0;flex:1" class="pl-comments-title"></h2>
+                <button type="button" class="btn ghost small" data-close aria-label="${Obsidianscout.escapeHtml(tr("comments.close", "Close"))}"><span class="material-symbols-outlined">close</span></button></div>
+                <div class="pl-comments-thread mt-12"></div>`;
+            document.body.appendChild(dlg);
+            dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+            dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+        }
+        dlg.querySelector(".pl-comments-title").textContent = `${teamNumber} · ${teamName(teamNumber)}`;
+        const role = String((window.__plMe && window.__plMe.role) || "").toUpperCase();
+        window.PickComments.renderThread(dlg.querySelector(".pl-comments-thread"), {
+            eventKey: currentEventKey,
+            teamNumber,
+            canWrite: role !== "SCOUT",
+            onChange: () => loadComments()
+        });
+        if (!dlg.open) dlg.showModal();
+    }
+
+    document.addEventListener("click", (e) => {
+        const img = e.target.closest && e.target.closest("img[data-pl-photo]");
+        if (img && typeof Obsidianscout.showImageModal === "function") {
+            Obsidianscout.showImageModal(img.getAttribute("src"), `${img.dataset.plPhoto}`);
+            return;
+        }
+        const btn = e.target.closest && e.target.closest("[data-pl-comments]");
+        if (btn) {
+            e.preventDefault();
+            e.stopPropagation();
+            openComments(Number(btn.dataset.plComments));
+        }
+    });
 
     async function refreshPickList(force) {
         const res = await Obsidianscout.request(`/api/alliance-selection/picklist?eventKey=${encodeURIComponent(currentEventKey)}`);
@@ -397,13 +467,24 @@
     function teamInfo(teamNumber) {
         const esc = Obsidianscout.escapeHtml;
         const name = teamName(teamNumber);
-        const note = notes[String(teamNumber)];
+        const comments = commentsByTeam.get(Number(teamNumber)) || [];
+        // The old single note shows only until it has been moved into comments (the server does that on first read).
+        const note = comments.length ? "" : notes[String(teamNumber)];
+        const photo = latestPhotos.get(Number(teamNumber));
+        const photoSrc = photo && Obsidianscout.isImageValue && Obsidianscout.isImageValue(photo.src) ? photo.src : "";
+        const latest = comments.length ? comments[comments.length - 1] : null;
+        const commentBtn = window.PickComments
+            ? `<button type="button" class="pl-comments-btn" data-pl-comments="${teamNumber}" title="${esc(latest ? latest.body : tr("comments.add", "Add comment"))}" aria-label="${esc(tr("comments.open", "Comments"))}">${comments.length ? window.PickComments.countBadge(comments) : '<span class="material-symbols-outlined" aria-hidden="true">add_comment</span>'}</button>`
+            : "";
         return `
+            ${photoSrc ? `<img class="pl-photo" src="${esc(photoSrc)}" alt="" loading="lazy" title="${esc(tr("photos.latest", "Latest photo, taken {date}").replace("{date}", new Date(photo.takenAt).toLocaleDateString()))}" data-pl-photo="${teamNumber}" />` : ""}
             <a class="pl-team-number" href="/team?teamNumber=${teamNumber}&eventKey=${encodeURIComponent(currentEventKey)}">${teamNumber}</a>
             <span class="pl-team-info">
                 <span class="pl-team-name" title="${esc(name)}">${esc(name)}</span>
                 ${note ? `<span class="pl-note" title="${esc(note)}">${esc(note)}</span>` : ""}
-            </span>`;
+                ${latest ? `<span class="pl-note" title="${esc(latest.body)}">${esc(latest.body)}</span>` : ""}
+            </span>
+            ${commentBtn}`;
     }
 
     function iconButton(act, icon, title, extra = "") {

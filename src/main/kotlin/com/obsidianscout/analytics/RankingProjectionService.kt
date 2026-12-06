@@ -435,19 +435,21 @@ object RankingProjectionService {
         return trimmed.removePrefix("frc").removePrefix("ftc").toIntOrNull()
     }
 
-    /**
-     * @param seed random seed for the simulation; null uses a seed derived from the event and the
-     *   number of played matches, so reloading the page shows the same table until results change.
-     */
-    fun project(
-        session: UserSession,
-        eventKeyParam: String,
-        simulations: Int = DEFAULT_SIMULATIONS,
-        seed: Long? = null
-    ): RankingProjectionResponse {
+    /** The schedule, results and team strengths [project] uses; also used by [StrengthOfScheduleService] so both agree. */
+    internal data class EventInputs(
+        val eventKey: String,
+        val isFtc: Boolean,
+        val teams: List<TeamRecord>,
+        val matches: List<MatchRecord>,
+        val simMatches: List<SimMatch>,
+        val strengths: Map<Int, Double>,
+        val metrics: List<String>,
+        val defaultWinRp: Int
+    )
+
+    internal fun eventInputs(session: UserSession, eventKeyParam: String): EventInputs {
         val eventKey = eventKeyParam.lowercase().trim()
         val isFtc = session.program.equals("FTC", ignoreCase = true)
-        val sims = simulations.coerceIn(MIN_SIMULATIONS, MAX_SIMULATIONS)
 
         val settings = com.obsidianscout.scouting.AllianceService.getEffectiveSettings(session.teamNumber, session.program)
         val useEpa = !isFtc && settings.useStatboticsEpa
@@ -496,6 +498,30 @@ object RankingProjectionService {
             if (useOpr) t.opr?.let { num += it * 0.6; den += 0.6 }
             if (den > 0) t.teamNumber to num / den else null
         }.toMap()
+
+        return EventInputs(eventKey, isFtc, teams, matches, simMatches, strengths, metrics, defaultWinRp)
+    }
+
+    /**
+     * @param seed random seed for the simulation; null uses a seed derived from the event and the
+     *   number of played matches, so reloading the page shows the same table until results change.
+     */
+    fun project(
+        session: UserSession,
+        eventKeyParam: String,
+        simulations: Int = DEFAULT_SIMULATIONS,
+        seed: Long? = null
+    ): RankingProjectionResponse {
+        val inputs = eventInputs(session, eventKeyParam)
+        val eventKey = inputs.eventKey
+        val isFtc = inputs.isFtc
+        val sims = simulations.coerceIn(MIN_SIMULATIONS, MAX_SIMULATIONS)
+        val teams = inputs.teams
+        val matches = inputs.matches
+        val simMatches = inputs.simMatches
+        val strengths = inputs.strengths
+        val metrics = inputs.metrics
+        val defaultWinRp = inputs.defaultWinRp
 
         val teamCount = (teams.map { it.teamNumber } + simMatches.flatMap { it.red + it.blue }).distinct().size
         val captainSlots = (if (isFtc) 4 else 8).coerceAtMost(max(1, teamCount / 3))

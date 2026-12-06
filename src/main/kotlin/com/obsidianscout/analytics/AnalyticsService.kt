@@ -110,7 +110,9 @@ object AnalyticsService {
         val recencyBias = com.obsidianscout.scouting.AllianceService
             .getEffectiveSettings(session.teamNumber, session.program).recencyBias
         
-        val allEntries = ScoutingService.listEntries(session, includePrescout = true, all = true)
+        // #28: one record per robot per match while double_scout_merge is on (no change otherwise).
+        val allEntries = com.obsidianscout.scouting.DoubleScoutService.mergeForAnalytics(
+            ScoutingService.listEntries(session, includePrescout = true, all = true), session)
         
         val teamInfoMap = readTransaction {
             val query = ApiTeams.selectAll().where { ApiTeams.teamNumber inList teamNumbers }

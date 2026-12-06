@@ -74,6 +74,7 @@ import {
     canUseAdminPage,
     isSuperAdmin,
     canAccessAnalytics,
+    hasFeature,
     wireLogout,
     resetCachesForUser
 } from './base/auth.js';
@@ -124,6 +125,8 @@ import {
 import {
     injectMobileTopBar
 } from './layout/mobile-topbar.js';
+
+import { initPinnedPages } from './layout/pinned-pages.js';
 
 import {
     initScrollReveal,
@@ -411,6 +414,7 @@ window.Obsidianscout = {
     refreshNavAvatar,
     setActiveNav,
     adjustNavForRole,
+    isPageAccessible,
     wireSidebarSearch,
     wireLogout,
     resetCachesForUser,
@@ -433,6 +437,7 @@ window.Obsidianscout = {
     canUseAdminPage,
     isSuperAdmin,
     canAccessAnalytics,
+    hasFeature,
     ROLE_HIERARCHY,
     updateConnectionStatus,
     isServerOnline,
@@ -585,6 +590,7 @@ export {
     refreshNavAvatar,
     setActiveNav,
     adjustNavForRole,
+    isPageAccessible,
     wireLogout,
     resetCachesForUser,
     initTheme,
@@ -605,6 +611,7 @@ export {
     canUseAdminPage,
     isSuperAdmin,
     canAccessAnalytics,
+    hasFeature,
     ROLE_HIERARCHY,
     updateConnectionStatus,
     isServerOnline,
@@ -1051,6 +1058,7 @@ async function onDOMContentLoaded() {
     const sidebar = document.querySelector(".sidebar");
     if (sidebar) {
         await ensureSidebarAndFooter(sidebar);
+        initPinnedPages(sidebar);
         injectConnectionWidget(sidebar);
         injectLanguageSelector(sidebar);
         renderServerVersion(sidebar);

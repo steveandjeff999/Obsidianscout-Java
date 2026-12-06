@@ -421,7 +421,7 @@
                 <div class="feature-card-purple mb-24">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
                         <div>
-                            <h3 style="margin: 0; font-size: 16px; color: var(--accent-3);" data-i18n="cluster.wide_actions_title"><span class="material-symbols-outlined">public</span> Cluster-Wide Actions (All Servers)</h3>
+                            <h3 style="margin: 0; font-size: 16px; color: var(--accent-3);"><span class="material-symbols-outlined">public</span> <span data-i18n="cluster.wide_actions_title">Cluster-Wide Actions (All Servers)</span></h3>
                             <p class="notice" style="margin-top: 4px; margin-bottom: 0;" data-i18n="cluster.wide_actions_notice">Perform maintenance or force updates across every node in the CockroachDB cluster at once.</p>
                             <p id="cloudflared-rollout-status" class="notice hidden" style="margin-top: 6px; margin-bottom: 0; font-weight: 600;"></p>
                         </div>
@@ -715,6 +715,15 @@
                     </div>
                 </div>
 
+                <!-- Feature flags (#84) -->
+                <div class="cluster-section-card" id="feature-flags-card">
+                    <h2 style="font-size: 17px; margin-top: 0; margin-bottom: 6px;"><span class="material-symbols-outlined" aria-hidden="true" style="vertical-align: -4px;">flag</span> <span data-i18n="flags.title">Feature flags</span></h2>
+                    <p class="notice" style="margin-top: 0;" data-i18n="flags.notice">Turn new or risky features on for some teams, a share of teams, or everyone, without a release. Team admins' own switches in Admin Settings are separate.</p>
+                    <div id="feature-flags-list">
+                        <div style="color: var(--muted); padding: 10px;" data-i18n="flags.loading">Loading flags...</div>
+                    </div>
+                </div>
+
                 <!-- Server List Table -->
                 <div class="cluster-section-card">
                     <h2 style="font-size: 17px; margin-top: 0; margin-bottom: 16px;" data-i18n="cluster.servers_title">Discovered Cluster Servers</h2>
@@ -756,7 +765,7 @@
     <div id="app-config-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 1000px; width: 94%;">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--accent-3);" data-i18n="cluster.modal_config_title"><span class="material-symbols-outlined">settings</span> Edit app-config.json</h2>
+                <h2 class="modal-title" style="color: var(--accent-3);"><span class="material-symbols-outlined">settings</span> <span data-i18n="cluster.modal_config_title">Edit app-config.json</span></h2>
                 <button type="button" class="modal-close" id="modal-config-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
             <div style="padding: 20px;">
@@ -779,7 +788,7 @@
     <div id="reboot-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--danger);" data-i18n="cluster.modal_reboot_title"><span class="material-symbols-outlined">warning</span> Confirm Server Reboot</h2>
+                <h2 class="modal-title" style="color: var(--danger);"><span class="material-symbols-outlined">warning</span> <span data-i18n="cluster.modal_reboot_title">Confirm Server Reboot</span></h2>
                 <button type="button" class="modal-close" id="modal-reboot-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
             <div style="padding: 20px;">
@@ -798,7 +807,7 @@
     <div id="reinstall-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--warning);" data-i18n="cluster.modal_reinstall_title"><span class="material-symbols-outlined">refresh</span> Confirm Force Reinstall / Update</h2>
+                <h2 class="modal-title" style="color: var(--warning);"><span class="material-symbols-outlined">refresh</span> <span data-i18n="cluster.modal_reinstall_title">Confirm Force Reinstall / Update</span></h2>
                 <button type="button" class="modal-close" id="modal-reinstall-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
             <div style="padding: 20px;">
@@ -817,7 +826,7 @@
     <div id="cloudflared-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 class="modal-title" data-i18n="cluster.modal_tunnel_title"><span class="material-symbols-outlined">cloud_sync</span> Update Cloudflare Tunnel</h2>
+                <h2 class="modal-title"><span class="material-symbols-outlined">cloud_sync</span> <span data-i18n="cluster.modal_tunnel_title">Update Cloudflare Tunnel</span></h2>
                 <button type="button" class="modal-close" id="modal-cloudflared-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
             <div style="padding: 20px;">
@@ -1084,5 +1093,6 @@
 
     <script type="module" src="/js/common.js"></script>
     <script src="/js/cluster-management.js"></script>
+    <script defer src="/js/feature-flags-admin.js"></script>
 </body>
 </html>

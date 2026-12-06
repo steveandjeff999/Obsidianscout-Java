@@ -242,49 +242,71 @@ object PushNotificationService {
                     body = body,
                     senderUsername = "ObsidianScout System"
                 )
-
-                // Dispatch via Web Push
-                val subscriptions = readTransaction {
-                    (PushSubscriptions innerJoin Users).selectAll().where {
-                        (Users.id eq userId) and (Users.notificationPreference neq "none")
-                    }.map { row ->
-                        Subscription(
-                            row[PushSubscriptions.endpoint],
-                            Subscription.Keys(row[PushSubscriptions.p256dh], row[PushSubscriptions.auth])
-                        )
-                    }
-                }
-
-                if (subscriptions.isEmpty()) return@launch
-                val pushService = getPushService()
-                val payload = JsonSupport.json.encodeToString(
-                    PushPayload(
-                        title = title,
-                        body = body,
-                        tag = tag,
-                        data = PushPayloadData(
-                            url = url,
-                            groupName = groupName
-                        )
-                    )
-                )
-
-                for (sub in subscriptions) {
-                    try {
-                        val notification = Notification(sub, payload)
-                        val response = pushService.send(notification, Encoding.AES128GCM)
-                        val statusCode = response.statusLine.statusCode
-                        if (statusCode == 410 || statusCode == 404) {
-                            transaction {
-                                PushSubscriptions.deleteWhere { PushSubscriptions.endpoint eq sub.endpoint }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        consoleLog.error("[Push] Failed to send $groupName notification to ${sub.endpoint}: ${e.message}")
-                    }
-                }
+                sendWebPush(userId, title, body, url, tag, groupName)
             } catch (e: Exception) {
                 consoleLog.error("[Push] Error dispatching $groupName notification: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * A notification about something other than chat: FCM with [type] in its data (so the app can open the right
+     * screen instead of Chat), [socketPayload] to this user's open pages on this node, and Web Push to browsers.
+     */
+    fun sendTypedNotification(
+        userId: UUID,
+        type: String,
+        title: String,
+        body: String,
+        url: String,
+        tag: String,
+        groupName: String,
+        extraData: Map<String, String> = emptyMap(),
+        socketPayload: String? = null
+    ) {
+        scope.launch {
+            try {
+                FcmService.sendNotificationToUsers(
+                    targetUserUuids = listOf(userId),
+                    title = title,
+                    body = body,
+                    groupName = groupName,
+                    url = url,
+                    extraData = extraData + ("type" to type)
+                )
+                if (socketPayload != null) NotificationWebSocketManager.sendToUser(userId.toString(), socketPayload)
+                sendWebPush(userId, title, body, url, tag, groupName)
+            } catch (e: Exception) {
+                consoleLog.error("[Push] Error dispatching $type notification: ${e.message}")
+            }
+        }
+    }
+
+    private fun sendWebPush(userId: UUID, title: String, body: String, url: String, tag: String, groupName: String) {
+        val subscriptions = readTransaction {
+            (PushSubscriptions innerJoin Users).selectAll().where {
+                (Users.id eq userId) and (Users.notificationPreference neq "none")
+            }.map { row ->
+                Subscription(
+                    row[PushSubscriptions.endpoint],
+                    Subscription.Keys(row[PushSubscriptions.p256dh], row[PushSubscriptions.auth])
+                )
+            }
+        }
+        if (subscriptions.isEmpty()) return
+        val pushService = getPushService()
+        val payload = JsonSupport.json.encodeToString(
+            PushPayload(title = title, body = body, tag = tag, data = PushPayloadData(url = url, groupName = groupName))
+        )
+        for (sub in subscriptions) {
+            try {
+                val response = pushService.send(Notification(sub, payload), Encoding.AES128GCM)
+                val statusCode = response.statusLine.statusCode
+                if (statusCode == 410 || statusCode == 404) {
+                    transaction { PushSubscriptions.deleteWhere { PushSubscriptions.endpoint eq sub.endpoint } }
+                }
+            } catch (e: Exception) {
+                consoleLog.error("[Push] Failed to send $groupName notification to ${sub.endpoint}: ${e.message}")
             }
         }
     }

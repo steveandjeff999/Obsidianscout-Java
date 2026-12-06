@@ -59,6 +59,8 @@
 
                     <button class="btn secondary hidden" id="add-match-btn" type="button" data-i18n="matches.add_manual">Add Match Manually</button>
 
+                    <button class="btn secondary hidden" id="import-schedule-btn" type="button"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;vertical-align:-4px">upload_file</span> <span data-i18n="import.button">Import schedule</span></button>
+
                     <div style="flex-grow: 1;"></div>
 
                     <div class="field" style="min-width: 240px; margin-top: 0;">
@@ -212,9 +214,60 @@
 
 
 
+
+    <!-- Schedule import (#65): pick a source, then review and edit every row before saving. Filled by schedule-import.js -->
+    <div class="modal-backdrop" id="schedule-import-modal">
+        <div class="modal-container si-modal">
+            <div class="modal-header">
+                <h2 class="modal-title" data-i18n="import.title">Import schedule</h2>
+                <button class="modal-close" id="si-close" type="button" aria-label="Close">&times;</button>
+            </div>
+            <div id="si-step-source">
+                <p class="notice" data-i18n="import.notice">Use a schedule PDF, a photo of the printed schedule, a spreadsheet (CSV, TSV, XLSX), a saved results page (HTML), a TBA or FIRST JSON export, or paste the text. Nothing is saved until you review it.</p>
+                <div class="field">
+                    <label for="si-file" data-i18n="import.file">File or photo</label>
+                    <input type="file" id="si-file" accept=".pdf,.csv,.tsv,.txt,.xlsx,.html,.htm,.json,image/*" />
+                </div>
+                <div class="field">
+                    <label for="si-text" data-i18n="import.paste">Or paste the schedule</label>
+                    <textarea id="si-text" rows="8" placeholder="Q1  9:00 AM  254 1678 118  971 2056 1114" data-i18n-placeholder="import.paste_placeholder"></textarea>
+                </div>
+                <div class="row gap-12 wrap items-center">
+                    <button class="btn" type="button" id="si-read" data-i18n="import.read">Read schedule</button>
+                    <span class="sf-muted" id="si-source-status"></span>
+                </div>
+            </div>
+            <div id="si-step-review" class="hidden">
+                <div class="si-toolbar row gap-12 wrap items-center">
+                    <label><input type="radio" name="si-mode" value="merge" checked /> <span data-i18n="import.merge">Merge (add and update, never delete)</span></label>
+                    <label><input type="radio" name="si-mode" value="replace" /> <span data-i18n="import.replace">Replace (also remove saved matches not in the file)</span></label>
+                    <span class="row gap-8 items-center">
+                        <input type="number" id="si-shift" value="0" style="width:80px" aria-label="Minutes" />
+                        <button class="btn ghost" type="button" id="si-shift-btn" data-i18n="import.shift">Shift times (min)</button>
+                    </span>
+                    <button class="btn ghost" type="button" id="si-swap" data-i18n="import.swap">Swap red and blue</button>
+                    <span class="row gap-8 items-center">
+                        <input type="number" id="si-renumber" value="1" min="1" style="width:70px" aria-label="Start" />
+                        <button class="btn ghost" type="button" id="si-renumber-btn" data-i18n="import.renumber">Renumber from</button>
+                    </span>
+                    <button class="btn ghost" type="button" id="si-add-row" data-i18n="import.add_row">Add row</button>
+                </div>
+                <div id="si-summary" class="mt-12"></div>
+                <div class="table-scroll mt-12 si-grid-wrap"><table class="table si-grid" id="si-grid"></table></div>
+                <div id="si-removed" class="mt-12"></div>
+                <details id="si-skipped" class="mt-12 hidden"><summary data-i18n="import.skipped">Lines that weren't read as matches</summary><pre></pre></details>
+                <div class="modal-footer">
+                    <button class="btn ghost" type="button" id="si-back" data-i18n="import.back">Back</button>
+                    <button class="btn" type="button" id="si-save" data-i18n="import.save">Save schedule</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script type="module" src="/js/common.js"></script>
 
     <script defer src="/js/matches.js"></script>
+    <script defer src="/js/schedule-import.js"></script>
 
 </body>
 

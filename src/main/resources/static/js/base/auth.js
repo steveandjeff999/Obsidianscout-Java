@@ -122,6 +122,19 @@ export function canAccessAnalytics(role) {
     return hasRole(role, "ANALYTICS");
 }
 
+/**
+ * Whether a server feature flag (#84, config/FeatureFlags.kt) is on for this user's team, from the cached
+ * /api/auth/me response. Unknown or missing flags count as off.
+ */
+export function hasFeature(key) {
+    try {
+        const parsed = getCachedData("/api/auth/me");
+        return Boolean(parsed) && Array.isArray(parsed.features) && parsed.features.includes(key);
+    } catch (e) {
+        return false;
+    }
+}
+
 export async function requireAuth() {
     // Public data views need no sign-in: pages run as a read-only stand-in for the owner team.
     if (isPublicMode()) return makePublicUser();
@@ -175,7 +188,7 @@ export async function requireAuth() {
     if (currentPage && settings && PAGE_LIST_ROLES.includes(me.role)) {
         const allowedPages = allowedPagesForRole(me.role, settings);
         if (allowedPages && Array.isArray(allowedPages)) {
-            const bypassPages = ["settings", "controller-settings", "login", "index", "dashboard", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
+            const bypassPages = ["settings", "controller-settings", "login", "index", "dashboard", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats"];
             if (isAdmin(me.role) || isSuperAdmin(me.role)) {
                 bypassPages.push("assignments");
             }

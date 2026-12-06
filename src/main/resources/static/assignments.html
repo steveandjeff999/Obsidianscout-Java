@@ -577,6 +577,47 @@
             margin-top: 10px;
         }
 
+        .conflict-banner.info {
+            background: rgba(59, 130, 246, 0.10);
+            border-color: rgba(59, 130, 246, 0.35);
+            color: #3b82f6;
+        }
+        .conflict-banner .btn { flex-shrink: 0; }
+        .ds-field { margin-top: 4px; }
+        .ds-partner {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface-2);
+            font-size: 13px;
+        }
+        .ds-partner .material-symbols-outlined { font-size: 18px; color: var(--primary); }
+        .slot-card.double-scout {
+            border-left: 4px solid #3b82f6;
+        }
+        .slot-card.double-scout-missing {
+            border-left: 4px dashed #3b82f6;
+        }
+        .asgn-ds-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            background: rgba(59, 130, 246, 0.12);
+            color: #3b82f6;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+        }
+        .asgn-ds-badge.missing {
+            background: rgba(245, 158, 11, 0.12);
+            color: #f59e0b;
+            border-color: rgba(245, 158, 11, 0.4);
+        }
+        .asgn-ds-badge .material-symbols-outlined { font-size: 13px; }
+
         /* User badge in table */
         .scouter-avatar-tag {
             display: inline-flex;
@@ -727,12 +768,37 @@
                         <div class="kpi-chip conflict" id="stat-conflicts-chip" title="Click to auto-resolve all assignment conflicts & discrepancies" role="button" tabindex="0">
                             <div class="row items-center justify-between" style="width: 100%;">
                                 <span class="kpi-label" data-i18n="assignments.conflicts">Conflicts</span>
-                                <span class="kpi-action-pill" id="kpi-resolve-pill" style="display:none;">⚡ Auto-Resolve</span>
+                                <span class="kpi-action-pill" id="kpi-resolve-pill" style="display:none;"><span class="material-symbols-outlined" style="font-size:13px; vertical-align:-2px" aria-hidden="true">bolt</span> Auto-Resolve</span>
                             </div>
                             <span class="kpi-val" id="stat-conflicts">0</span>
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <!-- Planned double-scouting (#28) -->
+            <div class="card mt-20" id="double-scout-card">
+                <h2 style="margin: 0;" data-i18n="assignments.double_scout_heading">Double-scouting</h2>
+                <p class="notice" data-i18n="assignments.double_scout_notice">Put a second scout on robots that matter. Both entries are compared, and disagreements go to Data Validation for review. Make the normal match assignments first.</p>
+                <div class="row gap-12 wrap items-center">
+                    <select id="double-scout-scope">
+                        <option value="ours" data-i18n="assignments.double_scout_ours">Our matches (all robots)</option>
+                        <option value="picklist" data-i18n="assignments.double_scout_picklist">Pick-list (Want) teams</option>
+                        <option value="playoffs" data-i18n="assignments.double_scout_playoffs">Playoff matches</option>
+                        <option value="all" data-i18n="assignments.double_scout_all">Every match</option>
+                        <option value="list" data-i18n="assignments.double_scout_list">Matches I list</option>
+                    </select>
+                    <input type="text" id="double-scout-matches" class="hidden" placeholder="e.g. qm12, qm15" data-i18n-placeholder="assignments.double_scout_list_placeholder" />
+                    <button class="btn" type="button" id="double-scout-run" data-i18n="assignments.double_scout_run">Add second scouts</button>
+                </div>
+                <p class="sf-muted" id="double-scout-status" style="margin-top:8px"></p>
+            </div>
+
+            <!-- Scout device battery and storage (#76): shown only while the team setting is on and devices have reported -->
+            <div class="card mt-20 hidden" id="device-status-card">
+                <h2 style="margin: 0;" data-i18n="device.heading">Scout Devices</h2>
+                <p class="notice" style="margin: 4px 0 0;" data-i18n="device.heading_notice">Battery, free storage and unsent entries reported by scouts' devices in the last 6 hours.</p>
+                <div id="device-status-list" class="device-status-list mt-12"></div>
             </div>
 
             <!-- Content Area with Tabs -->
@@ -856,6 +922,7 @@
                                     <option value="MATCH" data-i18n="assignments.filter_match">Match Scouting</option>
                                     <option value="PIT" data-i18n="assignments.filter_pit">Pit Scouting</option>
                                     <option value="QUALITATIVE" data-i18n="assignments.filter_qual">Qualitative</option>
+                                    <option value="DOUBLE" data-i18n="assignments.filter_double">Double-scouted</option>
                                 </select>
                             </div>
                             <div class="field" style="margin: 0; min-width: 160px;">
@@ -975,7 +1042,21 @@
                     <div class="field">
                         <label for="assignment-team" data-i18n="assignments.select_team_in_match">Select Team in Match *</label>
                         <select id="assignment-team"></select>
-                        <small style="color: var(--muted); margin-top: 4px;">Teams scheduled in the selected match.</small>
+                        <small style="color: var(--muted); margin-top: 4px;" data-i18n="assignments.teams_in_match_hint">Teams scheduled in the selected match.</small>
+                    </div>
+                </div>
+
+                <!-- DOUBLE-SCOUTING (#28): two scouts on one robot, compared afterwards -->
+                <div class="field ds-field" id="field-double-scout">
+                    <label class="row items-center gap-8" for="assignment-double-scout">
+                        <input type="checkbox" id="assignment-double-scout" />
+                        <span data-i18n="assignments.ds_checkbox">Double-scout this robot (two scouts, entries compared afterwards)</span>
+                    </label>
+                    <div id="double-scout-partner" class="ds-partner hidden">
+                        <span class="material-symbols-outlined" aria-hidden="true">group</span>
+                        <span id="double-scout-partner-text" class="flex-1"></span>
+                        <button type="button" class="btn ghost small hidden" id="double-scout-partner-edit" data-i18n="assignments.ds_edit_partner">Edit other scout</button>
+                        <button type="button" class="btn ghost small hidden" id="double-scout-add-second" data-i18n="assignments.ds_add_second">Add a second scout</button>
                     </div>
                 </div>
 
@@ -1046,7 +1127,8 @@
                         <line x1="12" y1="9" x2="12" y2="13"></line>
                         <line x1="12" y1="17" x2="12.01" y2="17"></line>
                     </svg>
-                    <span id="modal-conflict-text">Warning: Another scout is already assigned to this slot!</span>
+                    <span id="modal-conflict-text" class="flex-1">Warning: Another scout is already assigned to this slot!</span>
+                    <button type="button" class="btn ghost small hidden" id="modal-conflict-make-double" data-i18n="assignments.ds_make_double">Make it a double-scout</button>
                 </div>
 
                 <div class="modal-footer mt-16">
@@ -1483,5 +1565,7 @@
 
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/assignments.js"></script>
+    <script defer src="/js/assignments-device-status.js"></script>
+    <script defer src="/js/assignments-double-scout.js"></script>
 </body>
 </html>

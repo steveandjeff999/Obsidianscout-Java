@@ -96,7 +96,7 @@ export function showSaveReceipt({ where, kindLabel = "", entries = [], detail = 
         tone = "success";
         icon = "circle-check";
         title = "Uploaded to the server";
-        body = "";
+        body = `<a href="/my-stats">See my stats</a>`;
     } else if (where === "local") {
         tone = "warning";
         icon = "mobile-screen-button";

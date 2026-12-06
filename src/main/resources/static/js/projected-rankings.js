@@ -68,7 +68,7 @@ async function initProjectedRankingsPage() {
         body.innerHTML = "";
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 11;
+        cell.colSpan = 14;
         cell.style.cssText = "text-align: center; color: var(--muted); padding: 24px;";
         cell.textContent = t("projected.failed_load", "Failed to load: {error}", { error: error.message });
         row.appendChild(cell);
@@ -86,7 +86,7 @@ async function loadProjection({ fresh = false } = {}) {
     const runBtn = document.getElementById("projection-run-btn");
 
     if (!currentEventKey) {
-        body.innerHTML = `<tr><td colspan="11" style="text-align: center; color: var(--muted); padding: 24px;">${Obsidianscout.escapeHtml(t("projected.no_event", "No event selected"))}</td></tr>`;
+        body.innerHTML = `<tr><td colspan="14" style="text-align: center; color: var(--muted); padding: 24px;">${Obsidianscout.escapeHtml(t("projected.no_event", "No event selected"))}</td></tr>`;
         return;
     }
 
@@ -96,16 +96,20 @@ async function loadProjection({ fresh = false } = {}) {
     const seedParam = fresh ? `&seed=${Math.floor(Math.random() * 2147483647)}` : "";
     const quiet = Obsidianscout.isQuietRefresh();
     if (!quiet) {
-        body.innerHTML = `<tr><td colspan="11" style="text-align: center; padding: 24px;"><div class="spinner" style="margin: 0 auto 12px; width: 32px; height: 32px;"></div><div>${Obsidianscout.escapeHtml(t("projected.simulating", "Simulating remaining matches..."))}</div></td></tr>`;
+        body.innerHTML = `<tr><td colspan="14" style="text-align: center; padding: 24px;"><div class="spinner" style="margin: 0 auto 12px; width: 32px; height: 32px;"></div><div>${Obsidianscout.escapeHtml(t("projected.simulating", "Simulating remaining matches..."))}</div></td></tr>`;
         if (runBtn) runBtn.disabled = true;
     }
 
     try {
-        const data = await Obsidianscout.request(
-            `/api/matches/projected-rankings?eventKey=${encodeURIComponent(currentEventKey)}&simulations=${encodeURIComponent(simulations)}${seedParam}`
-        );
+        // Strength of schedule (#21) is optional: the table still shows without it.
+        const [data, sos] = await Promise.all([
+            Obsidianscout.request(
+                `/api/matches/projected-rankings?eventKey=${encodeURIComponent(currentEventKey)}&simulations=${encodeURIComponent(simulations)}${seedParam}`
+            ),
+            Obsidianscout.request(`/api/matches/strength-of-schedule?eventKey=${encodeURIComponent(currentEventKey)}`).catch(() => null)
+        ]);
         if (requestId !== projectionRequestId) return;
-        renderProjection(data);
+        renderProjection(data, sos);
     } catch (error) {
         if (requestId !== projectionRequestId) return;
         if (quiet) throw error;
@@ -113,7 +117,7 @@ async function loadProjection({ fresh = false } = {}) {
         body.innerHTML = "";
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 11;
+        cell.colSpan = 14;
         cell.style.cssText = "text-align: center; color: var(--muted); padding: 24px;";
         cell.textContent = t("projected.failed_project", "Failed to project rankings: {error}", { error: error.message });
         row.appendChild(cell);
@@ -124,7 +128,7 @@ async function loadProjection({ fresh = false } = {}) {
     }
 }
 
-function renderProjection(data) {
+function renderProjection(data, sos) {
     const body = document.querySelector("#projection-table tbody");
     const summary = document.getElementById("projection-summary");
     const topHeader = document.getElementById("projection-top-header");
@@ -172,11 +176,24 @@ function renderProjection(data) {
     }
 
     if (!data.teams || data.teams.length === 0) {
-        body.innerHTML = `<tr><td colspan="11" style="text-align: center; color: var(--muted); padding: 24px;">${esc(data.note || t("projected.no_matches", "No qualification matches to project."))}</td></tr>`;
+        body.innerHTML = `<tr><td colspan="14" style="text-align: center; color: var(--muted); padding: 24px;">${esc(data.note || t("projected.no_matches", "No qualification matches to project."))}</td></tr>`;
         return;
     }
 
     const myTeam = currentUser ? Number(currentUser.teamNumber) : null;
+    const sosByTeam = new Map(((sos && sos.teams) || []).map((s) => [s.teamNumber, s]));
+    const sosCell = (part, kind) => {
+        if (!part || part.sos === null || part.sos === undefined) return `<td class="muted">–</td>`;
+        const tone = part.sos >= 0.55 ? "sos-hard" : part.sos <= 0.45 ? "sos-easy" : "";
+        const tip = t("sos.tip_cell", "{kind}: an average robot would win {win}% of these {n} matches. Partners {partners} pts, opponents {opponents} pts compared to average.", {
+            kind,
+            win: Math.round((1 - part.sos) * 100),
+            n: part.matches,
+            partners: (part.partnerHelp >= 0 ? "+" : "") + part.partnerHelp.toFixed(1),
+            opponents: (part.opponentDifficulty >= 0 ? "+" : "") + part.opponentDifficulty.toFixed(1)
+        });
+        return `<td class="${tone}" title="${esc(tip)}">${part.sos.toFixed(2)}</td>`;
+    };
     // A simulation can't prove certainty, so only show 100% / 0% once qualifications are over.
     const pct = (p) => {
         if (data.qualsComplete) return `${Math.round(p * 100)}%`;
@@ -208,6 +225,14 @@ function renderProjection(data) {
         const displayNum = Obsidianscout.formatTeam(team.teamKey, team.teamNumber);
         const link = `/team?teamNumber=${encodeURIComponent(team.teamNumber)}&eventKey=${encodeURIComponent(currentEventKey)}`;
 
+        const teamSos = sosByTeam.get(team.teamNumber);
+        let luckCell = `<td class="muted">–</td>`;
+        if (teamSos && teamSos.strengthRank) {
+            const luck = teamSos.strengthRank - projected;
+            const label = luck > 0 ? `+${luck}` : `${luck}`;
+            const tip = t("sos.tip_luck", "Rank {strength} by strength alone, projected {projected}. Positive means the schedule is helping.", { strength: teamSos.strengthRank, projected });
+            luckCell = `<td class="${luck >= 3 ? "sos-easy" : luck <= -3 ? "sos-hard" : ""}" title="${esc(tip)}">${label}</td>`;
+        }
         row.innerHTML = `
             <td title="${esc(t("projected.tip.median", "Median simulated rank {median}, average {avg}", { median: team.medianRank, avg: team.projectedRank.toFixed(1) }))}"><strong>${projected}</strong>${trend}</td>
             <td><a href="${link}" class="team-profile-link">${esc(displayNum)}</a></td>
@@ -220,6 +245,9 @@ function renderProjection(data) {
             <td>${projectionBar(team.probTopSeeds, pct(team.probTopSeeds))}</td>
             <td>${pct(team.probFirst)}</td>
             <td>${team.matchesRemaining}</td>
+            ${sosCell(teamSos && teamSos.full, t("sos.full", "Whole schedule"))}
+            ${sosCell(teamSos && teamSos.remaining, t("sos.remaining", "Matches left"))}
+            ${luckCell}
         `;
         body.appendChild(row);
     });

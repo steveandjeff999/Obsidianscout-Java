@@ -278,7 +278,12 @@ data class ObsidianDbBackup(
     val slackUserPreferences: List<com.obsidianscout.slack.SlackUserPreferenceBackupDto> = emptyList(),
 
     // Teams' changes to the event cache ("entire" and global backups)
-    val teamCacheOverrides: List<com.obsidianscout.integrations.TeamCacheOverrideBackupDto> = emptyList()
+    val teamCacheOverrides: List<com.obsidianscout.integrations.TeamCacheOverrideBackupDto> = emptyList(),
+
+    // SELECTED_FEATURES_PLAN tables (FeatureBackup): preferences in "entire" and global backups, the rest always
+    val userPreferences: List<UserPreferenceBackupDto> = emptyList(),
+    val pickListComments: List<PickListCommentBackupDto> = emptyList(),
+    val entryResolutions: List<EntryResolutionBackupDto> = emptyList()
 )
 
 @Serializable
@@ -324,6 +329,9 @@ data class ImportReport(
     val slackIntegrationsImported: Int = 0,
     val slackPreferencesImported: Int = 0,
     val teamCacheOverridesImported: Int = 0,
+    val userPreferencesImported: Int = 0,
+    val pickListCommentsImported: Int = 0,
+    val entryResolutionsImported: Int = 0,
     val message: String = ""
 )
 
@@ -717,6 +725,11 @@ object BackupService {
             val slackUserPreferences = if (scope == "global" || type == "entire") {
                 com.obsidianscout.slack.SlackBackup.exportPreferences(slackTeam, program)
             } else emptyList()
+            val userPreferences = if (scope == "global" || type == "entire") {
+                FeatureBackup.exportPreferences(slackTeam, program)
+            } else emptyList()
+            val pickListComments = FeatureBackup.exportComments(slackTeam, program)
+            val entryResolutions = FeatureBackup.exportResolutions(slackTeam, program)
 
             ObsidianDbBackup(
                 teamNumber = teamNumber,
@@ -744,7 +757,10 @@ object BackupService {
                 passwordResetTokens = passwordResetTokens,
                 slackIntegrations = slackIntegrations,
                 slackUserPreferences = slackUserPreferences,
-                teamCacheOverrides = teamCacheOverrides
+                teamCacheOverrides = teamCacheOverrides,
+                userPreferences = userPreferences,
+                pickListComments = pickListComments,
+                entryResolutions = entryResolutions
             )
         }
     }
@@ -1436,6 +1452,14 @@ object BackupService {
                 )
             }
 
+            // 16. Pinned pages and other synced preferences (need users), pick-list comments, double-scouting decisions
+            val featureUserId = { username: String, team: Int, program: String -> userMap[Triple(username, team, program)] }
+            val userPreferencesImported = if (backup.type == "entire") {
+                FeatureBackup.importPreferences(backup.userPreferences, ::getTargetTeam, ::programFor, featureUserId)
+            } else 0
+            val pickListCommentsImported = FeatureBackup.importComments(backup.pickListComments, ::getTargetTeam, ::programFor, featureUserId)
+            val entryResolutionsImported = FeatureBackup.importResolutions(backup.entryResolutions, ::getTargetTeam, ::programFor)
+
             ImportReport(
                 success = true,
                 type = backup.type,
@@ -1476,6 +1500,9 @@ object BackupService {
                 passwordResetTokensSkipped = passwordResetTokensSkipped,
                 slackIntegrationsImported = slackIntegrationsImported,
                 slackPreferencesImported = slackPreferencesImported,
+                userPreferencesImported = userPreferencesImported,
+                pickListCommentsImported = pickListCommentsImported,
+                entryResolutionsImported = entryResolutionsImported,
                 teamCacheOverridesImported = teamCacheOverridesImported,
                 message = "Backup imported successfully"
             )
@@ -1728,6 +1755,15 @@ object BackupService {
                 com.obsidianscout.slack.SlackBackup.preferenceHeaders,
                 backup.slackUserPreferences.map(com.obsidianscout.slack.SlackBackup::preferenceRow)
             )
+        }
+        if (backup.userPreferences.isNotEmpty()) {
+            files[FeatureBackup.PREFERENCES_CSV] = CSVHelper.toCSV(FeatureBackup.preferenceHeaders, backup.userPreferences.map(FeatureBackup::preferenceRow))
+        }
+        if (backup.pickListComments.isNotEmpty()) {
+            files[FeatureBackup.COMMENTS_CSV] = CSVHelper.toCSV(FeatureBackup.commentHeaders, backup.pickListComments.map(FeatureBackup::commentRow))
+        }
+        if (backup.entryResolutions.isNotEmpty()) {
+            files[FeatureBackup.RESOLUTIONS_CSV] = CSVHelper.toCSV(FeatureBackup.resolutionHeaders, backup.entryResolutions.map(FeatureBackup::resolutionRow))
         }
 
         val bos = ByteArrayOutputStream()
@@ -2035,6 +2071,9 @@ object BackupService {
         val slackUserPreferences = files[com.obsidianscout.slack.SlackBackup.PREFERENCES_CSV]?.let { content ->
             CSVHelper.parseCSV(content).mapNotNull(com.obsidianscout.slack.SlackBackup::preferenceFromCsv)
         } ?: emptyList()
+        val userPreferences = files[FeatureBackup.PREFERENCES_CSV]?.let { CSVHelper.parseCSV(it).mapNotNull(FeatureBackup::preferenceFromCsv) } ?: emptyList()
+        val pickListComments = files[FeatureBackup.COMMENTS_CSV]?.let { CSVHelper.parseCSV(it).mapNotNull(FeatureBackup::commentFromCsv) } ?: emptyList()
+        val entryResolutions = files[FeatureBackup.RESOLUTIONS_CSV]?.let { CSVHelper.parseCSV(it).mapNotNull(FeatureBackup::resolutionFromCsv) } ?: emptyList()
 
         val isGlobal = isSuperAdmin && apiEvents.isNotEmpty()
         val backup = ObsidianDbBackup(
@@ -2063,7 +2102,10 @@ object BackupService {
             passwordResetTokens = passwordResetTokens,
             slackIntegrations = slackIntegrations,
             slackUserPreferences = slackUserPreferences,
-            teamCacheOverrides = teamCacheOverrides
+            teamCacheOverrides = teamCacheOverrides,
+            userPreferences = userPreferences,
+            pickListComments = pickListComments,
+            entryResolutions = entryResolutions
         )
 
         return importBackup(targetTeamNumber, backup, currentUserId, isSuperAdmin, targetProgram)

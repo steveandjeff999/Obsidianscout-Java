@@ -333,6 +333,25 @@ class StorageManagementServiceTest {
                     it[updatedAt] = now
                 }
             }
+            listOf(254, 1678).forEach { team ->
+                com.obsidianscout.db.PickListComments.insert {
+                    it[ownerKey] = com.obsidianscout.scouting.AllianceSelectionService.pickListOwnerKey(team, "FRC")
+                    it[eventKey] = "2026test"
+                    it[teamNumber] = 118
+                    it[body] = "fast cycles"
+                    it[createdAt] = now
+                    it[updatedAt] = now
+                }
+                com.obsidianscout.db.EntryResolutions.insert {
+                    it[ownerTeamNumber] = team
+                    it[program] = "FRC"
+                    it[eventKey] = "2026test"
+                    it[matchKey] = "2026test_qm1"
+                    it[targetTeamNumber] = 118
+                    it[choice] = "average"
+                    it[resolvedAt] = now
+                }
+            }
         }
 
         assertTrue(StorageManagementService.deleteTeamData(254, "FRC").success)
@@ -342,6 +361,11 @@ class StorageManagementServiceTest {
             assertEquals(listOf("team_1678_FRC"), MatchPlans.selectAll().map { it[MatchPlans.ownerKey] })
             assertEquals(listOf("team_1678_FRC"), MatchChecklists.selectAll().map { it[MatchChecklists.ownerKey] })
             assertEquals(listOf("team_1678_FRC"), BatteryTrackers.selectAll().map { it[BatteryTrackers.ownerKey] })
+            assertEquals(
+                listOf(com.obsidianscout.scouting.AllianceSelectionService.pickListOwnerKey(1678, "FRC")),
+                com.obsidianscout.db.PickListComments.selectAll().map { it[com.obsidianscout.db.PickListComments.ownerKey] }
+            )
+            assertEquals(listOf(1678), com.obsidianscout.db.EntryResolutions.selectAll().map { it[com.obsidianscout.db.EntryResolutions.ownerTeamNumber] })
         }
     }
 

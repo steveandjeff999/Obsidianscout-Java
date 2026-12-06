@@ -693,6 +693,12 @@ object FtcIntegrationService {
         return seasonOprs.orEmpty() + eventOprs.orEmpty()
     }
 
+    /** Every team's OPR at an event, keyed by team number, for Compare Events (#50). Throws when FTC Scout has nothing. */
+    internal suspend fun eventOprsForCompare(eventKey: String): Map<Int, Double> {
+        val (year, code) = extractYearAndCode(eventKey)
+        return fetchEventOprs(year, code)
+    }
+
     private suspend fun fetchEventOprs(year: Int, code: String): Map<Int, Double> {
         val types = seasonTypes(year)
         val data = ftcScoutQuery(

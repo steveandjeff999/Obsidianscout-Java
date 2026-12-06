@@ -1029,6 +1029,8 @@ object StorageManagementService {
             deletedRecords += SharedLinks.deleteWhere {
                 (SharedLinks.ownerTeamNumber eq teamNumber) and ((SharedLinks.program eq progUpper) or (SharedLinks.program eq progLower))
             }.toLong()
+            // Pick-list comments, double-scouting decisions, season rollovers, device reports (SELECTED_FEATURES_PLAN)
+            deletedRecords += com.obsidianscout.db.FeatureBackup.deleteTeam(teamNumber, progUpper).toLong()
         }
 
         com.obsidianscout.scouting.EntrySync.markBulkChange()

@@ -493,6 +493,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
 
+            const exportBtn = e.target.closest('[data-action="export"]');
+            if (exportBtn && window.UserExport) {
+                const user = currentUsers.find(u => u.id === exportBtn.getAttribute("data-id"));
+                if (user && confirm(t("export.admin_confirm_lazy", "Export all data for {name}? It is made in the background and you get a notification with the download link. This is recorded in the security log.").replace("{name}", user.username))) {
+                    window.UserExport.start(`/api/admin/users/${encodeURIComponent(user.id)}/export`, `/api/admin/users/${encodeURIComponent(user.id)}/export/status`, exportBtn, null);
+                }
+                return;
+            }
+
             const deleteBtn = e.target.closest('[data-action="delete"]');
             if (deleteBtn) {
                 const userId = deleteBtn.getAttribute("data-id");
@@ -626,6 +635,7 @@ async function loadUsers(me, openModal, append = false) {
                 <td>
                     ${canEdit ? `<button class="edit-btn" data-action="edit" data-id="${esc(user.id)}">Edit</button>` : ""}
                     ${canEdit ? `<button class="delete-btn" data-action="delete" data-id="${esc(user.id)}" style="margin-left: 8px;">Delete</button>` : ""}
+                    ${canEdit && window.UserExport ? `<button class="edit-btn" data-action="export" data-id="${esc(user.id)}" style="margin-left: 8px;" title="${esc(t("export.admin_title", "Download everything the server holds about this user"))}">${esc(t("export.admin_button", "Export data"))}</button>` : ""}
                 </td>
             `;
 

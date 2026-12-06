@@ -64,7 +64,9 @@ data class PasskeyAuthFinishRequest(
 
 @Serializable
 data class MeResponse(
-    val user: UserSession
+    val user: UserSession,
+    /** Feature flags that are on for the user's team ([com.obsidianscout.config.FeatureFlags]). */
+    val features: List<String> = emptyList()
 )
 
 /**
@@ -410,7 +412,15 @@ data class ApiSettingsPayload(
     val enableAssignmentEmailReminders: Boolean? = null,
     val program: String = "FRC",
     val statboticsBaseUrl: String = "https://api.statbotics.io",
-    val match13BaseUrl: String = "https://actions.match13.com"
+    val match13BaseUrl: String = "https://actions.match13.com",
+    /** Omitted (null) on save keeps the team's current value. */
+    val scoutsSeeOwnAccuracy: Boolean? = null,
+    /** Omitted (null) on save keeps the team's current value. */
+    val showScoutDeviceStatus: Boolean? = null,
+    /** Omitted (null) on save keeps the team's current value. */
+    val defensePlayedField: String? = null,
+    /** Omitted (null) on save keeps the team's current value. */
+    val defendedField: String? = null
 )
 
 @Serializable

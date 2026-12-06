@@ -1241,6 +1241,7 @@
                         <div>
                             <h1>Match Planning</h1>
                             <p class="notice">Strategize match gameplay with interactive field drawings and comprehensive alliance data.</p>
+                            <p class="notice hidden" id="mp-sos-note"></p>
                         </div>
                         <div class="header-select-group">
                             <div class="field" style="margin-top: 0;">
@@ -1257,6 +1258,16 @@
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Defense target suggestions (#42), filled by match-planning-defense.js -->
+                <div class="card hidden" id="mp-defense-card" style="margin-bottom: 16px;">
+                    <div class="row items-center justify-between wrap gap-8">
+                        <h2 style="margin:0; font-size:17px;"><span class="material-symbols-outlined" aria-hidden="true" style="vertical-align:-5px">shield</span> <span data-i18n="defense.title">Defense</span></h2>
+                        <span class="sf-muted" id="mp-defense-source" style="font-size:12px"></span>
+                    </div>
+                    <p id="mp-defense-rec" style="margin:8px 0; font-weight:600"></p>
+                    <div class="table-scroll"><table class="table" id="mp-defense-table"></table></div>
                 </div>
 
                 <!-- Field & Strategy Workspace Card -->
@@ -1467,5 +1478,7 @@
     <script type="module" src="/js/common.js"></script>
     <script defer src="/vendor/plotly-2.32.0.min.js"></script>
     <script defer src="/js/match-planning.js"></script>
+    <script defer src="/js/match-planning-sos.js"></script>
+    <script defer src="/js/match-planning-defense.js"></script>
 </body>
 </html>

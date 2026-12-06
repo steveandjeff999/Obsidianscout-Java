@@ -491,6 +491,7 @@
                 <div class="tab-row">
                     <button type="button" class="tab active" data-tab="matches-view">Match & Alliance Score Validation</button>
                     <button type="button" class="tab" data-tab="teams-view">Team EPA / xP / OPR Comparison</button>
+                    <button type="button" class="tab" data-tab="disagreements-view" data-i18n="dv.disagreements_tab">Scout Disagreements</button>
                 </div>
 
                 <!-- Tab 1: Match Score Validation View -->
@@ -519,6 +520,19 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+
+                <!-- Tab 3: Scout disagreements (#28), filled by data-validation-disagreements.js -->
+                <div id="tab-disagreements-view" class="hidden">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                        <div>
+                            <h2 style="margin: 0;" data-i18n="dv.disagreements_title">Scout Disagreements</h2>
+                            <p class="notice" style="margin-top: 4px; font-size: 0.85rem;" data-i18n="dv.disagreements_notice">Robot-matches where two scouts entered different values. Pick which entry is right, average them, or mark both fine. Decisions are used by analytics when double-scout merging is on.</p>
+                        </div>
+                        <label class="row items-center gap-8"><input type="checkbox" id="dis-show-resolved" /> <span data-i18n="dv.show_resolved">Show reviewed</span></label>
+                    </div>
+                    <div id="dis-merge-note" class="notice hidden"></div>
+                    <div id="dis-list"></div>
                 </div>
 
                 <!-- Tab 2: Team EPA / OPR View -->
@@ -573,5 +587,6 @@
 
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/data-validation.js"></script>
+    <script defer src="/js/data-validation-disagreements.js"></script>
 </body>
 </html>

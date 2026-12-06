@@ -65,7 +65,9 @@ data class ScoutingAssignmentRecord(
     val emailReminderSentAt: String? = null,
     val scoutGroup: String? = null,
     /** Usernames of everyone in this pit row's scout group on the same team (including the assignee). */
-    val scoutGroupMembers: List<String> = emptyList()
+    val scoutGroupMembers: List<String> = emptyList(),
+    /** A planned second scout on this robot (#28); the conflict checks leave the pair alone. */
+    val doubleScout: Boolean = false
 )
 
 @Serializable
@@ -80,7 +82,8 @@ data class CreateAssignmentRequest(
     val allianceColor: String? = null,
     val notes: String? = null,
     val reminderMinutesBefore: Int? = null,
-    val scoutGroup: String? = null
+    val scoutGroup: String? = null,
+    val doubleScout: Boolean = false
 )
 
 @Serializable
@@ -93,7 +96,8 @@ data class BulkAssignmentItem(
     val targetTeamNumber: Int? = null,
     val allianceColor: String? = null,
     val notes: String? = null,
-    val scoutGroup: String? = null
+    val scoutGroup: String? = null,
+    val doubleScout: Boolean = false
 )
 
 @Serializable
@@ -159,7 +163,8 @@ data class UpdateAssignmentRequest(
     val allianceColor: String? = null,
     val notes: String? = null,
     val status: String? = null,
-    val reminderMinutesBefore: Int? = null
+    val reminderMinutesBefore: Int? = null,
+    val doubleScout: Boolean? = null
 )
 
 @Serializable
@@ -299,6 +304,7 @@ object ScoutingAssignmentService {
                 it[updatedAt] = now
                 it[reminderMinutesBefore] = request.reminderMinutesBefore
                 it[scoutGroup] = cleanScoutGroup(request.scoutGroup)
+                it[doubleScout] = request.doubleScout && typeClean == "MATCH"
             }.value
         }
 
@@ -367,6 +373,7 @@ object ScoutingAssignmentService {
                 this[ScoutingAssignments.updatedAt] = now
                 this[ScoutingAssignments.reminderMinutesBefore] = request.reminderMinutesBefore
                 this[ScoutingAssignments.scoutGroup] = cleanScoutGroup(item.raw.scoutGroup)
+                this[ScoutingAssignments.doubleScout] = item.raw.doubleScout && item.raw.assignmentType.trim().uppercase() == "MATCH"
             }
             inserted.map { it[ScoutingAssignments.id].value }
         }
@@ -378,6 +385,16 @@ object ScoutingAssignmentService {
             mapRowsToRecords(fullRows)
         }
     }
+
+    /**
+     * Two different scouts on one robot in one match, at least one marked double_scout (#28): planned, not a mistake.
+     * A third scout, or the same scout twice, is still a conflict.
+     */
+    internal fun isPlannedDouble(slotRows: List<org.jetbrains.exposed.v1.core.ResultRow>): Boolean =
+        slotRows.size == 2 &&
+            slotRows.all { it[ScoutingAssignments.assignmentType].uppercase() == "MATCH" } &&
+            slotRows.any { runCatching { it[ScoutingAssignments.doubleScout] }.getOrDefault(false) } &&
+            slotRows.map { it[ScoutingAssignments.assignedUserId].value }.distinct().size == 2
 
     private fun cleanScoutGroup(name: String?): String? = name?.trim()?.take(64)?.ifBlank { null }
 
@@ -1397,6 +1414,9 @@ object ScoutingAssignmentService {
                 if (request.reminderMinutesBefore != null) {
                     it[reminderMinutesBefore] = request.reminderMinutesBefore
                 }
+                if (request.doubleScout != null) {
+                    it[doubleScout] = request.doubleScout
+                }
                 it[updatedAt] = now
             }
         }
@@ -1634,7 +1654,7 @@ object ScoutingAssignmentService {
             for ((_, slotRows) in grouped) {
                 val isSingleUnitPit = slotRows.first()[ScoutingAssignments.assignmentType] == "PIT" &&
                     slotRows.map { pitUnitKey(it) }.distinct().size == 1
-                if (slotRows.size > 1 && !isSingleUnitPit) {
+                if (slotRows.size > 1 && !isSingleUnitPit && !isPlannedDouble(slotRows)) {
                     val first = slotRows.first()
                     val scouters = slotRows.map { row ->
                         val uId = row[ScoutingAssignments.assignedUserId].value
@@ -1891,7 +1911,7 @@ object ScoutingAssignmentService {
             }
 
             for ((_, slotRows) in slotMap) {
-                if (slotRows.size > 1) {
+                if (slotRows.size > 1 && !isPlannedDouble(slotRows)) {
                     // Priority: Keep COMPLETED (score 3), IN_PROGRESS (score 2), has notes, oldest
                     val sorted = slotRows.sortedWith(compareByDescending<org.jetbrains.exposed.v1.core.ResultRow> {
                         when (it[ScoutingAssignments.status].uppercase()) {
@@ -2287,7 +2307,8 @@ object ScoutingAssignmentService {
             reminderMinutesBefore = runCatching { row.getOrNull(ScoutingAssignments.reminderMinutesBefore) }.getOrNull(),
             pushReminderSentAt = runCatching { row.getOrNull(ScoutingAssignments.pushReminderSentAt) }.getOrNull()?.toString(),
             emailReminderSentAt = runCatching { row.getOrNull(ScoutingAssignments.emailReminderSentAt) }.getOrNull()?.toString(),
-            scoutGroup = runCatching { row.getOrNull(ScoutingAssignments.scoutGroup) }.getOrNull()
+            scoutGroup = runCatching { row.getOrNull(ScoutingAssignments.scoutGroup) }.getOrNull(),
+            doubleScout = runCatching { row.getOrNull(ScoutingAssignments.doubleScout) }.getOrNull() ?: false
         )
     }
 
@@ -2473,6 +2494,7 @@ object ScoutingAssignmentService {
                 pushReminderSentAt = runCatching { row.getOrNull(ScoutingAssignments.pushReminderSentAt) }.getOrNull()?.toString(),
                 emailReminderSentAt = runCatching { row.getOrNull(ScoutingAssignments.emailReminderSentAt) }.getOrNull()?.toString(),
                 scoutGroup = runCatching { row.getOrNull(ScoutingAssignments.scoutGroup) }.getOrNull(),
+                doubleScout = runCatching { row.getOrNull(ScoutingAssignments.doubleScout) }.getOrNull() ?: false,
                 scoutGroupMembers = runCatching { groupRosters[pitGroupRosterKey(row)] }.getOrNull().orEmpty()
             )
         }.sortedWith(

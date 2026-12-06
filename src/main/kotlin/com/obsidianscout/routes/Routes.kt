@@ -65,6 +65,7 @@ fun Application.configureRoutes() {
             publicDataRoutes()
             slackRoutes()
             securityRoutes()
+            selectedFeatureRoutes()
         }
 
         localAiModelFileRoutes()

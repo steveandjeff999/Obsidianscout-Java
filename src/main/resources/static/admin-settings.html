@@ -641,6 +641,19 @@
                             <label><input id="settings-chat" type="checkbox" /> <span data-i18n="config.enable_team_chat">Enable Team Chat</span></label>
                             <label><input id="settings-match-predictions" type="checkbox" /> <span data-i18n="config.enable_match_predictions">Enable Match Predictions</span></label>
                             <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.enable_match_predictions_hint">Scouts pick red or blue to win each match on the scouting forms and the Match Predictions page, then compete on an accuracy leaderboard.</div>
+                            <label><input id="settings-own-accuracy" type="checkbox" /> <span data-i18n="config.scouts_see_own_accuracy">Scouts can see their own accuracy</span></label>
+                            <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.scouts_see_own_accuracy_hint">Shows each scout how close their counts are to official scores on My Stats.</div>
+                            <label><input id="settings-device-status" type="checkbox" /> <span data-i18n="config.show_device_status">Show scout device battery and storage</span></label>
+                            <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.show_device_status_hint">Scouts' devices report battery, storage and unsent entries. Admins see it on Assignments.</div>
+                            <div class="field" style="margin-top: 6px;">
+                                <label for="settings-defense-played" data-i18n="config.defense_played_field">Match-form field for "played defense"</label>
+                                <select id="settings-defense-played" class="defense-field-select"><option value="" data-i18n="config.defense_none">Not set (guess from scores)</option></select>
+                            </div>
+                            <div class="field">
+                                <label for="settings-defended" data-i18n="config.defended_field">Match-form field for "was defended"</label>
+                                <select id="settings-defended" class="defense-field-select"><option value="" data-i18n="config.defense_none">Not set (guess from scores)</option></select>
+                            </div>
+                            <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 0;" data-i18n="config.defense_fields_hint">Used by the Defense card on Match Planning. A checkbox, counter or None / Some / Heavy select all work.</div>
                             <label><input id="settings-data-public" type="checkbox" /> <span data-i18n="config.make_data_public">Make data publicly available</span></label>
                             <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.make_data_public_hint">Anyone can browse and analyze your team's match, pit and qualitative scouting data on the Public Data page. Scout names are never shown. Uncheck to hide it again.</div>
                             <div id="settings-data-public-extra" style="margin-left: 24px; display: grid; gap: 6px;">
@@ -783,6 +796,13 @@
                     </div>
                 </div>
 
+                <!-- Season rollover wizard (#98), filled by season-rollover.js -->
+                <div class="card soft mt-24" id="season-rollover-card">
+                    <h2 style="margin: 0; font-size: 18px;" data-i18n="rollover.title">Start new season</h2>
+                    <p class="notice mt-8" data-i18n="rollover.notice">Switch to a new season safely. Users, roles, theme, integration keys, gamepad profiles, checklists and chat carry over. Last season's entries are kept and stay viewable by picking their events.</p>
+                    <div id="rollover-body"><p class="sf-muted" data-i18n="rollover.loading">Loading...</p></div>
+                </div>
+
                 <!-- Danger Zone: Wipe Team Scouting Data -->
                 <div class="card soft mt-24" style="border: 1px solid var(--danger); background: rgba(223, 56, 44, 0.03); padding: 20px; border-radius: var(--radius);">
                     <h2 style="color: var(--danger); margin: 0; font-size: 18px;">
@@ -817,6 +837,7 @@
 <script defer src="/js/components/canvas-form.js"></script>
 <script defer src="/js/components/canvas-form-editor.js"></script>
 <script defer src="/js/admin-settings.js"></script>
+<script defer src="/js/season-rollover.js"></script>
 <script defer src="/js/event-readiness.js"></script>
 
 </body>

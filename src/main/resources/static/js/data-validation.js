@@ -71,16 +71,11 @@ function setupTabListeners() {
             tab.classList.add("active");
             currentTab = tab.getAttribute("data-tab");
 
-            const tabMatches = document.getElementById("tab-matches-view");
-            const tabTeams = document.getElementById("tab-teams-view");
-
-            if (currentTab === "matches-view") {
-                tabMatches.classList.remove("hidden");
-                tabTeams.classList.add("hidden");
-            } else {
-                tabMatches.classList.add("hidden");
-                tabTeams.classList.remove("hidden");
-            }
+            // One panel per tab: #tab-<data-tab>.
+            tabs.forEach(t => {
+                const panel = document.getElementById(`tab-${t.getAttribute("data-tab")}`);
+                if (panel) panel.classList.toggle("hidden", t !== tab);
+            });
         });
     });
 }

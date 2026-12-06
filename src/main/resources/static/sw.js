@@ -18,6 +18,7 @@ const ASSETS = [
     '/dashboard',
     '/assignments',
     '/my-assignments',
+    '/my-stats',
     '/scout',
     '/pit-scout',
     '/qual-scout',
@@ -303,7 +304,25 @@ const ASSETS = [
     '/i18n/en.json',
     '/i18n/es.json',
     '/i18n/tr.json',
-    '/i18n/he.json'
+    '/i18n/he.json',
+    // Selected features (#14-#98)
+    '/css/components/selected-features.css',
+    '/js/my-stats.js',
+    '/js/layout/pinned-pages.js',
+    '/js/feature-flags-admin.js',
+    '/js/components/pick-comments.js',
+    '/js/team-photos.js',
+    '/js/components/device-warning.js',
+    '/js/assignments-device-status.js',
+    '/js/components/user-export.js',
+    '/js/team-sos.js',
+    '/js/match-planning-sos.js',
+    '/js/events-compare.js',
+    '/js/assignments-double-scout.js',
+    '/js/data-validation-disagreements.js',
+    '/js/schedule-import.js',
+    '/js/season-rollover.js',
+    '/js/match-planning-defense.js',
 ];
 
 /** Whether the URL's `?v=` is the app version this worker was served with (CACHE_NAME carries it, dots as dashes). */

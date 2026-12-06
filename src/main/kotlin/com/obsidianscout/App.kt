@@ -257,7 +257,8 @@ fun Application.module(appConfig: AppConfig) {
     }
     install(Compression) {
         // Local AI model weights are already-quantized binaries: gzipping them wastes CPU and breaks Range requests.
-        condition { !request.path().startsWith("/models/") }
+        // The OCR language file (#65) is already gzipped.
+        condition { !request.path().startsWith("/models/") && !request.path().startsWith("/vendor/tesseract/lang/") }
         gzip {
             priority = 1.0
             minimumSize(256)

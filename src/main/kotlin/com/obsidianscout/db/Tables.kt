@@ -818,6 +818,8 @@ object ScoutingAssignments : UUIDTable("scouting_assignments") {
     val pushReminderSentAt = timestamp("push_reminder_sent_at").nullable()
     val emailReminderSentAt = timestamp("email_reminder_sent_at").nullable()
     val scoutGroup = varchar("scout_group", 64).nullable() // pit scout group name; members of one group share a target
+    /** Set when an admin puts a second scout on this robot on purpose (planned double-scouting). */
+    val doubleScout = bool("double_scout").default(false)
 
     init {
         index("idx_scouting_assignments_team_event", false, ownerTeamNumber, eventKey, program)
@@ -976,4 +978,124 @@ object BackupExportChunks : Table("backup_export_chunks") {
     val chunkIndex = integer("chunk_index")
     val data = blob("data")
     override val primaryKey = PrimaryKey(exportId, chunkIndex)
+}
+
+
+/**
+ * Server-operator feature flags (#84). One row per flag that was changed from its built-in default
+ * ([com.obsidianscout.config.FeatureFlags.KNOWN]). State is "off", "teams", "percent" or "on".
+ */
+object FeatureFlagsTable : UUIDTable("feature_flags") {
+    val flagKey = varchar("flag_key", 64)
+    val state = varchar("state", 16).default("off")
+    /** JSON list of {"teamNumber":n,"program":"FRC"} for the "teams" state. */
+    val teamsJson = text("teams_json").default("[]")
+    val percent = integer("percent").default(0)
+    val updatedBy = varchar("updated_by", 64).default("")
+    val updatedAt = timestamp("updated_at")
+
+    init {
+        uniqueIndex("ux_feature_flags_key", flagKey)
+    }
+}
+
+/** Small per-user settings that follow the user to every device, e.g. pinned pages (#17). */
+object UserPreferences : UUIDTable("user_preferences") {
+    val userId = reference("user_id", Users)
+    val prefKey = varchar("pref_key", 64)
+    val valueJson = text("value_json")
+    val updatedAt = timestamp("updated_at")
+
+    init {
+        uniqueIndex("ux_user_preferences_user_key", userId, prefKey)
+    }
+}
+
+/**
+ * Comments on teams in a pick list (#52). [ownerKey] is the same team-only key the pick lists use
+ * ([com.obsidianscout.scouting.AllianceSelectionService.pickListOwnerKey]), so alliance partners never see them.
+ */
+object PickListComments : UUIDTable("pick_list_comments") {
+    val ownerKey = varchar("owner_key", 64)
+    val eventKey = varchar("event_key", 64)
+    val teamNumber = integer("team_number")
+    val authorUserId = varchar("author_user_id", 36).default("")
+    val authorName = varchar("author_name", 64).default("")
+    /** "pro", "con" or "note". */
+    val kind = varchar("kind", 8).default("note")
+    val body = text("body")
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+    val deleted = bool("deleted").default(false)
+
+    init {
+        index("ix_pick_list_comments_owner_event", false, ownerKey, eventKey)
+    }
+}
+
+/**
+ * A reviewer's decision on two match entries for the same robot that disagree (#28). [choice] is "entry"
+ * (use [chosenEntryId]), "average" or "both_ok".
+ */
+object EntryResolutions : UUIDTable("entry_resolutions") {
+    val ownerTeamNumber = integer("owner_team_number")
+    val program = varchar("program", 8).default("FRC")
+    val eventKey = varchar("event_key", 64)
+    val matchKey = varchar("match_key", 64)
+    val targetTeamNumber = integer("target_team_number")
+    val choice = varchar("choice", 16)
+    val chosenEntryId = varchar("chosen_entry_id", 64).nullable()
+    val resolvedBy = varchar("resolved_by", 64).default("")
+    val resolvedAt = timestamp("resolved_at")
+
+    init {
+        uniqueIndex("ux_entry_resolutions_slot", ownerTeamNumber, program, eventKey, matchKey, targetTeamNumber)
+    }
+}
+
+/** The last battery / storage / pending-upload report from a scout's device (#76). Only kept while the team opts in. */
+object ScoutDeviceStatuses : UUIDTable("scout_device_status") {
+    val userId = reference("user_id", Users)
+    val teamNumber = integer("team_number")
+    val program = varchar("program", 8).default("FRC")
+    val batteryPct = integer("battery_pct").nullable()
+    val charging = bool("charging").nullable()
+    val pendingEntries = integer("pending_entries").default(0)
+    val freeStorageMb = integer("free_storage_mb").nullable()
+    val platform = varchar("platform", 16).default("")
+    val updatedAt = timestamp("updated_at")
+
+    init {
+        uniqueIndex("ux_scout_device_status_user", userId)
+    }
+}
+
+/** Shared per-event strength numbers for Compare Events (#50). Public API data: no team column, not in team backups. */
+object EventStrengthCache : UUIDTable("event_strength_cache") {
+    val eventKey = varchar("event_key", 64)
+    val program = varchar("program", 8).default("FRC")
+    val statsJson = text("stats_json")
+    val updatedAt = timestamp("updated_at")
+
+    init {
+        uniqueIndex("ux_event_strength_cache_key", eventKey, program)
+    }
+}
+
+/** One run of the season rollover wizard (#98), with what is needed to undo it for 7 days. */
+object SeasonRollovers : UUIDTable("season_rollovers") {
+    val teamNumber = integer("team_number")
+    val program = varchar("program", 8).default("FRC")
+    val fromYear = integer("from_year")
+    val toYear = integer("to_year")
+    val previousSettingsJson = text("previous_settings_json")
+    val previousConfigsJson = text("previous_configs_json")
+    val summaryJson = text("summary_json").default("{}")
+    val performedBy = varchar("performed_by", 64).default("")
+    val performedAt = timestamp("performed_at")
+    val undoneAt = timestamp("undone_at").nullable()
+
+    init {
+        index("ix_season_rollovers_team", false, teamNumber, program)
+    }
 }

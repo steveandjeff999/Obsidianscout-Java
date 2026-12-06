@@ -62,6 +62,8 @@ dependencies {
     implementation("com.webauthn4j:webauthn4j-core:0.31.11.RELEASE")
     implementation("org.jmdns:jmdns:3.6.1")
     implementation("redis.clients:jedis:5.2.0")
+    // Schedule import (#65): text and positions from schedule PDFs.
+    implementation("org.apache.pdfbox:pdfbox:3.0.5")
     testImplementation(kotlin("test"))
 }
 

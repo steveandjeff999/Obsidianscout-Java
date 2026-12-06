@@ -57,7 +57,7 @@
                                 <input type="file" id="personal-avatar-input" accept="image/*" style="display:none" aria-label="Upload profile picture" />
                             </div>
                             <div class="profile-pic-actions">
-                                <label for="personal-avatar-input" class="profile-pic-label" data-i18n="config.upload_photo"><span class="material-symbols-outlined">photo_camera</span> Upload photo</label>
+                                <label for="personal-avatar-input" class="profile-pic-label"><span class="material-symbols-outlined">photo_camera</span> <span data-i18n="config.upload_photo">Upload photo</span></label>
                                 <button type="button" id="personal-avatar-remove" class="profile-pic-remove" data-i18n="config.remove">Remove</button>
                                 <p class="profile-pic-hint" data-i18n="config.auto_resized_to_9696_px">Auto-resized to 96×96 px</p>
                             </div>
@@ -516,6 +516,22 @@
                     </div>
                 </div>
 
+                <!-- Export my data (#87) -->
+                <div class="card soft mt-24" id="personal-export-card" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 20px; border-radius: var(--radius); margin-top: 24px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                        <div style="flex: 1; min-width: 240px;">
+                            <h2 style="margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px;">
+                                <span class="material-symbols-outlined">download</span> <span data-i18n="export.title">Export my data</span>
+                            </h2>
+                            <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="export.desc_lazy">Download everything the server holds about you: your account, devices, preferences, every entry you submitted with its photos, assignments, predictions, chat messages and comments. It's made in the background and you get a notification when it's ready. Once every 15 minutes.</p>
+                            <p class="notice mt-6" id="personal-export-status" hidden aria-live="polite"></p>
+                        </div>
+                        <button id="personal-export-data" class="btn" type="button" style="display: inline-flex; align-items: center; gap: 6px;">
+                            <span class="material-symbols-outlined">download</span> <span data-i18n="export.button_start">Export my data</span>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="card soft danger-zone mt-24" style="border: 1px solid rgba(220, 53, 69, 0.2); background: rgba(220, 53, 69, 0.02); padding: 18px; border-radius: var(--radius); margin-top: 24px;">
                     <h3 style="color: #dc3545; margin-top: 0;" data-i18n="config.danger_zone">Danger Zone</h3>
                     <p class="notice" style="margin-bottom: 16px;" data-i18n="config.once_you_delete_your_account_t">Once you delete your account, there is no going back. Please be certain.</p>
@@ -531,6 +547,7 @@
     <script type="module" src="/js/common.js"></script>
 
     <script defer src="/js/settings.js"></script>
+    <script defer src="/js/components/user-export.js"></script>
 
 </body>
 

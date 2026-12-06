@@ -21,6 +21,8 @@ const LAST_AT_KEY = "obsidianscout.slack.lastAt";
 const MAX_AGE_MS = 5 * 60 * 1000;
 const INVALIDATE_EVENT = "obsidianscout:invalidate";
 const RECONNECTED_EVENT = "obsidianscout:socket-reconnected";
+/** Export my data (#87): the background export finished (detail: status, jobId, downloadUrl, title, body). */
+const USER_EXPORT_EVENT = "obsidianscout:user-export";
 
 let channel = null;
 let started = false;
@@ -101,6 +103,12 @@ function receive(n) {
         window.dispatchEvent(new CustomEvent(RECONNECTED_EVENT));
         return;
     }
+    if (n && n.type === "user_export") {
+        window.dispatchEvent(new CustomEvent(USER_EXPORT_EVENT, { detail: n }));
+        // Every tab gets the message; only a visible one shows the note.
+        if (n.status === "ready" && n.downloadUrl && document.visibilityState === "visible") showExportReady(n);
+        return;
+    }
     if (!n || n.type !== "slack_notification" || !n.id) return;
     const seen = readJson(SEEN_KEY, []);
     if (seen.includes(n.id)) return;
@@ -108,6 +116,39 @@ function receive(n) {
     pending.push(n);
     writeJson(PENDING_KEY, pending.slice(-20));
     flush();
+}
+
+/** A note with a download link that stays until it is used or closed. */
+function showExportReady(n) {
+    const id = `export-ready-${n.jobId}`;
+    if (document.getElementById(id)) return;
+    let root = document.getElementById("toast-root");
+    if (!root) {
+        root = document.createElement("div");
+        root.id = "toast-root";
+        document.body.appendChild(root);
+    }
+    const note = document.createElement("div");
+    note.id = id;
+    note.className = "toast success export-ready-toast";
+    note.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.textContent = `${n.title || "Your data export is ready"}. ${n.body || ""}`.trim();
+    const link = document.createElement("a");
+    link.href = n.downloadUrl;
+    link.className = "btn btn-sm";
+    link.setAttribute("download", "");
+    link.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">download</span>';
+    link.appendChild(document.createTextNode(" " + ((window.Obsidianscout && Obsidianscout.t) ? Obsidianscout.t("export.download", "Download") : "Download")));
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn btn-sm btn-ghost";
+    close.setAttribute("aria-label", "Close");
+    close.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
+    link.addEventListener("click", () => setTimeout(() => note.remove(), 500));
+    close.addEventListener("click", () => note.remove());
+    note.append(text, link, close);
+    root.appendChild(note);
 }
 
 /** Called in the socket-owning tab for every message: handle here and pass to the other tabs. */

@@ -482,6 +482,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             setRecencyBias(loadedSettings.recencyBias);
             setChecked("settings-chat", loadedSettings.chatEnabled);
             setChecked("settings-match-predictions", loadedSettings.matchPredictionsEnabled === true);
+            setChecked("settings-own-accuracy", loadedSettings.scoutsSeeOwnAccuracy !== false);
+            setChecked("settings-device-status", loadedSettings.showScoutDeviceStatus === true);
+            // #42: the options are filled from the match form by fillDefenseFieldOptions(); remember the saved choice.
+            ["settings-defense-played", "settings-defended"].forEach((id, i) => {
+                const el = document.getElementById(id);
+                if (el) { el.dataset.value = (i === 0 ? loadedSettings.defensePlayedField : loadedSettings.defendedField) || ""; el.value = el.dataset.value; }
+            });
+            fillDefenseFieldOptions();
             setChecked("settings-data-public", loadedSettings.dataPublic === true);
             setChecked("settings-data-public-notes", loadedSettings.dataPublicIncludeNotes === true);
             syncDataPublicEnabled();
@@ -801,6 +809,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                     loadedSettings.recencyBias = getRecencyBias();
                     loadedSettings.chatEnabled = getChecked("settings-chat");
                     loadedSettings.matchPredictionsEnabled = getChecked("settings-match-predictions");
+                    loadedSettings.scoutsSeeOwnAccuracy = getChecked("settings-own-accuracy");
+                    loadedSettings.showScoutDeviceStatus = getChecked("settings-device-status");
+                    loadedSettings.defensePlayedField = (document.getElementById("settings-defense-played") || {}).value || "";
+                    loadedSettings.defendedField = (document.getElementById("settings-defended") || {}).value || "";
                     loadedSettings.dataPublic = getChecked("settings-data-public");
                     loadedSettings.dataPublicIncludeNotes = getChecked("settings-data-public-notes");
                     loadedSettings.registrationLocked = getChecked("settings-lock-registration");
@@ -970,6 +982,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                     loadedSettings.adminPages = adminPages;
                     loadedSettings.chatEnabled = getChecked("settings-chat");
                     loadedSettings.matchPredictionsEnabled = getChecked("settings-match-predictions");
+                    loadedSettings.scoutsSeeOwnAccuracy = getChecked("settings-own-accuracy");
+                    loadedSettings.showScoutDeviceStatus = getChecked("settings-device-status");
+                    loadedSettings.defensePlayedField = (document.getElementById("settings-defense-played") || {}).value || "";
+                    loadedSettings.defendedField = (document.getElementById("settings-defended") || {}).value || "";
                     loadedSettings.dataPublic = getChecked("settings-data-public");
                     loadedSettings.dataPublicIncludeNotes = getChecked("settings-data-public-notes");
                     loadedSettings.registrationLocked = getChecked("settings-lock-registration");
@@ -2987,5 +3003,23 @@ function isValidJson(text) {
     }
 }
 
-
+/** #42: fills the two defense field pickers with the match form's fields, keeping the saved choice selected. */
+async function fillDefenseFieldOptions() {
+    const selects = ["settings-defense-played", "settings-defended"].map((id) => document.getElementById(id)).filter(Boolean);
+    if (!selects.length) return;
+    let fields = [];
+    try {
+        const cfg = await Obsidianscout.request("/api/config?local=true");
+        fields = (cfg && cfg.fields) || [];
+    } catch (e) { return; }
+    const label = (f) => (f.label && typeof f.label === "object") ? (f.label.en || Object.values(f.label)[0] || f.id) : (f.label || f.id);
+    const usable = fields.filter((f) => !["label", "divider", "section", "header"].includes(String(f.type || "").toLowerCase()));
+    selects.forEach((sel) => {
+        const keep = sel.dataset.value || sel.value || "";
+        const none = sel.options[0] ? sel.options[0].outerHTML : '<option value=""></option>';
+        sel.innerHTML = none + usable.map((f) => `<option value="${Obsidianscout.escapeHtml(f.id)}">${Obsidianscout.escapeHtml(label(f))} (${Obsidianscout.escapeHtml(f.type)})</option>`).join("");
+        if (keep && !usable.some((f) => f.id === keep)) sel.insertAdjacentHTML("beforeend", `<option value="${Obsidianscout.escapeHtml(keep)}">${Obsidianscout.escapeHtml(keep)}</option>`);
+        sel.value = keep;
+    });
+}
 

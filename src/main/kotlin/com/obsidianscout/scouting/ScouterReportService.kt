@@ -314,7 +314,7 @@ object ScouterReportService {
         ScouterReportOptions(years, events)
     }
 
-    private fun loadEventInfo(teamNumber: Int, program: String): Pair<Map<String, Int>, Map<String, String>> {
+    internal fun loadEventInfo(teamNumber: Int, program: String): Pair<Map<String, Int>, Map<String, String>> {
         val baseEvents = ApiEvents.select(ApiEvents.eventKey, ApiEvents.year, ApiEvents.name).map {
             com.obsidianscout.routes.EventRecord(
                 eventKey = it[ApiEvents.eventKey],

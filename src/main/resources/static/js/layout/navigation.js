@@ -151,6 +151,7 @@ export function setActiveNav() {
 export const PAGE_SEARCH_KEYWORDS = {
     "dashboard": ["home", "main", "overview", "summary", "inicio", "panel"],
     "my-assignments": ["tasks", "todo", "assigned", "schedule", "mis tareas", "asignaciones"],
+    "my-stats": ["my stats", "accuracy", "my entries", "streak", "progress", "mis estadisticas", "precision"],
     "scout": ["match scouting", "form", "entry", "submit", "partido", "formulario"],
     "pit-scout": ["pits", "inspection", "robot specs", "dimensions", "inspeccion", "foso"],
     "qual-scout": ["qualitative", "subjective", "notes", "defense", "driver", "cualitativo", "notas"],
@@ -272,7 +273,7 @@ export function adjustNavForRole(user) {
                 if (allowedPages && Array.isArray(allowedPages)) {
                     document.querySelectorAll('.sidebar-link[data-page]').forEach((link) => {
                         const page = link.dataset.page;
-                        const bypassPages = ["settings", "controller-settings", "login", "index", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
+                        const bypassPages = ["settings", "controller-settings", "login", "index", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats"];
                         if (isAdmin(role) || isSuperAdmin(role)) {
                             bypassPages.push("assignments");
                         }
@@ -347,7 +348,7 @@ export function isMatchPredictionsEnabled() {
 
 export function isPageAccessible(page, role) {
     if (isSuperAdmin(role)) return true;
-    const bypassPages = ["dashboard", "settings", "controller-settings", "login", "index", "theme-editor", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard"];
+    const bypassPages = ["dashboard", "settings", "controller-settings", "login", "index", "theme-editor", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats"];
     if (isAdmin(role)) {
         bypassPages.push("assignments");
     }
@@ -427,7 +428,8 @@ export function wireSidebarSearch(sidebar) {
     let selectedIndex = -1;
 
     const getVisibleMatches = () => {
-        return Array.from(nav.querySelectorAll(".sidebar-link:not([data-role-hidden='true']):not(.sidebar-search-hidden)"));
+        // Pinned copies (#17) are hidden while searching, so each page shows up once.
+        return Array.from(nav.querySelectorAll(".sidebar-link:not(.pinned-link):not([data-role-hidden='true']):not(.sidebar-search-hidden)"));
     };
 
     const updateSelection = (matches, newIndex) => {
