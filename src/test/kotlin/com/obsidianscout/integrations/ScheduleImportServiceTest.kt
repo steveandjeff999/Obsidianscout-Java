@@ -123,4 +123,70 @@ class ScheduleImportServiceTest {
         }
         assertEquals(listOf(listOf("1", "254")), s.xlsxRows(book))
     }
+
+    @Test fun `printed FIRST schedule with time before description and blue before red`() {
+        val text = """
+            Qualification Match Schedule
+            Ozark Mountain Brawl
+            Time  Description  Blue 1  Blue 2  Blue 3  Red 1  Red 2  Red 3
+            Fri 6:00 PM  Qualification 1  6424  3937  9992  5454  7483  9990
+            Fri 6:45 PM  Qualification 4  3937*  9990*  5454  9067  6424  7483*
+            End of Day
+            Sat 9:00 AM  Qualification 10  9992  9067  9990  7483  5454  9991
+        """.trimIndent()
+        val (rows, skipped) = s.recognize(s.textRows(text), 3)
+        assertEquals(3, rows.size)
+        assertEquals(1, rows[0].matchNumber)
+        assertEquals("Fri 6:00 PM", rows[0].timeText)
+        assertEquals(listOf(6424, 3937, 9992), rows[0].blue)
+        assertEquals(listOf(5454, 7483, 9990), rows[0].red)
+        assertEquals(4, rows[1].matchNumber)
+        assertEquals(listOf(3937, 9990, 7483), rows[1].surrogates)
+        assertEquals(10, rows[2].matchNumber)
+        assertEquals("Sat 9:00 AM", rows[2].timeText)
+        assertTrue(skipped.any { it.contains("End of Day") })
+    }
+
+    @Test fun `noisy OCR with split words, bracket borders, and glued match-team`() {
+        val text = """
+            Time  Description  Blue  1  Blue  2  Blue  3  Red  1  Red  2  Red  3
+            1  Fri  8:00  PM  Qualification  9[6424  [9990  9991  5454  16  [3937
+            ]  Sat  10:00  AM  Qualification  149991  9990  3937  6424  9992  5454
+        """.trimIndent()
+        val (rows, _) = s.recognize(s.textRows(text), 3)
+        assertEquals(2, rows.size)
+        assertEquals(9, rows[0].matchNumber)
+        assertEquals("Fri 8:00 PM", rows[0].timeText)
+        assertEquals(listOf(6424, 9990, 9991), rows[0].blue)
+        assertEquals(listOf(5454, 16, 3937), rows[0].red)
+        assertEquals(14, rows[1].matchNumber)
+        assertEquals("Sat 10:00 AM", rows[1].timeText)
+        assertEquals(listOf(9991, 9990, 3937), rows[1].blue)
+        assertEquals(listOf(6424, 9992, 5454), rows[1].red)
+    }
+
+    @Test fun `wrapped 2-line rows and OCR symbol noise on team numbers and labels`() {
+        val text = """
+            Time  Description  Blue 1  Blue 2  Blue 3  Red 1  Red 2  Red 3
+            |. sat9:15AM  "Qualification 11 9990  ${'$'}7483  6424  3937  16  ©9991
+            Sat 9:30 AM  Qualification 12 9992  5454  9067  16
+            6424  3937
+            Sat 10:00 AM  Qualification 14 9991  9990  3937
+            6424  9992  5454
+            £"Sat'10:45 AM Qualification 17,3937
+            9991  9990  9067  5454  7483
+            Fri 6:45 PM  Qualification 4  3937*  9990°  5454  9067  6424  7483*
+        """.trimIndent()
+        val (rows, _) = s.recognize(s.textRows(text), 3)
+        assertEquals(listOf(11, 12, 14, 17, 4), rows.map { it.matchNumber })
+        assertEquals(listOf(9990, 7483, 6424), rows[0].blue)
+        assertEquals(listOf(3937, 16, 9991), rows[0].red)
+        assertEquals(listOf(9992, 5454, 9067), rows[1].blue)
+        assertEquals(listOf(16, 6424, 3937), rows[1].red)
+        assertEquals(listOf(9991, 9990, 3937), rows[2].blue)
+        assertEquals(listOf(6424, 9992, 5454), rows[2].red)
+        assertEquals(listOf(3937, 9991, 9990), rows[3].blue)
+        assertEquals(listOf(9067, 5454, 7483), rows[3].red)
+        assertEquals(listOf(3937, 9990, 7483), rows[4].surrogates)
+    }
 }

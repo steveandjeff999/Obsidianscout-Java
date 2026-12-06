@@ -123,6 +123,11 @@
     }
 
     async function init() {
+        if (Obsidianscout.getMe) await Obsidianscout.getMe();
+        if (Obsidianscout.hasFeature && !Obsidianscout.hasFeature("event_compare")) {
+            document.getElementById("event-compare-card")?.classList.add("hidden");
+            return;
+        }
         try {
             const settingsRes = await Obsidianscout.request("/api/settings");
             const year = settingsRes && settingsRes.settings && settingsRes.settings.year;

@@ -74,7 +74,7 @@ object FeatureFlags {
         KnownFlag(
             DOUBLE_SCOUT_MERGE,
             "Analytics combine two scouts' entries for the same robot and match into one record (planned double-scouting). Changes some teams' averages and match counts.",
-            "off", "analytics", LocalDate.of(2027, 6, 1)
+            "on", "analytics", LocalDate.of(2027, 6, 1)
         ),
         KnownFlag(SCHEDULE_IMPORT, "Import a match schedule from PDF, photo, spreadsheet or text on the Matches page.", "on", "integrations", LocalDate.of(2027, 6, 1)),
         KnownFlag(DEFENSE_PLAN, "Defense target suggestions on Match Planning.", "on", "analytics", LocalDate.of(2027, 6, 1)),

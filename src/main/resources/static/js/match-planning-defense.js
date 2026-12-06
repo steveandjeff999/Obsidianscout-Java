@@ -4,6 +4,8 @@
  */
 (function () {
     let lastKey = "";
+    let featureChecked = false;
+    let featureOn = true;
 
     function t(key, fallback, values) {
         let text = (window.Obsidianscout && Obsidianscout.t) ? Obsidianscout.t(key, fallback) : fallback;
@@ -17,7 +19,12 @@
 
     async function load(matchKey) {
         const card = document.getElementById("mp-defense-card");
-        if (!matchKey) { card.classList.add("hidden"); return; }
+        if (!featureChecked) {
+            if (Obsidianscout.getMe) await Obsidianscout.getMe();
+            featureOn = !Obsidianscout.hasFeature || Obsidianscout.hasFeature("defense_plan");
+            featureChecked = true;
+        }
+        if (!featureOn || !matchKey) { card.classList.add("hidden"); return; }
         try {
             const d = await Obsidianscout.request(`/api/matches/defense-plan?matchKey=${encodeURIComponent(matchKey)}`);
             if (matchKey !== lastKey) return;

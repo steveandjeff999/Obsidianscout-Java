@@ -143,9 +143,9 @@ object ScheduleImportService {
         }
     }
 
-    /** Pasted text and PDF text: each line split on tabs, 2+ spaces, commas or pipes. */
+    /** Pasted text and PDF text: each line split on tabs, 2+ spaces, commas, pipes, or OCR table-border brackets. */
     internal fun textRows(text: String): List<List<String>> = text.lines().map { line ->
-        line.split(Regex("""\t|\s{2,}|\s*[,|;]\s*""")).map { it.trim() }.filter { it.isNotEmpty() }
+        line.split(Regex("""\t|\s{2,}|\s*[,|;\[\]]\s*""")).map { it.trim() }.filter { it.isNotEmpty() }
     }.filter { it.isNotEmpty() }
 
     internal fun delimitedRows(text: String): List<List<String>> {
@@ -245,15 +245,33 @@ object ScheduleImportService {
     // ------------------------------------------------------------------ recognition
 
     private val MATCH_LABEL = Regex("""^(?:(q|qm|qual|quals|qualification|qualifications|p|pr|prac|practice|m|match)\s*[#.:-]?\s*)?(\d{1,3})$""", RegexOption.IGNORE_CASE)
-    private val LABEL_PREFIX = Regex("""^(q|qm|qual|quals|qualification|qualifications|p|pr|prac|practice|match)\s*[#.:-]?\s*(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+    private val LABEL_PREFIX = Regex("""\b(q|qm|qual|quals|qualification|qualifications|p|pr|prac|practice|match)\s*[#.:-]?\s*(\d{1,3})\b""", RegexOption.IGNORE_CASE)
     private val TIME = Regex("""^(?:(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\.?,?\s*)?(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?$""", RegexOption.IGNORE_CASE)
     private val TEAM = Regex("""^(?:frc|ftc)?(\d{1,5})(\*|s|\(s\))?$""", RegexOption.IGNORE_CASE)
 
     private data class Layout(val redFirst: Boolean, val matchCol: Int?, val timeCol: Int?, val red: List<Int>, val blue: List<Int>)
 
-    /** A header row: cells like "Match", "Time", "Red 1" ... "Blue 3". */
+    private val LEVEL_KEYWORD = Regex("""^(q|qm|qual|quals|qualification|qualifications|p|pr|prac|practice|m|match)$""", RegexOption.IGNORE_CASE)
+    private val GLUED_LABEL = Regex("""^(q|qm|qual|quals|qualification|qualifications|p|pr|prac|practice|m|match)\s*[#.:-]?\s*(\d{4,8})$""", RegexOption.IGNORE_CASE)
+    private val DAY_WORD = Regex("""^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\.?,?$""", RegexOption.IGNORE_CASE)
+    private val AMPM_WORD = Regex("""^[ap]\.?m\.?$""", RegexOption.IGNORE_CASE)
+
+    /** A header row: cells like "Match", "Time", "Red 1" ... "Blue 3" (even if OCR split "Blue" and "1"). */
     private fun headerLayout(cells: List<String>): Layout? {
-        val lower = cells.map { it.lowercase().replace(Regex("\\s+"), " ") }
+        val merged = mutableListOf<String>()
+        var idx = 0
+        while (idx < cells.size) {
+            val cur = cells[idx].trim()
+            val next = cells.getOrNull(idx + 1)?.trim()
+            if ((cur.equals("red", true) || cur.equals("blue", true)) && next != null && next.matches(Regex("[1-3]"))) {
+                merged += "$cur $next"
+                idx += 2
+            } else {
+                merged += cur
+                idx++
+            }
+        }
+        val lower = merged.map { it.lowercase().replace(Regex("\\s+"), " ") }
         val red = lower.indices.filter { lower[it].startsWith("red") }
         val blue = lower.indices.filter { lower[it].startsWith("blue") }
         if (red.isEmpty() || blue.isEmpty()) return null
@@ -263,7 +281,9 @@ object ScheduleImportService {
     }
 
     private fun team(cell: String): Pair<Int, Boolean>? {
-        val m = TEAM.matchEntire(cell.trim()) ?: return null
+        val raw = cell.trim().trimStart { !it.isLetterOrDigit() }.trimEnd { !it.isLetterOrDigit() && it != '*' && it != ')' && it != '°' }
+        val normalized = if (raw.endsWith('°')) raw.dropLast(1) + "*" else raw
+        val m = TEAM.matchEntire(normalized) ?: return null
         val n = m.groupValues[1].toIntOrNull() ?: return null
         if (n <= 0) return null
         return n to m.groupValues[2].isNotEmpty()
@@ -274,73 +294,208 @@ object ScheduleImportService {
         else -> "qm"
     }
 
+    /** Consumes 1-3 leading time tokens starting at [start], returning (timeText, nextIndex) or (null, start). */
+    private fun consumeTime(cells: List<String>, start: Int): Pair<String?, Int> {
+        var i = start
+        val bits = mutableListOf<String>()
+        while (i < cells.size && bits.size < 3) {
+            val c = cells[i]
+            val candidate = (bits + c).joinToString(" ")
+            if (TIME.matches(candidate) || DAY_WORD.matches(c) || (bits.isNotEmpty() && AMPM_WORD.matches(c))) {
+                bits += c; i++
+            } else break
+        }
+        return if (bits.isNotEmpty() && TIME.matches(bits.joinToString(" "))) bits.joinToString(" ") to i else null to start
+    }
+
+    /** Splits OCR-glued "Qualification 149991" into ["Qualification 14", "9991"] when followed by enough teams. */
+    private fun splitGluedLabel(kw: String, digits: String, lastMatchNumber: Int?): Pair<String, String>? {
+        val expected = lastMatchNumber?.plus(1)?.toString()
+        if (expected != null && expected.length in 1..3 && digits.startsWith(expected) && digits.length > expected.length) {
+            val rest = digits.substring(expected.length)
+            if (rest.length in 1..5 && (rest.toIntOrNull() ?: 0) > 0) return "$kw $expected" to rest
+        }
+        for (len in listOf(2, 1, 3)) {
+            if (digits.length > len) {
+                val mNum = digits.substring(0, len)
+                val tNum = digits.substring(len)
+                if ((mNum.toIntOrNull() ?: 0) > 0 && tNum.length in 1..5 && (tNum.toIntOrNull() ?: 0) > 0) {
+                    return "$kw $mNum" to tNum
+                }
+            }
+        }
+        return null
+    }
+
+    private fun cleanToken(s: String): String = s.trim().trimStart { !it.isLetterOrDigit() }.trimEnd { !it.isLetterOrDigit() && it != '*' && it != ')' && it != '°' }
+
     /** Parses rows of cells into matches. [allianceSize] is 3 for FRC, 2 for FTC. */
     internal fun recognize(rows: List<List<String>>, allianceSize: Int): Pair<List<ImportedMatch>, List<String>> {
         val out = mutableListOf<ImportedMatch>()
         val skipped = mutableListOf<String>()
         var layout: Layout? = null
         var sectionLevel = "qm"
-        rows.forEachIndexed { index, rawCells ->
+        var lastMatchNumber: Int? = null
+        var index = -1
+        while (++index < rows.size) {
+            val rawCells = rows[index]
             val line = rawCells.joinToString("  ")
-            headerLayout(rawCells)?.let { layout = it; return@forEachIndexed }
+            headerLayout(rawCells)?.let { layout = it; continue }
             val lowerLine = line.lowercase()
-            if (rawCells.size <= 3 && Regex("""practice""").containsMatchIn(lowerLine)) { sectionLevel = "practice"; return@forEachIndexed }
-            if (rawCells.size <= 3 && Regex("""qualification""").containsMatchIn(lowerLine)) { sectionLevel = "qm"; return@forEachIndexed }
-            // Split a leading "Qual 12" cell from glued text like "Qual 12 9:00 AM".
-            val cells = rawCells.flatMap { c ->
+            if (rawCells.size <= 3 && !LABEL_PREFIX.containsMatchIn(lowerLine) && Regex("""practice""").containsMatchIn(lowerLine)) { sectionLevel = "practice"; continue }
+            if (rawCells.size <= 3 && !LABEL_PREFIX.containsMatchIn(lowerLine) && Regex("""qualification""").containsMatchIn(lowerLine)) { sectionLevel = "qm"; continue }
+            // Split a leading or embedded "Qual 12" cell from glued text like "Qual 12 9:00 AM" or "Sat 10:45 AM Qualification 17".
+            val splitCells = rawCells.flatMap { raw ->
+                val c = raw.trim()
                 val prefix = LABEL_PREFIX.find(c)
-                if (prefix != null && prefix.range.first == 0 && prefix.value.length < c.length) {
-                    listOf(prefix.value) + c.substring(prefix.value.length).trim().split(Regex("\\s+"))
+                if (prefix != null && prefix.value.length < c.length && !GLUED_LABEL.matches(c)) {
+                    val before = c.substring(0, prefix.range.first).trim()
+                    val after = c.substring(prefix.range.last + 1).trim()
+                    buildList {
+                        if (before.isNotEmpty()) addAll(before.split(Regex("\\s+")))
+                        add(prefix.value)
+                        if (after.isNotEmpty()) addAll(after.split(Regex("\\s+")))
+                    }
                 } else if (c.contains(' ') && c.split(' ').all { TEAM.matches(it) }) c.split(' ') else listOf(c)
-            }.filter { it.isNotBlank() }
+            }.filter { cleanToken(it).isNotEmpty() }
+
+            // Coalesce split match labels (e.g. ["Qualification", "1"]) and unglue OCR-merged ["Qualification", "149991"].
+            val cells = mutableListOf<String>()
+            var ci = 0
+            while (ci < splitCells.size) {
+                val curRaw = splitCells[ci]
+                val cur = cleanToken(curRaw)
+                val nextRaw = splitCells.getOrNull(ci + 1)
+                val next = nextRaw?.let(::cleanToken)
+                if (LEVEL_KEYWORD.matches(cur) && next != null && next.matches(Regex("""\d{1,3}"""))) {
+                    cells += "$cur $next"
+                    ci += 2
+                    continue
+                }
+                val glued = GLUED_LABEL.matchEntire(cur)
+                if (glued != null) {
+                    val trailingTeams = splitCells.drop(ci + 1).count { team(it) != null }
+                    if (trailingTeams >= allianceSize * 2 - 1) {
+                        val split = splitGluedLabel(glued.groupValues[1], glued.groupValues[2], lastMatchNumber)
+                        if (split != null) {
+                            cells += split.first
+                            cells += split.second
+                            ci++
+                            continue
+                        }
+                    }
+                }
+                if (LEVEL_KEYWORD.matches(cur) && next != null && next.matches(Regex("""\d{4,8}"""))) {
+                    val trailingTeams = splitCells.drop(ci + 2).count { team(it) != null }
+                    if (trailingTeams >= allianceSize * 2 - 1) {
+                        val split = splitGluedLabel(cur, next, lastMatchNumber)
+                        if (split != null) {
+                            cells += split.first
+                            cells += split.second
+                            ci += 2
+                            continue
+                        }
+                    }
+                }
+                cells += curRaw
+                ci++
+            }
 
             val l = layout
             if (l != null && cells.size >= (l.red.maxOrNull() ?: 0) + 1 && cells.size >= (l.blue.maxOrNull() ?: 0) + 1 && cells.size == rawCells.size) {
                 val label = l.matchCol?.let { cells.getOrNull(it) }
-                val lm = label?.let { MATCH_LABEL.matchEntire(it.trim()) ?: LABEL_PREFIX.find(it.trim()) }
+                val lm = label?.let { val t = cleanToken(it); MATCH_LABEL.matchEntire(t) ?: LABEL_PREFIX.find(t) }
                 val redT = l.red.mapNotNull { cells.getOrNull(it)?.let(::team) }
                 val blueT = l.blue.mapNotNull { cells.getOrNull(it)?.let(::team) }
                 if (lm != null && redT.isNotEmpty() && blueT.isNotEmpty()) {
+                    val matchNum = lm.groupValues[2].toIntOrNull()
+                    if (matchNum != null) lastMatchNumber = matchNum
                     out += ImportedMatch(
                         compLevel = if (lm.groupValues[1].isEmpty()) sectionLevel else levelOf(lm.groupValues[1]),
-                        matchNumber = lm.groupValues[2].toIntOrNull(),
+                        matchNumber = matchNum,
                         timeText = l.timeCol?.let { cells.getOrNull(it) }?.takeIf { it.isNotBlank() },
                         red = redT.map { it.first },
                         blue = blueT.map { it.first },
-                        surrogates = (redT + blueT).filter { it.second }.map { it.first },
+                        surrogates = (if (l.redFirst) redT + blueT else blueT + redT).filter { it.second }.map { it.first },
                         source = line,
                         sourceLine = index + 1
                     )
-                    return@forEachIndexed
+                    continue
                 }
             }
 
-            // Pattern: match number, optional time, then 2 x allianceSize teams.
-            val first = cells.firstOrNull() ?: return@forEachIndexed
-            val lm = MATCH_LABEL.matchEntire(first) ?: run { skipped += line; return@forEachIndexed }
-            var i = 1
-            var timeText: String? = null
-            // Time may be split over cells: "Fri", "9:00", "AM".
-            val timeBits = mutableListOf<String>()
-            while (i < cells.size && timeBits.size < 3) {
-                val c = cells[i]
-                val candidate = (timeBits + c).joinToString(" ")
-                if (TIME.matches(candidate) || Regex("""^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?$""", RegexOption.IGNORE_CASE).matches(c) ||
-                    (timeBits.isNotEmpty() && Regex("""^[ap]\.?m\.?$""", RegexOption.IGNORE_CASE).matches(c))) {
-                    timeBits += c; i++
-                } else break
+            // Fallback pattern: optional leading time, match number, optional trailing time, then 2 x allianceSize teams.
+            if (cells.isEmpty()) continue
+            var i = 0
+            var (timeText, afterTime) = consumeTime(cells, 0)
+            i = afterTime
+            var lm = cells.getOrNull(i)?.let { MATCH_LABEL.matchEntire(cleanToken(it)) }
+            if (lm != null && lm.groupValues[1].isEmpty()) {
+                // If a bare leading number is followed by a time + explicit "Qualification 9", the number was border noise.
+                val (tAfterNoise, afterNoiseTime) = consumeTime(cells, i + 1)
+                val nextKw = cells.getOrNull(afterNoiseTime)?.let { MATCH_LABEL.matchEntire(cleanToken(it)) }?.takeIf { it.groupValues[1].isNotEmpty() }
+                if (nextKw != null) {
+                    if (timeText == null && tAfterNoise != null) timeText = tAfterNoise
+                    lm = nextKw
+                    i = afterNoiseTime + 1
+                } else {
+                    i++
+                }
+            } else if (lm == null) {
+                // Skip at most 2 leading noise/time tokens to find an explicit keyword match label (e.g. "Qualification 9").
+                val scanLimit = minOf(cells.size, i + 3)
+                var foundIdx: Int? = null
+                for (k in i until scanLimit) {
+                    val m = MATCH_LABEL.matchEntire(cleanToken(cells[k]))
+                    if (m != null && m.groupValues[1].isNotEmpty()) {
+                        lm = m
+                        foundIdx = k
+                        break
+                    }
+                }
+                if (foundIdx != null) {
+                    i = foundIdx + 1
+                } else {
+                    skipped += line
+                    continue
+                }
+            } else {
+                i++
             }
-            if (timeBits.isNotEmpty() && TIME.matches(timeBits.joinToString(" "))) timeText = timeBits.joinToString(" ")
-            else if (timeBits.isNotEmpty()) i -= timeBits.size
-            val teams = cells.drop(i).mapNotNull(::team)
-            if (teams.size < allianceSize * 2) { skipped += line; return@forEachIndexed }
+            if (timeText == null) {
+                val (postTime, afterPost) = consumeTime(cells, i)
+                if (postTime != null) {
+                    timeText = postTime
+                    i = afterPost
+                }
+            }
+            var teams = cells.drop(i).mapNotNull(::team)
+            // If OCR split a tilted row onto a continuation line, stitch the next line's teams when it has no match header.
+            if (teams.size in 1 until (allianceSize * 2) && index + 1 < rows.size) {
+                val nextRaw = rows[index + 1]
+                val isHeaderOrLabel = headerLayout(nextRaw) != null || nextRaw.any { LABEL_PREFIX.containsMatchIn(it) }
+                if (!isHeaderOrLabel) {
+                    val nextTeams = nextRaw.flatMap { it.split(Regex("\\s+")) }.mapNotNull(::team)
+                    if (nextTeams.isNotEmpty() && teams.size + nextTeams.size >= allianceSize * 2) {
+                        teams = teams + nextTeams
+                        index++
+                    }
+                }
+            }
+            if (teams.size < allianceSize * 2) { skipped += line; continue }
             val six = teams.take(allianceSize * 2)
+            val redFirst = layout?.redFirst ?: true
+            val firstAlliance = six.take(allianceSize).map { it.first }
+            val secondAlliance = six.drop(allianceSize).map { it.first }
+            val matchResult = lm ?: continue
+            val matchNum = matchResult.groupValues[2].toIntOrNull()
+            if (matchNum != null) lastMatchNumber = matchNum
             out += ImportedMatch(
-                compLevel = if (lm.groupValues[1].isEmpty()) sectionLevel else levelOf(lm.groupValues[1]),
-                matchNumber = lm.groupValues[2].toIntOrNull(),
+                compLevel = if (matchResult.groupValues[1].isEmpty()) sectionLevel else levelOf(matchResult.groupValues[1]),
+                matchNumber = matchNum,
                 timeText = timeText,
-                red = six.take(allianceSize).map { it.first },
-                blue = six.drop(allianceSize).map { it.first },
+                red = if (redFirst) firstAlliance else secondAlliance,
+                blue = if (redFirst) secondAlliance else firstAlliance,
                 surrogates = six.filter { it.second }.map { it.first },
                 source = line,
                 sourceLine = index + 1

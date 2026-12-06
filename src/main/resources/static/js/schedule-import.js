@@ -76,18 +76,328 @@
         return out;
     }
 
-    /** OCR text with words grouped into lines; returns { text, lowLines } (1-based line numbers under 70% confidence). */
+    /** Decode an image File and draw it onto an offscreen canvas scaled for OCR (~2000px wide). */
+    async function loadImageCanvas(file) {
+        let bmp = null;
+        let url = null;
+        try {
+            if (typeof createImageBitmap === "function") {
+                bmp = await createImageBitmap(file);
+            } else {
+                url = URL.createObjectURL(file);
+                bmp = await new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.onload = () => resolve(img);
+                    img.onerror = reject;
+                    img.src = url;
+                });
+            }
+            const srcW = bmp.width || bmp.naturalWidth;
+            const srcH = bmp.height || bmp.naturalHeight;
+            const scale = Math.min(2.5, Math.min(2400 / Math.max(srcW, srcH), Math.max(1, 2000 / srcW)));
+            const w = Math.max(1, Math.round(srcW * scale));
+            const h = Math.max(1, Math.round(srcH * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(bmp, 0, 0, w, h);
+            return { canvas, ctx, w, h };
+        } finally {
+            if (bmp && typeof bmp.close === "function") bmp.close();
+            if (url) URL.revokeObjectURL(url);
+        }
+    }
+
+    /** Estimate table/text skew in degrees (-10..+10) using projection-profile variance on dark pixels. */
+    function estimateSkewAngle(gray, w, h) {
+        const ptsX = [];
+        const ptsY = [];
+        const step = 4;
+        const r = 16;
+        for (let y = r; y < h - r && ptsX.length < 15000; y += step) {
+            const rowOff = y * w;
+            for (let x = r; x < w - r && ptsX.length < 15000; x += step) {
+                const g = gray[rowOff + x];
+                const bg = (gray[rowOff - r * w + x] + gray[rowOff + r * w + x] + gray[rowOff + x - r] + gray[rowOff + x + r]) * 0.25;
+                if (g < bg - 18) {
+                    ptsX.push(x);
+                    ptsY.push(y);
+                }
+            }
+        }
+        if (ptsX.length < 150) return 0;
+
+        const score = (deg) => {
+            const t = Math.tan((deg * Math.PI) / 180);
+            const bins = new Map();
+            for (let i = 0; i < ptsX.length; i++) {
+                const b = Math.round(ptsY[i] - ptsX[i] * t);
+                bins.set(b, (bins.get(b) || 0) + 1);
+            }
+            let sum = 0;
+            for (const c of bins.values()) sum += c * c;
+            return sum;
+        };
+
+        let bestDeg = 0;
+        let bestScore = -1;
+        for (let deg = -10; deg <= 10.001; deg += 0.5) {
+            const s = score(deg);
+            if (s > bestScore) { bestScore = s; bestDeg = deg; }
+        }
+        let fineDeg = bestDeg;
+        for (let deg = bestDeg - 0.6; deg <= bestDeg + 0.601; deg += 0.1) {
+            const s = score(deg);
+            if (s > bestScore) { bestScore = s; fineDeg = deg; }
+        }
+        return fineDeg;
+    }
+
+    /**
+     * Deskew tilted photos, normalize shaded table rows and uneven lighting with adaptive thresholding, then
+     * erase long horizontal and vertical table borders so Tesseract doesn't read them as '[', ']', '|', or '1'.
+     */
+    async function preprocessPhoto(file) {
+        const { canvas, ctx, w, h } = await loadImageCanvas(file);
+        let img = ctx.getImageData(0, 0, w, h);
+        let data = img.data;
+        const n = w * h;
+        const gray = new Uint8Array(n);
+        for (let i = 0, p = 0; i < n; i++, p += 4) {
+            gray[i] = (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]) | 0;
+        }
+
+        const angle = estimateSkewAngle(gray, w, h);
+        if (Math.abs(angle) >= 0.4) {
+            const rot = document.createElement("canvas");
+            rot.width = w;
+            rot.height = h;
+            const rctx = rot.getContext("2d", { willReadFrequently: true });
+            rctx.fillStyle = "#fff";
+            rctx.fillRect(0, 0, w, h);
+            rctx.translate(w / 2, h / 2);
+            rctx.rotate((-angle * Math.PI) / 180);
+            rctx.drawImage(canvas, -w / 2, -h / 2);
+            ctx.drawImage(rot, 0, 0);
+            img = ctx.getImageData(0, 0, w, h);
+            data = img.data;
+            for (let i = 0, p = 0; i < n; i++, p += 4) {
+                gray[i] = (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]) | 0;
+            }
+        }
+
+        // 2D integral image for O(W*H) local mean.
+        const stride = w + 1;
+        const sat = new Float64Array(stride * (h + 1));
+        for (let y = 0; y < h; y++) {
+            let rowSum = 0;
+            const yOff = y * w;
+            const satRow = (y + 1) * stride;
+            const satPrev = y * stride;
+            for (let x = 0; x < w; x++) {
+                rowSum += gray[yOff + x];
+                sat[satRow + x + 1] = sat[satPrev + x + 1] + rowSum;
+            }
+        }
+
+        const r = Math.max(15, Math.round(w / 60));
+        const norm = new Uint8Array(n);
+        const dark = new Uint8Array(n);
+        for (let y = 0; y < h; y++) {
+            const y0 = Math.max(0, y - r);
+            const y1 = Math.min(h - 1, y + r);
+            const rowOff = y * w;
+            const s0 = y0 * stride;
+            const s1 = (y1 + 1) * stride;
+            for (let x = 0; x < w; x++) {
+                const x0 = Math.max(0, x - r);
+                const x1 = Math.min(w - 1, x + r);
+                const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+                const mean = (sat[s1 + x1 + 1] - sat[s0 + x1 + 1] - sat[s1 + x0] + sat[s0 + x0]) / area;
+                const v = (255 * gray[rowOff + x]) / Math.max(1, mean);
+                const o = v <= 185 ? 0 : (v >= 240 ? 255 : (((v - 185) * 255) / 55) | 0);
+                norm[rowOff + x] = o;
+                if (o < 175) dark[rowOff + x] = 1;
+            }
+        }
+
+        // Trace horizontal and vertical grid lines allowing +/-1px drift (handles perspective tilt).
+        const grid = new Uint8Array(n);
+        const minH = Math.max(120, Math.round(w * 0.08));
+        const visH = new Uint8Array(n);
+        for (let y = 0; y < h; y++) {
+            const off = y * w;
+            for (let x = 0; x < w; x++) {
+                const idx = off + x;
+                if (!dark[idx] || visH[idx]) continue;
+                const pts = [[x, y]];
+                let cx = x;
+                let cy = y;
+                let gap = 0;
+                while (cx + 1 < w) {
+                    cx++;
+                    let found = -1;
+                    for (const dy of [0, -1, 1]) {
+                        const ny = cy + dy;
+                        if (ny >= 0 && ny < h && dark[ny * w + cx]) { found = ny; break; }
+                    }
+                    if (found >= 0) {
+                        cy = found;
+                        gap = 0;
+                        pts.push([cx, cy]);
+                    } else if (gap < 3) {
+                        gap++;
+                    } else {
+                        break;
+                    }
+                }
+                if (pts.length >= minH) {
+                    for (const [px, py] of pts) {
+                        for (let dy = -2; dy <= 2; dy++) {
+                            const ny = py + dy;
+                            if (ny >= 0 && ny < h) {
+                                const k = ny * w + px;
+                                visH[k] = 1;
+                                if (norm[k] < 235) grid[k] = 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        const minV = Math.max(100, Math.round(h * 0.06));
+        const visV = new Uint8Array(n);
+        for (let x = 0; x < w; x++) {
+            for (let y = 0; y < h; y++) {
+                const idx = y * w + x;
+                if (!dark[idx] || visV[idx]) continue;
+                const pts = [[x, y]];
+                let cx = x;
+                let cy = y;
+                let gap = 0;
+                while (cy + 1 < h) {
+                    cy++;
+                    let found = -1;
+                    for (const dx of [0, -1, 1]) {
+                        const nx = cx + dx;
+                        if (nx >= 0 && nx < w && dark[cy * w + nx]) { found = nx; break; }
+                    }
+                    if (found >= 0) {
+                        cx = found;
+                        gap = 0;
+                        pts.push([cx, cy]);
+                    } else if (gap < 3) {
+                        gap++;
+                    } else {
+                        break;
+                    }
+                }
+                if (pts.length >= minV) {
+                    for (const [px, py] of pts) {
+                        for (let dx = -2; dx <= 2; dx++) {
+                            const nx = px + dx;
+                            if (nx >= 0 && nx < w) {
+                                const k = py * w + nx;
+                                visV[k] = 1;
+                                if (norm[k] < 235) grid[k] = 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (let i = 0, p = 0; i < n; i++, p += 4) {
+            const v = grid[i] ? 255 : norm[i];
+            data[p] = data[p + 1] = data[p + 2] = v;
+            data[p + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        return canvas;
+    }
+
+    /** OCR text with words grouped into visual rows and cells; returns { text, lowLines } (1-based line numbers under 70% confidence). */
     async function ocr(file) {
         const worker = await getWorker();
-        // Sparse text keeps the table's columns apart instead of reading it as paragraphs.
-        await worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
-        const result = await worker.recognize(file, {}, { text: true, blocks: true });
+        const source = await preprocessPhoto(file).catch(() => file);
+        // Sparse text finds every table cell independently instead of dropping middle columns on wide gaps.
+        await worker.setParameters({ tessedit_pageseg_mode: "11", preserve_interword_spaces: "1" });
+        const result = await worker.recognize(source, {}, { text: true, blocks: true });
         const lines = linesOf(result.data);
+        const rawWords = [];
+        for (const l of lines) {
+            for (const w of l.words || []) {
+                const txt = (w.text || "").trim();
+                if (txt && w.bbox) rawWords.push(w);
+            }
+        }
+        if (!rawWords.length) return { text: result.data.text || "", lowLines: [] };
+
+        const heights = rawWords.map((w) => Math.max(1, w.bbox.y1 - w.bbox.y0)).sort((a, b) => a - b);
+        const medianH = heights[(heights.length / 2) | 0];
+        const words = rawWords.filter((w) => {
+            const txt = (w.text || "").trim();
+            if (/[0-9A-Za-z]/.test(txt)) return true;
+            const h = Math.max(1, w.bbox.y1 - w.bbox.y0);
+            return h >= medianH * 0.55 && (w.confidence || 0) >= 50;
+        });
+        if (!words.length) return { text: result.data.text || "", lowLines: [] };
+
+        // Group words left-to-right following each row's slope so perspective tilt doesn't mix adjacent rows.
+        words.sort((a, b) => a.bbox.x0 - b.bbox.x0);
+        const rows = [];
+        for (const w of words) {
+            const cy = (w.bbox.y0 + w.bbox.y1) / 2;
+            const h = Math.max(1, w.bbox.y1 - w.bbox.y0);
+            let bestRow = null;
+            let bestDist = Infinity;
+            for (const row of rows) {
+                const last = row[row.length - 1];
+                const lastCy = (last.bbox.y0 + last.bbox.y1) / 2;
+                const lastH = Math.max(1, last.bbox.y1 - last.bbox.y0);
+                const dist = Math.abs(cy - lastCy);
+                if (dist < Math.max(medianH, lastH, h) * 0.85 && dist < bestDist) {
+                    bestDist = dist;
+                    bestRow = row;
+                }
+            }
+            if (bestRow) bestRow.push(w);
+            else rows.push([w]);
+        }
+        rows.sort((a, b) => ((a[0].bbox.y0 + a[0].bbox.y1) / 2) - ((b[0].bbox.y0 + b[0].bbox.y1) / 2));
+
         const lowLines = [];
-        const text = lines.map((l, i) => {
-            if ((l.confidence || 0) < 70) lowLines.push(i + 1);
-            // Gaps between words become cell breaks.
-            return (l.words || []).map((w) => w.text).join("  ");
+        const text = rows.map((row, i) => {
+            row.sort((a, b) => a.bbox.x0 - b.bbox.x0);
+            const avgConf = row.reduce((s, w) => s + (w.confidence || 0), 0) / row.length;
+            if (avgConf < 70) lowLines.push(i + 1);
+            let lineOut = "";
+            for (let j = 0; j < row.length; j++) {
+                const w = row[j];
+                const txt = (w.text || "").trim();
+                if (j === 0) {
+                    lineOut = txt;
+                    continue;
+                }
+                const prev = row[j - 1];
+                const prevTxt = (prev.text || "").trim();
+                const gap = w.bbox.x0 - prev.bbox.x1;
+                const lineHeight = Math.max(prev.bbox.y1 - prev.bbox.y0, w.bbox.y1 - w.bbox.y0);
+                const prevChars = Math.max(1, prevTxt.length);
+                const avgCharWidth = (prev.bbox.x1 - prev.bbox.x0) / prevChars;
+                let sep;
+                if (/^\d+[*°]?$/.test(prevTxt) && /^\d+[*°]?$/.test(txt) && gap < avgCharWidth * 0.55) {
+                    sep = "";
+                } else if (gap > Math.max(lineHeight * 0.65, avgCharWidth * 1.8)) {
+                    sep = "  ";
+                } else {
+                    sep = " ";
+                }
+                lineOut += sep + txt;
+            }
+            return lineOut;
         }).join("\n");
         return { text: text || result.data.text || "", lowLines };
     }
@@ -298,10 +608,21 @@
         const btn = $("import-schedule-btn");
         const addBtn = $("add-match-btn");
         if (!btn || !addBtn) return;
-        // Admins only, the same as Add Match Manually: follow that button's visibility.
-        const sync = () => btn.classList.toggle("hidden", addBtn.classList.contains("hidden"));
+        // Admins only, the same as Add Match Manually: follow that button's visibility, plus the feature flag.
+        let featureOn = Boolean(window.Obsidianscout && Obsidianscout.hasFeature && Obsidianscout.hasFeature("schedule_import"));
+        const sync = () => btn.classList.toggle("hidden", !featureOn || addBtn.classList.contains("hidden"));
         new MutationObserver(sync).observe(addBtn, { attributes: true, attributeFilter: ["class"] });
         sync();
+        const checkFeature = async () => {
+            if (!(window.Obsidianscout && Obsidianscout.getMe)) {
+                setTimeout(checkFeature, 100);
+                return;
+            }
+            await Obsidianscout.getMe();
+            featureOn = !Obsidianscout.hasFeature || Obsidianscout.hasFeature("schedule_import");
+            sync();
+        };
+        checkFeature();
         btn.addEventListener("click", open);
         $("si-close").addEventListener("click", close);
         $("si-read").addEventListener("click", read);

@@ -146,6 +146,14 @@
     }
 
     async function load() {
+        if (Obsidianscout.getMe) await Obsidianscout.getMe();
+        if (Obsidianscout.hasFeature && !Obsidianscout.hasFeature("season_rollover")) {
+            hiddenForUser = true;
+            const card = document.getElementById(CARD_ID);
+            if (card) delete card.dataset.roShown;
+            sync();
+            return;
+        }
         try {
             summary = await Obsidianscout.request("/api/admin/season-rollover");
             choice.toYear = summary.suggestedYear;
