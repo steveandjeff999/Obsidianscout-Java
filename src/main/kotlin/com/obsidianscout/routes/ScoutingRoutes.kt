@@ -635,21 +635,25 @@ fun Route.scoutingRoutes() {
             route("/match-checklist") {
                 get("/template") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_CHECKLIST, session.teamNumber, session.program)
                     call.respond(com.obsidianscout.scouting.MatchChecklistService.getTemplate(session))
                 }
                 put("/template") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_CHECKLIST, session.teamNumber, session.program)
                     val request = call.receive<com.obsidianscout.scouting.MatchChecklistTemplateRequest>()
                     call.respond(com.obsidianscout.scouting.MatchChecklistService.saveTemplate(session, request))
                 }
                 get("/event") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_CHECKLIST, session.teamNumber, session.program)
                     val eventKey = call.request.queryParameters["eventKey"]
                         ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("Missing eventKey parameter"))
                     call.respond(com.obsidianscout.scouting.MatchChecklistService.listForEvent(session, eventKey))
                 }
                 get {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_CHECKLIST, session.teamNumber, session.program)
                     val eventKey = call.request.queryParameters["eventKey"]
                         ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("Missing eventKey parameter"))
                     val matchKey = call.request.queryParameters["matchKey"]
@@ -658,6 +662,7 @@ fun Route.scoutingRoutes() {
                 }
                 put {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_CHECKLIST, session.teamNumber, session.program)
                     val request = call.receive<com.obsidianscout.scouting.MatchChecklistUpdateRequest>()
                     call.respond(com.obsidianscout.scouting.MatchChecklistService.saveMatch(session, request))
                 }
@@ -667,21 +672,25 @@ fun Route.scoutingRoutes() {
             route("/battery-tracker") {
                 get("/inventory") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.BATTERY_TRACKER, session.teamNumber, session.program)
                     call.respond(com.obsidianscout.scouting.BatteryTrackerService.getInventory(session))
                 }
                 put("/inventory") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.BATTERY_TRACKER, session.teamNumber, session.program)
                     val request = call.receive<com.obsidianscout.scouting.BatteryInventoryRequest>()
                     call.respond(com.obsidianscout.scouting.BatteryTrackerService.saveInventory(session, request))
                 }
                 get("/event") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.BATTERY_TRACKER, session.teamNumber, session.program)
                     val eventKey = call.request.queryParameters["eventKey"]
                         ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("Missing eventKey parameter"))
                     call.respond(com.obsidianscout.scouting.BatteryTrackerService.getEventPlan(session, eventKey))
                 }
                 put("/event") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.BATTERY_TRACKER, session.teamNumber, session.program)
                     val request = call.receive<com.obsidianscout.scouting.BatteryEventPlanRequest>()
                     call.respond(com.obsidianscout.scouting.BatteryTrackerService.saveEventPlan(session, request))
                 }
@@ -691,23 +700,27 @@ fun Route.scoutingRoutes() {
             route("/match-predictions") {
                 get {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_PREDICTIONS, session.teamNumber, session.program)
                     val eventKey = call.request.queryParameters["eventKey"]
                         ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("Missing eventKey parameter"))
                     call.respond(com.obsidianscout.scouting.MatchPredictionService.listMine(session, eventKey))
                 }
                 put {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_PREDICTIONS, session.teamNumber, session.program)
                     val request = call.receive<com.obsidianscout.scouting.MatchPredictionRequest>()
                     call.respond(com.obsidianscout.scouting.MatchPredictionService.save(session, request))
                 }
                 get("/leaderboard") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_PREDICTIONS, session.teamNumber, session.program)
                     val eventKey = call.request.queryParameters["eventKey"]
                     val year = call.request.queryParameters["year"]?.toIntOrNull()
                     call.respond(com.obsidianscout.scouting.MatchPredictionService.leaderboard(session, eventKey, year))
                 }
                 get("/leaderboard/options") {
                     val session = call.requireSession()
+                    requireFeature(com.obsidianscout.config.FeatureFlags.MATCH_PREDICTIONS, session.teamNumber, session.program)
                     call.respond(com.obsidianscout.scouting.MatchPredictionService.leaderboardOptions(session))
                 }
             }

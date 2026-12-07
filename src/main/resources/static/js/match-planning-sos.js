@@ -21,6 +21,7 @@
         note.classList.add("hidden");
         try {
             const me = await Obsidianscout.requireAuth();
+            if (Obsidianscout.hasFeature && !Obsidianscout.hasFeature("strength_of_schedule")) return;
             const teamNumber = me && Number(me.teamNumber);
             if (!teamNumber) return;
             const data = await Obsidianscout.request(`/api/matches/strength-of-schedule?eventKey=${encodeURIComponent(eventKey)}&teamNumber=${teamNumber}`);

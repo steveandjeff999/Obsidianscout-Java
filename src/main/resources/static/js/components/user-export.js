@@ -144,6 +144,11 @@
     document.addEventListener("DOMContentLoaded", async () => {
         const btn = document.getElementById("personal-export-data");
         if (!btn) return;
+        if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("user_data_export")) {
+            const card = document.getElementById("personal-export-card");
+            if (card) card.classList.add("hidden");
+            return;
+        }
         const el = document.getElementById("personal-export-status");
         const statusUrl = "/api/user/export/status";
         btn.addEventListener("click", () => start("/api/user/export", statusUrl, btn, el));

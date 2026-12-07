@@ -65,6 +65,10 @@ fun Route.selectedFeatureRoutes() {
             call.requireSuperAdmin()
             call.respond(FeatureFlags.list())
         }
+        get("/overview") {
+            call.requireSuperAdmin()
+            call.respond(withContext(Dispatchers.IO) { FeatureFlags.overview() })
+        }
         put("/{key}") {
             val session = call.requireSuperAdmin()
             quorumGuardSelected()
@@ -99,6 +103,7 @@ fun Route.selectedFeatureRoutes() {
     get("/user/my-stats") {
         val session = call.requireSession()
         if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+        requireFeature(FeatureFlags.MY_STATS, session.teamNumber, session.program)
         val params = call.request.queryParameters
         val eventKey = params["eventKey"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         val year = params["year"]?.trim()?.takeIf { it.isNotEmpty() }?.let {
@@ -114,6 +119,7 @@ fun Route.selectedFeatureRoutes() {
     get("/teams/{number}/photos") {
         val session = call.requireSession()
         if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+        requireFeature(FeatureFlags.ROBOT_PHOTO_HISTORY, session.teamNumber, session.program)
         val number = call.parameters["number"]?.toIntOrNull()?.takeIf { it > 0 }
             ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid team number")
         call.respond(withContext(Dispatchers.IO) { PhotoHistoryService.photosFor(session, number) })
@@ -121,6 +127,7 @@ fun Route.selectedFeatureRoutes() {
     get("/teams/photos/latest") {
         val session = call.requireSession()
         if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+        requireFeature(FeatureFlags.ROBOT_PHOTO_HISTORY, session.teamNumber, session.program)
         val teams = call.request.queryParameters["teams"].orEmpty().split(',')
             .mapNotNull { it.trim().toIntOrNull()?.takeIf { n -> n > 0 } }.distinct().take(120)
         call.respond(withContext(Dispatchers.IO) { PhotoHistoryService.latestFor(session, teams) })
@@ -131,6 +138,7 @@ fun Route.selectedFeatureRoutes() {
         get {
             val session = call.requireSession()
             if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+            requireFeature(FeatureFlags.PICK_LIST_COMMENTS, session.teamNumber, session.program)
             val params = call.request.queryParameters
             val eventKey = params["eventKey"]?.trim().orEmpty()
             val allEvents = params["allEvents"]?.toBoolean() ?: false
@@ -140,6 +148,7 @@ fun Route.selectedFeatureRoutes() {
         }
         post {
             val session = call.requireAnalyticsOrAbove()
+            requireFeature(FeatureFlags.PICK_LIST_COMMENTS, session.teamNumber, session.program)
             quorumGuardSelected()
             val body = call.receive<PickListCommentRequest>()
             val created = withContext(Dispatchers.IO) { PickListCommentService.create(session, body) }
@@ -148,6 +157,7 @@ fun Route.selectedFeatureRoutes() {
         }
         put("/{id}") {
             val session = call.requireAnalyticsOrAbove()
+            requireFeature(FeatureFlags.PICK_LIST_COMMENTS, session.teamNumber, session.program)
             quorumGuardSelected()
             val id = call.parameters["id"] ?: throw ApiException(HttpStatusCode.BadRequest, "Missing id")
             val body = call.receive<PickListCommentRequest>()
@@ -157,6 +167,7 @@ fun Route.selectedFeatureRoutes() {
         }
         delete("/{id}") {
             val session = call.requireAnalyticsOrAbove()
+            requireFeature(FeatureFlags.PICK_LIST_COMMENTS, session.teamNumber, session.program)
             quorumGuardSelected()
             val id = call.parameters["id"] ?: throw ApiException(HttpStatusCode.BadRequest, "Missing id")
             withContext(Dispatchers.IO) { PickListCommentService.delete(session, id) }
@@ -169,11 +180,13 @@ fun Route.selectedFeatureRoutes() {
     post("/user/device-status") {
         val session = call.requireSession()
         if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+        requireFeature(FeatureFlags.DEVICE_STATUS, session.teamNumber, session.program)
         val body = call.receive<DeviceStatusReport>()
         call.respond(withContext(Dispatchers.IO) { DeviceStatusService.report(session, body) })
     }
     get("/assignments/device-status") {
         val session = call.requireAdminOrPage("assignments")
+        requireFeature(FeatureFlags.DEVICE_STATUS, session.teamNumber, session.program)
         call.respond(withContext(Dispatchers.IO) { DeviceStatusService.forTeam(session.teamNumber, session.program) })
     }
 
@@ -186,6 +199,7 @@ fun Route.selectedFeatureRoutes() {
     post("/user/export") {
         val session = call.requireSession()
         if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+        requireFeature(FeatureFlags.USER_DATA_EXPORT, session.teamNumber, session.program)
         call.respond(withContext(Dispatchers.IO) {
             com.obsidianscout.admin.UserExportJobs.start(session.userId, session.userId, session.username, session.userId, "/config#export")
         })
@@ -208,6 +222,9 @@ fun Route.selectedFeatureRoutes() {
     // ---- #21 Strength of schedule ----
     get("/matches/strength-of-schedule") {
         val session = call.requireSession()
+        if (!session.publicView) {
+            requireFeature(FeatureFlags.STRENGTH_OF_SCHEDULE, session.teamNumber, session.program)
+        }
         if (!session.publicView && !com.obsidianscout.integrations.SettingsService.canAccessPage(session.teamNumber, session.program, session.role, "projected-rankings", session.userId)) {
             throw ApiException(HttpStatusCode.Forbidden, "Your role doesn't have access to Projected Rankings")
         }
@@ -333,6 +350,7 @@ fun Route.selectedFeatureRoutes() {
     }
     post("/admin/users/{id}/export") {
         val session = call.requireAdmin()
+        requireFeature(FeatureFlags.USER_DATA_EXPORT, session.teamNumber, session.program)
         val target = adminExportTarget(call.parameters["id"], session)
         val targetId = target[com.obsidianscout.db.Users.id].value.toString()
         val username = target[com.obsidianscout.db.Users.username]

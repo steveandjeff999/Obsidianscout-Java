@@ -59,6 +59,29 @@ class ScheduleImportServiceTest {
         assertEquals(7, rows.single().matchNumber)
     }
 
+    @Test fun `html rows and cells without closing tags`() {
+        val html = "<table><tr class=h><th>Match<th>Red 1<th>Red 2<th>Red 3<th>Blue 1<th>Blue 2<th>Blue 3" +
+            "<tr><td>8<td><b>1</b><td>2<td>3<td>4<td>5<td>6&nbsp;</table>"
+        assertEquals(listOf("8", "1", "2", "3", "4", "5", "6"), s.htmlRows(html)[1])
+        val (rows, _) = s.recognize(s.htmlRows(html), 3)
+        assertEquals(8, rows.single().matchNumber)
+        assertEquals(listOf(4, 5, 6), rows.single().blue)
+    }
+
+    @Test fun `many unclosed rows are read in one pass`() {
+        // With a lazy whole-page regex this rescanned the page for every "<tr>" (minutes at this size).
+        val html = "<tr><td>x".repeat(200_000)
+        val started = System.nanoTime()
+        assertEquals(200_000, s.htmlRows(html).size)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 10_000, "htmlRows took too long")
+    }
+
+    @Test fun `more than 400 parsed matches are kept so the check can refuse them`() {
+        val text = (1..450).joinToString("\n") { "$it  1  2  3  4  5  6" }
+        val (rows, _) = s.recognize(s.textRows(text), 3)
+        assertEquals(401, rows.size)
+    }
+
     @Test fun `tba json skips playoffs`() {
         val json = """[{"key":"2026x_qm1","comp_level":"qm","match_number":1,"time":1700000000,
             "alliances":{"red":{"team_keys":["frc1","frc2","frc3"]},"blue":{"team_keys":["frc4","frc5","frc6"]}}},

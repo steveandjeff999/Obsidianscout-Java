@@ -92,6 +92,33 @@ class SelectedFeaturesScoutingTest {
         assertEquals("L1", m["climb"]!!.jsonPrimitive.content)
     }
 
+    private fun entry(id: String, owner: Int, auto: Int, createdAt: String) = ScoutingEntryRecord(
+        id = id, ownerTeamNumber = owner, targetTeamNumber = 254, eventKey = "2026txhou", matchKey = "2026txhou_qm1",
+        matchNumber = 1, data = buildJsonObject { put("auto", auto) }, createdAt = createdAt
+    )
+
+    @Test fun `merge combines only our own team's entries and leaves partners' alone`() {
+        val ours1 = entry("o1", 1, 2, "2026-03-01T10:00:00Z")
+        val ours2 = entry("o2", 1, 4, "2026-03-01T10:01:00Z")
+        val partner = entry("p1", 2, 10, "2026-03-01T09:59:00Z")
+        val out = DoubleScoutService.merge(listOf(ours1, ours2, partner), 1, emptyMap())
+        assertEquals(2, out.size)
+        val partnerOut = out.single { it.ownerTeamNumber == 2 }
+        assertEquals(10.0, partnerOut.data["auto"]!!.jsonPrimitive.double)
+        val oursOut = out.single { it.ownerTeamNumber == 1 }
+        assertEquals("o1", oursOut.id)
+        assertEquals(3.0, oursOut.data["auto"]!!.jsonPrimitive.double)
+    }
+
+    @Test fun `our entry and a partner's for the same robot-match are not averaged`() {
+        val ours = entry("o1", 1, 2, "2026-03-01T10:00:00Z")
+        val partner = entry("p1", 2, 10, "2026-03-01T09:00:00Z")
+        val out = DoubleScoutService.merge(listOf(ours, partner), 1, emptyMap())
+        assertEquals(setOf("o1", "p1"), out.map { it.id }.toSet())
+        // The existing tie-break then still prefers our own entry.
+        assertEquals("o1", ScoutingService.resolveEntriesList(out, 1, all = false).single().id)
+    }
+
     @Test fun `diffs ignore identity keys and compare photos by presence`() {
         val a = buildJsonObject { put("scouterName", "A"); put("auto", 2); put("photo", "data:image/png;base64,AAAA") }
         val b = buildJsonObject { put("scouterName", "B"); put("auto", 2); put("photo", "data:image/png;base64,BBBB") }

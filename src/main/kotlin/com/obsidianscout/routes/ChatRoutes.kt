@@ -104,6 +104,7 @@ import com.obsidianscout.db.ChatMessages
 
 private suspend fun ApplicationCall.requireChatSession(): UserSession {
     val session = requireSession()
+    requireFeature(com.obsidianscout.config.FeatureFlags.TEAM_CHAT, session.teamNumber, session.program)
     val settings = SettingsService.getSettings(session.teamNumber, session.program)
     if (!settings.chatEnabled) {
         throw com.obsidianscout.auth.ApiException(HttpStatusCode.Forbidden, "Chat is disabled by team admin")

@@ -824,7 +824,10 @@ object SnapshotService {
                 ChatMessages.deleteAll()
                 UserChatLastRead.deleteAll()
                 SlackUserPreferences.deleteAll()
-                // These reference users, so they are always cleared before the users are replaced.
+                // These reference users, so they are always cleared before the users are replaced. A snapshot from
+                // before synced preferences existed has none to restore: keep the current ones and put them back
+                // below for every user who is still there after the restore.
+                val keptPreferences = if (newFeatureRows[UserPreferences] == null) UserPreferences.selectAll().toList() else emptyList()
                 UserPreferences.deleteAll()
                 ScoutDeviceStatuses.deleteAll()
                 newFeatureRows.forEach { (table, rows) -> if (rows != null && table != UserPreferences) table.deleteAll() }
@@ -1331,6 +1334,10 @@ object SnapshotService {
                         copyRows(table, rows)
                         restoredCounts[table.tableName] = rows.size.toLong()
                     }
+                }
+                if (keptPreferences.isNotEmpty()) {
+                    val restoredUsers = Users.selectAll().map { it[Users.id].value }.toSet()
+                    copyRows(UserPreferences, keptPreferences.filter { it[UserPreferences.userId].value in restoredUsers })
                 }
             }
 

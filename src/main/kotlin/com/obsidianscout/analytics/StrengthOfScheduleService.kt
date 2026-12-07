@@ -22,7 +22,7 @@ data class SosMatch(
 @Serializable
 data class SosPart(
     val matches: Int,
-    /** 1 − the average robot's expected win rate. 0.5 is a normal schedule; higher is harder. Null with no matches. */
+    /** 1 − Φ(avgNetMargin / diffSd), where avgNetMargin is average (partnerHelp − opponentDifficulty). 0.5 is normal; higher is harder. Null with no matches. */
     val sos: Double? = null,
     val partnerHelp: Double? = null,
     val opponentDifficulty: Double? = null
@@ -52,10 +52,10 @@ data class StrengthOfScheduleResponse(
 )
 
 /**
- * Strength of schedule (#21): for each of a team's qualification matches, an event-average robot is put in the team's
- * slot and the projection model's win chance is worked out. SOS = 1 − the average of those chances, so 0.5 is a
- * normal schedule and higher is harder. Strengths, scaling and noise come from [RankingProjectionService] so SOS and
- * Projected Rankings agree.
+ * Strength of schedule (#21): for each of a team's qualification matches, compares partners and opponents against
+ * the average of all other teams in the event (avoiding self-exclusion bias). Per-match win chance is
+ * Φ(netMargin / diffSd), while overall SOS is 1 − Φ(avgNetMargin / diffSd) so extreme partner/opponent
+ * deficits are not clipped away by saturation. Strengths, scaling and noise align with [RankingProjectionService].
  */
 object StrengthOfScheduleService {
     data class Input(
@@ -83,19 +83,26 @@ object StrengthOfScheduleService {
         val known = allTeams.mapNotNull { strengthInput[it]?.takeIf { v -> v.isFinite() } }
         val median = if (known.isEmpty()) 1.0 else known.sorted()[known.size / 2]
         fun str(t: Int) = strengthInput[t]?.takeIf { it.isFinite() } ?: median
-        val avg = if (known.isEmpty()) median else known.average()
+        val totalStrength = allTeams.sumOf { str(it) }
+        val eventAvg = if (allTeams.isEmpty()) median else totalStrength / allTeams.size
+        fun avgOther(t: Int) = if (allTeams.size > 1) (totalStrength - str(t)) / (allTeams.size - 1) else eventAvg
         val allianceSize = input.matches.firstOrNull()?.third?.red?.size?.takeIf { it > 0 } ?: 3
 
-        // Same scaling to real scores, and the same noise estimate, as RankingProjectionService.simulate.
+        // Same scaling to real scores, and empirical-Bayes shrunk noise estimate.
         val pairs = played.flatMap { m ->
             listOf(m.red.sumOf { str(it) } to m.redScore!!.toDouble(), m.blue.sumOf { str(it) } to m.blueScore!!.toDouble())
         }
         val predictedSum = pairs.sumOf { it.first }
         val scale = if (pairs.size >= 4 && predictedSum > 0) pairs.sumOf { it.second } / predictedSum else 1.0
-        val meanAlliance = avg * allianceSize * scale
-        val noise = (if (pairs.size >= 8) {
-            sqrt(pairs.sumOf { (pred, actual) -> (actual - pred * scale).let { it * it } } / pairs.size)
-        } else 0.25 * meanAlliance).coerceAtLeast(maxOf(1.0, 0.05 * meanAlliance))
+        val meanAlliance = eventAvg * allianceSize * scale
+        val priorSd = 0.20 * meanAlliance
+        val priorWeight = 8.0
+        val noise = (if (pairs.isNotEmpty()) {
+            val mse = pairs.sumOf { (pred, actual) -> (actual - pred * scale).let { it * it } } / pairs.size
+            sqrt((pairs.size * mse + priorWeight * priorSd * priorSd) / (pairs.size + priorWeight))
+        } else {
+            priorSd
+        }).coerceAtLeast(maxOf(1.0, 0.05 * meanAlliance))
         // The difference of two alliance scores has sqrt(2) times the noise of one.
         val diffSd = noise * sqrt(2.0)
 
@@ -109,31 +116,39 @@ object StrengthOfScheduleService {
                     val partners = own.filter { it != team }
                     val partnerSum = partners.sumOf { str(it) }
                     val oppSum = opp.sumOf { str(it) }
-                    val ownAvg = (partnerSum + avg) * scale
-                    val oppPts = oppSum * scale
-                    val winProb = phi((ownAvg - oppPts) / diffSd)
+                    val refAvg = avgOther(team)
+                    val partnerHelp = (partnerSum - refAvg * partners.size) * scale
+                    val opponentDifficulty = (oppSum - refAvg * opp.size) * scale
+                    val netMargin = partnerHelp - opponentDifficulty
+                    val winProb = phi(netMargin / diffSd)
                     perTeam.getOrPut(team) { mutableListOf() } += SosMatch(
                         matchKey = key,
                         label = label,
                         played = m.isPlayed,
                         avgRobotWinProb = winProb,
-                        partnerHelp = (partnerSum - avg * partners.size) * scale,
-                        opponentDifficulty = (oppSum - avg * opp.size) * scale
+                        partnerHelp = partnerHelp,
+                        opponentDifficulty = opponentDifficulty
                     )
                 }
             }
         }
 
-        fun part(list: List<SosMatch>) = if (list.isEmpty()) SosPart(0) else SosPart(
-            matches = list.size,
-            sos = 1.0 - list.map { it.avgRobotWinProb }.average(),
-            partnerHelp = list.map { it.partnerHelp }.average(),
-            opponentDifficulty = list.map { it.opponentDifficulty }.average()
-        )
+        fun part(list: List<SosMatch>): SosPart {
+            if (list.isEmpty()) return SosPart(0)
+            val avgPartnerHelp = list.map { it.partnerHelp }.average()
+            val avgOpponentDifficulty = list.map { it.opponentDifficulty }.average()
+            val avgNetMargin = avgPartnerHelp - avgOpponentDifficulty
+            return SosPart(
+                matches = list.size,
+                sos = 1.0 - phi(avgNetMargin / diffSd),
+                partnerHelp = avgPartnerHelp,
+                opponentDifficulty = avgOpponentDifficulty
+            )
+        }
 
         return allTeams.filter { it in perTeam }.map { team ->
             val list = perTeam.getValue(team)
-            val byDifficulty = list.sortedBy { it.avgRobotWinProb }
+            val byDifficulty = list.sortedBy { it.partnerHelp - it.opponentDifficulty }
             TeamSos(
                 teamNumber = team,
                 full = part(list),

@@ -4,6 +4,7 @@ import com.obsidianscout.ai.LocalAiModelService
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.requireSession
 import com.obsidianscout.auth.requireSuperAdmin
+import com.obsidianscout.config.FeatureFlags
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.http.content.LocalFileContent
@@ -25,7 +26,8 @@ fun Route.localAiApiRoutes() {
         // Installed tiers + runtime URLs for the browser. Any signed-in user; the per-user
         // `localAiEnabled` preference only controls whether the UI uses it.
         get("/manifest") {
-            call.requireSession()
+            val session = call.requireSession()
+            requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
             call.respond(LocalAiModelService.clientManifest())
         }
     }

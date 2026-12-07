@@ -39,6 +39,9 @@
     }
 
     function load(eventKey, opts) {
+        if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("pick_list_comments")) {
+            return Promise.resolve(new Map());
+        }
         const allEvents = !!(opts && opts.allEvents);
         const key = cacheKey(eventKey, allEvents);
         if (!eventKey && !allEvents) return Promise.resolve(new Map());

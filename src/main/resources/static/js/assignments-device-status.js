@@ -28,6 +28,10 @@
         const card = document.getElementById("device-status-card");
         const list = document.getElementById("device-status-list");
         if (!card || !list) return;
+        if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("device_status")) {
+            card.classList.add("hidden");
+            return;
+        }
         let rows = [];
         try {
             rows = await Obsidianscout.request("/api/assignments/device-status", { timeoutMs: 8000 });

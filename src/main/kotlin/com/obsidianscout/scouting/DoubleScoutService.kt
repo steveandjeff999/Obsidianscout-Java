@@ -161,7 +161,7 @@ object DoubleScoutService {
         return JsonObject(merged)
     }
 
-    private data class Resolution(val choice: String, val chosenEntryId: String?, val by: String, val at: Instant)
+    internal data class Resolution(val choice: String, val chosenEntryId: String?, val by: String, val at: Instant)
 
     private fun resolutions(teamNumber: Int, program: String, eventKey: String?): Map<Pair<String, Int>, Resolution> = readTransaction {
         val q = EntryResolutions.selectAll().where { (EntryResolutions.ownerTeamNumber eq teamNumber) and (EntryResolutions.program eq program) }
@@ -176,16 +176,19 @@ object DoubleScoutService {
         apply { andWhere { EntryResolutions.eventKey eq eventKey.lowercase() } }
 
     /**
-     * One record per robot per match, for analytics. Prescout entries and entries without a match pass through.
-     * No change while the flag is off for the team.
+     * One record per robot per match, for analytics. Only the caller's own team's entries are merged: alliance
+     * partners' entries pass through untouched, so the usual "prefer our own entry" rule still decides between
+     * teams. Prescout entries and entries without a match pass through too. No change while the flag is off.
      */
     fun mergeForAnalytics(entries: List<ScoutingEntryRecord>, session: UserSession): List<ScoutingEntryRecord> {
         if (!FeatureFlags.isOn(FeatureFlags.DOUBLE_SCOUT_MERGE, session.teamNumber, session.program)) return entries
-        return merge(entries, resolutions(session.teamNumber, session.program.uppercase(), null))
+        return merge(entries, session.teamNumber, resolutions(session.teamNumber, session.program.uppercase(), null))
     }
 
-    private fun merge(entries: List<ScoutingEntryRecord>, decided: Map<Pair<String, Int>, Resolution>): List<ScoutingEntryRecord> {
-        val (single, groupable) = entries.partition { it.isPrescout || it.matchKey.isNullOrBlank() || it.targetTeamNumber == null }
+    internal fun merge(entries: List<ScoutingEntryRecord>, ownTeam: Int, decided: Map<Pair<String, Int>, Resolution>): List<ScoutingEntryRecord> {
+        val (single, groupable) = entries.partition {
+            it.ownerTeamNumber != ownTeam || it.isPrescout || it.matchKey.isNullOrBlank() || it.targetTeamNumber == null
+        }
         val merged = groupable.groupBy { Triple(it.eventKey?.lowercase(), it.matchKey!!.lowercase(), it.targetTeamNumber!!) }.map { (key, group) ->
             if (group.size == 1) return@map group.first()
             val oldestFirst = group.sortedBy { it.createdAt }
@@ -203,7 +206,8 @@ object DoubleScoutService {
     fun disagreements(session: UserSession, eventKey: String): DisagreementsResponse {
         val key = eventKey.trim().lowercase()
         val entries = ScoutingService.listEntries(session, includePrescout = false, all = true, eventKey = key)
-            .filter { !it.matchKey.isNullOrBlank() && it.targetTeamNumber != null }
+            // Same rule as the merge: only our own team's entries are compared and resolved.
+            .filter { it.ownerTeamNumber == session.teamNumber && !it.matchKey.isNullOrBlank() && it.targetTeamNumber != null }
         val decided = resolutions(session.teamNumber, session.program.uppercase(), key)
         val items = entries.groupBy { it.matchKey!!.lowercase() to it.targetTeamNumber!! }
             .filter { it.value.size > 1 }
@@ -246,7 +250,7 @@ object DoubleScoutService {
         if (req.choice == "keep") {
             val id = req.chosenEntryId ?: throw ApiException(HttpStatusCode.BadRequest, "Pick which entry to keep")
             val ok = ScoutingService.listEntries(session, includePrescout = false, all = true, eventKey = eventKey)
-                .any { it.id == id && it.matchKey.equals(matchKey, true) && it.targetTeamNumber == req.targetTeamNumber }
+                .any { it.id == id && it.ownerTeamNumber == session.teamNumber && it.matchKey.equals(matchKey, true) && it.targetTeamNumber == req.targetTeamNumber }
             if (!ok) throw ApiException(HttpStatusCode.BadRequest, "That entry isn't part of this robot-match")
         }
         val now = Instant.now()

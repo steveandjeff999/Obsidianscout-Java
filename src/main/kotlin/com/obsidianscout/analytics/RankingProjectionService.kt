@@ -447,6 +447,65 @@ object RankingProjectionService {
         val defaultWinRp: Int
     )
 
+    internal data class StrengthMetricRow(
+        val teamNumber: Int,
+        val scouted: Double? = null,
+        val epa: Double? = null,
+        val xP: Double? = null,
+        val opr: Double? = null
+    )
+
+    /**
+     * Scale-aligns active rating sources to a common real-score reference metric before blending,
+     * so teams with different subsets of metrics (e.g. scouted vs. unscouted) stay on the same scale.
+     */
+    internal fun blendStrengths(
+        rows: List<StrengthMetricRow>,
+        useEpa: Boolean,
+        usexP: Boolean,
+        useOpr: Boolean
+    ): Map<Int, Double> {
+        val scoutedMap = rows.mapNotNull { r -> r.scouted?.takeIf { it.isFinite() }?.let { r.teamNumber to it } }.toMap()
+        val epaMap = if (useEpa) rows.mapNotNull { r -> r.epa?.takeIf { it.isFinite() }?.let { r.teamNumber to it } }.toMap() else emptyMap()
+        val xPMap = if (usexP) rows.mapNotNull { r -> r.xP?.takeIf { it.isFinite() }?.let { r.teamNumber to it } }.toMap() else emptyMap()
+        val oprMap = if (useOpr) rows.mapNotNull { r -> r.opr?.takeIf { it.isFinite() }?.let { r.teamNumber to it } }.toMap() else emptyMap()
+
+        val refMap = listOf(epaMap, oprMap, xPMap, scoutedMap)
+            .firstOrNull { m -> m.size >= 3 && m.values.average() > 1e-6 }
+        val refMean = refMap?.values?.average() ?: 0.0
+
+        fun alignmentFactor(m: Map<Int, Double>): Double {
+            if (refMap == null || m === refMap || m.isEmpty()) return 1.0
+            val overlap = m.keys.filter { it in refMap }
+            val factor = if (overlap.size >= 3) {
+                val refOverlapMean = overlap.map { refMap.getValue(it) }.average()
+                val mOverlapMean = overlap.map { m.getValue(it) }.average()
+                if (refOverlapMean > 1e-6 && mOverlapMean > 1e-6) refOverlapMean / mOverlapMean else 1.0
+            } else if (m.size >= 3) {
+                val mMean = m.values.average()
+                if (mMean > 1e-6 && refMean > 1e-6) refMean / mMean else 1.0
+            } else {
+                1.0
+            }
+            return factor.coerceIn(0.25, 4.0)
+        }
+
+        val scoutedFactor = alignmentFactor(scoutedMap)
+        val epaFactor = alignmentFactor(epaMap)
+        val xPFactor = alignmentFactor(xPMap)
+        val oprFactor = alignmentFactor(oprMap)
+
+        return rows.mapNotNull { r ->
+            var num = 0.0
+            var den = 0.0
+            scoutedMap[r.teamNumber]?.let { num += it * scoutedFactor; den += 1.0 }
+            epaMap[r.teamNumber]?.let { num += it * epaFactor * 0.8; den += 0.8 }
+            xPMap[r.teamNumber]?.let { num += it * xPFactor * 0.8; den += 0.8 }
+            oprMap[r.teamNumber]?.let { num += it * oprFactor * 0.6; den += 0.6 }
+            if (den > 0) r.teamNumber to num / den else null
+        }.toMap()
+    }
+
     internal fun eventInputs(session: UserSession, eventKeyParam: String): EventInputs {
         val eventKey = eventKeyParam.lowercase().trim()
         val isFtc = session.program.equals("FTC", ignoreCase = true)
@@ -484,20 +543,25 @@ object RankingProjectionService {
             )
         }
 
-        // Same blend as the alliance-selection "Weighted" metric.
+        // Same blend as the alliance-selection "Weighted" metric, with scale alignment across sources.
         val metrics = mutableListOf("Scouted")
         if (useEpa) metrics += "EPA"
         if (usexP) metrics += "xP"
         if (useOpr) metrics += if (isFtc) "FTC Scout OPR" else "OPR"
-        val strengths = teams.mapNotNull { t ->
-            var num = 0.0
-            var den = 0.0
-            t.averagePoints?.let { num += it; den += 1.0 }
-            if (useEpa) t.epa?.let { num += it * 0.8; den += 0.8 }
-            if (usexP) t.xP?.let { num += it * 0.8; den += 0.8 }
-            if (useOpr) t.opr?.let { num += it * 0.6; den += 0.6 }
-            if (den > 0) t.teamNumber to num / den else null
-        }.toMap()
+        val strengths = blendStrengths(
+            rows = teams.map { t ->
+                StrengthMetricRow(
+                    teamNumber = t.teamNumber,
+                    scouted = t.averagePoints,
+                    epa = t.epa,
+                    xP = t.xP,
+                    opr = t.opr
+                )
+            },
+            useEpa = useEpa,
+            usexP = usexP,
+            useOpr = useOpr
+        )
 
         return EventInputs(eventKey, isFtc, teams, matches, simMatches, strengths, metrics, defaultWinRp)
     }

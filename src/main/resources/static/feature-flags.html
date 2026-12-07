@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link class="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | Feature Flags</title>
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="manifest" href="/manifest.json" />
+    <style>
+        .ff-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .ff-header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        .ff-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-top: 16px;
+        }
+        .ff-stat {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 14px;
+        }
+        .ff-stat-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--muted);
+        }
+        .ff-stat-value {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--ink);
+            margin-top: 2px;
+        }
+        .ff-tabs {
+            display: flex;
+            gap: 8px;
+            margin: 16px 0 12px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+        }
+        .ff-tab {
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--ink);
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .ff-tab.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+        .ff-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+        .ff-toolbar input[type="search"],
+        .ff-toolbar select {
+            min-width: 170px;
+        }
+        .ff-toolbar .ff-search {
+            flex: 1;
+            min-width: 220px;
+        }
+        .ff-flag-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: var(--shadow);
+        }
+        .ff-flag-card.dirty {
+            border-color: var(--accent);
+        }
+        .ff-flag-top {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: flex-start;
+            justify-content: space-between;
+        }
+        .ff-flag-meta {
+            flex: 1;
+            min-width: 260px;
+        }
+        .ff-flag-title-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        .ff-key {
+            font-weight: 700;
+            font-size: 14px;
+        }
+        .ff-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: var(--radius-pill);
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--ink);
+        }
+        .ff-badge.state-on {
+            background: rgba(16, 185, 129, 0.14);
+            border-color: rgba(16, 185, 129, 0.35);
+            color: #0f8a5f;
+        }
+        body.theme-dark .ff-badge.state-on { color: #34d399; }
+        .ff-badge.state-off {
+            background: rgba(239, 68, 68, 0.12);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #dc2626;
+        }
+        body.theme-dark .ff-badge.state-off { color: #f87171; }
+        .ff-badge.state-teams,
+        .ff-badge.state-percent {
+            background: rgba(59, 130, 246, 0.14);
+            border-color: rgba(59, 130, 246, 0.35);
+            color: #2563eb;
+        }
+        body.theme-dark .ff-badge.state-teams,
+        body.theme-dark .ff-badge.state-percent { color: #60a5fa; }
+        .ff-badge.dirty-badge {
+            background: rgba(245, 158, 11, 0.15);
+            border-color: rgba(245, 158, 11, 0.4);
+            color: #b45309;
+        }
+        body.theme-dark .ff-badge.dirty-badge { color: #fbbf24; }
+        .ff-controls {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+        .ff-segmented {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            background: var(--surface-2);
+        }
+        .ff-seg-btn {
+            border: 0;
+            background: transparent;
+            color: var(--ink);
+            padding: 6px 11px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            border-right: 1px solid var(--border);
+        }
+        .ff-seg-btn:last-child { border-right: 0; }
+        .ff-seg-btn.active {
+            background: var(--accent);
+            color: #fff;
+        }
+        .ff-actions-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ff-editor {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: var(--radius-sm);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+        }
+        .ff-percent-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+        .ff-percent-slider {
+            flex: 1;
+            min-width: 180px;
+        }
+        .ff-percent-num {
+            width: 76px;
+        }
+        .ff-presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .ff-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .ff-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 9px;
+            border-radius: var(--radius-pill);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .ff-chip button {
+            border: 0;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            padding: 0 2px;
+            font-size: 14px;
+            line-height: 1;
+        }
+        .ff-chip button:hover { color: var(--danger); }
+        .ff-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 6px;
+            max-height: 190px;
+            overflow-y: auto;
+            margin-top: 8px;
+            padding: 6px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+        .ff-picker-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 5px 8px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--ink);
+            font-size: 12px;
+            cursor: pointer;
+            text-align: left;
+        }
+        .ff-picker-item.selected {
+            border-color: var(--accent);
+            background: rgba(59, 130, 246, 0.14);
+            font-weight: 700;
+        }
+        .ff-manual-add {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-top: 10px;
+        }
+        .ff-affected {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+        }
+        .ff-affected-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ff-team-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .ff-team-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: var(--radius-pill);
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+        }
+        .ff-team-pill.enabled {
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.35);
+            color: #0f8a5f;
+        }
+        body.theme-dark .ff-team-pill.enabled { color: #34d399; }
+        .ff-team-pill.disabled {
+            opacity: 0.72;
+        }
+        .ff-team-pill .ff-bucket {
+            font-size: 11px;
+            color: var(--muted);
+            font-weight: 500;
+        }
+        .ff-team-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            margin-bottom: 12px;
+            box-shadow: var(--shadow);
+        }
+        .ff-team-card-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body data-page="feature-flags">
+    <script>
+        (function() {
+            try {
+                const saved = localStorage.getItem("obsidian-theme") || "light";
+                if (saved === "dark") {
+                    document.body.classList.add("theme-dark");
+                }
+            } catch (e) {
+                console.warn("Theme storage access failed:", e);
+            }
+        })();
+    </script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div id="superadmin-locked" class="card hidden">
+                <h2>Superadmin Access Required</h2>
+                <p class="notice">You must be logged in as a Superadmin (Site Admin) to manage Feature Flags.</p>
+                <div class="mt-16">
+                    <a href="/admin-settings" class="btn secondary">&larr; Return to Admin Settings</a>
+                </div>
+            </div>
+
+            <div id="ff-panel">
+                <div class="card">
+                    <div class="ff-header">
+                        <div>
+                            <h1 style="margin: 0; font-size: 24px;" data-i18n="flags.title">Feature Flags</h1>
+                            <p class="notice" style="margin-top: 4px; margin-bottom: 0;" data-i18n="flags.notice">
+                                Turn new or risky features on for some teams, a share of teams, or everyone, without a release. Team admins' own switches in Admin Settings are separate.
+                            </p>
+                        </div>
+                        <div class="ff-header-actions">
+                            <button id="ff-refresh" class="btn secondary" type="button" data-i18n="flags.refresh">Refresh</button>
+                            <a href="/cluster-management" class="btn ghost" style="text-decoration: none;">&larr; Server Management</a>
+                        </div>
+                    </div>
+
+                    <div id="ff-stats" class="ff-stats"></div>
+
+                    <div class="ff-tabs" role="tablist">
+                        <button type="button" class="ff-tab active" id="ff-tab-flags" role="tab" aria-selected="true" data-i18n="flags.tab_flags">By Flag</button>
+                        <button type="button" class="ff-tab" id="ff-tab-teams" role="tab" aria-selected="false" data-i18n="flags.tab_teams">By Team</button>
+                    </div>
+
+                    <div id="ff-view-flags">
+                        <div class="ff-toolbar">
+                            <input type="search" id="ff-flag-search" class="ff-search" placeholder="Search flags by key or description..." />
+                            <select id="ff-owner-filter" aria-label="Filter by owner">
+                                <option value="">All areas</option>
+                            </select>
+                            <select id="ff-state-filter" aria-label="Filter by state">
+                                <option value="">All states</option>
+                                <option value="on">On</option>
+                                <option value="teams">Some teams</option>
+                                <option value="percent">Percentage</option>
+                                <option value="off">Off</option>
+                            </select>
+                        </div>
+                        <div id="feature-flags-list">
+                            <div style="color: var(--muted); padding: 10px;" data-i18n="flags.loading">Loading flags...</div>
+                        </div>
+                    </div>
+
+                    <div id="ff-view-teams" class="hidden">
+                        <div class="ff-toolbar">
+                            <input type="search" id="ff-team-search" class="ff-search" placeholder="Search teams by number (e.g. 254, FTC 16091)..." />
+                            <select id="ff-program-filter" aria-label="Filter by program">
+                                <option value="">All programs</option>
+                                <option value="FRC">FRC</option>
+                                <option value="FTC">FTC</option>
+                            </select>
+                            <select id="ff-team-flag-filter" aria-label="Filter by flag">
+                                <option value="">All flags</option>
+                            </select>
+                        </div>
+                        <div id="feature-flags-teams-view"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script defer src="/js/feature-flags-admin.js"></script>
+</body>
+</html>

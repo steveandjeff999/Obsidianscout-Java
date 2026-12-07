@@ -1,0 +1,136 @@
+package com.obsidianscout.config
+
+import com.obsidianscout.db.AppSettings
+import com.obsidianscout.db.FeatureFlagsTable
+import com.obsidianscout.db.Users
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.io.File
+import java.time.Instant
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class FeatureFlagsTest {
+
+    private val testDbFile = File("build/test_feature_flags_${System.currentTimeMillis()}.db")
+
+    @BeforeTest
+    fun setUp() {
+        testDbFile.parentFile?.mkdirs()
+        if (testDbFile.exists()) testDbFile.delete()
+        Database.connect("jdbc:sqlite:${testDbFile.absolutePath}", driver = "org.sqlite.JDBC")
+        transaction {
+            SchemaUtils.create(Users, AppSettings, FeatureFlagsTable)
+        }
+        FeatureFlags.clearCache()
+    }
+
+    @AfterTest
+    fun tearDown() {
+        FeatureFlags.clearCache()
+        if (testDbFile.exists()) testDbFile.delete()
+    }
+
+    @Test
+    fun `known flags have unique keys and valid defaults`() {
+        val keys = FeatureFlags.KNOWN.map { it.key }
+        assertEquals(keys.size, keys.distinct().size)
+        assertTrue(FeatureFlags.KNOWN.size >= 19)
+        FeatureFlags.KNOWN.forEach { flag ->
+            assertTrue(flag.defaultState in FeatureFlags.STATES, "Invalid default state for ${flag.key}")
+        }
+    }
+
+    @Test
+    fun `evaluate handles off on teams and percent modes`() {
+        assertFalse(FeatureFlags.evaluate("off", emptyList(), 100, "team_chat", 254, "FRC"))
+        assertTrue(FeatureFlags.evaluate("on", emptyList(), 0, "team_chat", 254, "FRC"))
+
+        val allow = listOf(FlagTeam(254, "FRC"), FlagTeam(16091, "FTC"))
+        assertTrue(FeatureFlags.evaluate("teams", allow, 0, "team_chat", 254, "FRC"))
+        assertFalse(FeatureFlags.evaluate("teams", allow, 0, "team_chat", 254, "FTC"))
+        assertTrue(FeatureFlags.evaluate("teams", allow, 0, "team_chat", 16091, "ftc"))
+        assertFalse(FeatureFlags.evaluate("teams", allow, 0, "team_chat", 1678, "FRC"))
+
+        assertFalse(FeatureFlags.evaluate("percent", emptyList(), 0, "team_chat", 254, "FRC"))
+        assertTrue(FeatureFlags.evaluate("percent", emptyList(), 100, "team_chat", 254, "FRC"))
+
+        val bucket = FeatureFlags.bucket("team_chat", 254, "FRC")
+        assertFalse(FeatureFlags.evaluate("percent", emptyList(), bucket, "team_chat", 254, "FRC"))
+        assertTrue(FeatureFlags.evaluate("percent", emptyList(), bucket + 1, "team_chat", 254, "FRC"))
+    }
+
+    @Test
+    fun `update list enabledFor listKnownTeams and overview work together`() {
+        val now = Instant.now()
+        transaction {
+            Users.insert {
+                it[username] = "alice"
+                it[teamNumber] = 254
+                it[program] = "FRC"
+                it[passwordHash] = "hash"
+                it[role] = "ADMIN"
+                it[createdAt] = now
+            }
+            Users.insert {
+                it[username] = "bob"
+                it[teamNumber] = 254
+                it[program] = "FRC"
+                it[passwordHash] = "hash"
+                it[role] = "SCOUT"
+                it[createdAt] = now
+            }
+            AppSettings.insert {
+                it[teamNumber] = 16091
+                it[program] = "FTC"
+                it[settingsJson] = "{}"
+                it[updatedAt] = now
+            }
+        }
+
+        val updated = FeatureFlags.update(
+            FeatureFlags.TEAM_CHAT,
+            FeatureFlagUpdateRequest(
+                state = "teams",
+                teams = listOf(FlagTeam(254, "FRC"), FlagTeam(254, "frc"), FlagTeam(-1, "FRC")),
+                percent = 0
+            ),
+            "superadmin"
+        )
+        assertEquals("teams", updated.state)
+        assertEquals(listOf(FlagTeam(254, "FRC")), updated.teams)
+        assertEquals("superadmin", updated.updatedBy)
+
+        assertTrue(FeatureFlags.isOn(FeatureFlags.TEAM_CHAT, 254, "FRC"))
+        assertFalse(FeatureFlags.isOn(FeatureFlags.TEAM_CHAT, 16091, "FTC"))
+        assertTrue(FeatureFlags.TEAM_CHAT in FeatureFlags.enabledFor(254, "FRC"))
+        assertFalse(FeatureFlags.TEAM_CHAT in FeatureFlags.enabledFor(16091, "FTC"))
+
+        val knownTeams = FeatureFlags.listKnownTeams()
+        assertEquals(
+            listOf(
+                FeatureFlagTeamInfo(254, "FRC", 2),
+                FeatureFlagTeamInfo(16091, "FTC", 0)
+            ),
+            knownTeams
+        )
+
+        val overview = FeatureFlags.overview()
+        assertEquals(FeatureFlags.KNOWN.size, overview.flags.size)
+        assertEquals(2, overview.teams.size)
+        assertEquals(
+            FeatureFlags.bucket(FeatureFlags.TEAM_CHAT, 254, "FRC"),
+            overview.buckets[FeatureFlags.TEAM_CHAT]?.get("FRC:254")
+        )
+        assertEquals(
+            FeatureFlags.bucket(FeatureFlags.TEAM_CHAT, 16091, "FTC"),
+            overview.buckets[FeatureFlags.TEAM_CHAT]?.get("FTC:16091")
+        )
+    }
+}

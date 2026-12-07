@@ -102,11 +102,14 @@ async function loadProjection({ fresh = false } = {}) {
 
     try {
         // Strength of schedule (#21) is optional: the table still shows without it.
+        const sosEnabled = !Obsidianscout.hasFeature || Obsidianscout.hasFeature("strength_of_schedule");
         const [data, sos] = await Promise.all([
             Obsidianscout.request(
                 `/api/matches/projected-rankings?eventKey=${encodeURIComponent(currentEventKey)}&simulations=${encodeURIComponent(simulations)}${seedParam}`
             ),
-            Obsidianscout.request(`/api/matches/strength-of-schedule?eventKey=${encodeURIComponent(currentEventKey)}`).catch(() => null)
+            sosEnabled
+                ? Obsidianscout.request(`/api/matches/strength-of-schedule?eventKey=${encodeURIComponent(currentEventKey)}`).catch(() => null)
+                : Promise.resolve(null)
         ]);
         if (requestId !== projectionRequestId) return;
         renderProjection(data, sos);

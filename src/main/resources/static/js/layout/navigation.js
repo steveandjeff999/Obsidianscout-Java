@@ -4,7 +4,7 @@
  */
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
-import { isAdmin, isSuperAdmin, allowedPagesForRole, PAGE_LIST_ROLES, canUseAdminPage } from '../base/auth.js';
+import { isAdmin, isSuperAdmin, allowedPagesForRole, PAGE_LIST_ROLES, canUseAdminPage, hasFeature, PAGE_FEATURE_FLAGS } from '../base/auth.js';
 import { wireThemeToggle } from './theme.js';
 import { isPublicMode } from '../base/public-mode.js';
 
@@ -190,6 +190,7 @@ export const PAGE_SEARCH_KEYWORDS = {
     "shared-links": ["public links", "external sharing", "enlaces compartidos"],
     "admin-settings": ["admin", "system settings", "permissions", "security", "configuracion de admin"],
     "cluster-management": ["server nodes", "cluster", "hosts", "servidores"],
+    "feature-flags": ["feature flags", "flags", "rollout", "toggles", "experiments", "banderas"],
     "storage-manager": ["database storage", "files", "backups", "disk", "almacenamiento"],
     "error-reports": ["crash logs", "client errors", "diagnostics", "reportes de errores"],
     "load-profiler": ["server load", "performance", "requests", "metrics", "live refresh", "carga del servidor"],
@@ -232,7 +233,7 @@ export function updateSectionHeaderVisibility(sidebar) {
 export function adjustNavForRole(user) {
     if (!user || isPublicMode()) return;
     const role = user.role;
-    const superAdminPages = ["cluster-management", "storage-manager", "error-reports", "load-profiler", "server-insights", "fcm-settings", "migration", "default-configs", "redis-status", "blob-storage"];
+    const superAdminPages = ["cluster-management", "feature-flags", "storage-manager", "error-reports", "load-profiler", "server-insights", "fcm-settings", "migration", "default-configs", "redis-status", "blob-storage"];
 
     // Reset all standard links to visible first before applying role restrictions
     document.querySelectorAll('.sidebar-link[data-page]').forEach((link) => {
@@ -310,6 +311,16 @@ export function adjustNavForRole(user) {
     document.querySelectorAll('.sidebar-link[data-match-predictions]').forEach((link) => {
         link.dataset.roleHidden = (!predictionsOn).toString();
         link.style.display = predictionsOn ? "" : "none";
+    });
+
+    // Server-operator feature flags (#84): hide pages disabled for this user's team.
+    Object.entries(PAGE_FEATURE_FLAGS).forEach(([page, flagKey]) => {
+        if (!hasFeature(flagKey)) {
+            document.querySelectorAll(`.sidebar-link[data-page="${page}"]`).forEach((link) => {
+                link.dataset.roleHidden = "true";
+                link.style.display = "none";
+            });
+        }
     });
 
     // Clean up empty section headers in sidebar

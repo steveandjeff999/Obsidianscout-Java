@@ -11,6 +11,20 @@ import { isPublicMode, makePublicUser } from './public-mode.js';
 
 export const ROLE_HIERARCHY = ["SUPERADMIN", "ADMIN", "ANALYTICS", "CUSTOM", "SCOUT"];
 
+/** Pages gated by a server feature flag (#84, config/FeatureFlags.kt). */
+export const PAGE_FEATURE_FLAGS = {
+    "assistant": "local_ai",
+    "my-stats": "my_stats",
+    "chat": "team_chat",
+    "alliances": "scouting_alliances",
+    "alliance-edit": "scouting_alliances",
+    "custom-analytics": "custom_analytics",
+    "match-predictions": "match_predictions",
+    "prediction-leaderboard": "match_predictions",
+    "battery-tracker": "battery_tracker",
+    "match-checklist": "match_checklist"
+};
+
 /** Roles whose pages come from the team settings: a role page list, or for CUSTOM the user's own picks. */
 export const PAGE_LIST_ROLES = ["SCOUT", "CUSTOM", "ANALYTICS", "ADMIN"];
 
@@ -166,7 +180,7 @@ export async function requireAuth() {
 
     // Verify page-level access permissions
     const currentPage = typeof document !== 'undefined' && document.body && document.body.getAttribute("data-page");
-    const superAdminPages = ["cluster-management", "storage-manager", "error-reports", "load-profiler", "server-insights", "fcm-settings", "migration", "redis-status", "blob-storage"];
+    const superAdminPages = ["cluster-management", "feature-flags", "storage-manager", "error-reports", "load-profiler", "server-insights", "fcm-settings", "migration", "redis-status", "blob-storage"];
 
     const showToast = (msg, tone) => {
         if (window.Obsidianscout && typeof window.Obsidianscout.showToast === 'function') {
@@ -180,6 +194,14 @@ export async function requireAuth() {
             const fallback = "/dashboard";
             setTimeout(() => {
                 window.location.href = fallback;
+            }, 500);
+            return null;
+        }
+        const requiredFlag = PAGE_FEATURE_FLAGS[currentPage];
+        if (requiredFlag && !hasFeature(requiredFlag)) {
+            showToast("This feature is not enabled for your team", "error");
+            setTimeout(() => {
+                window.location.href = "/dashboard";
             }, 500);
             return null;
         }

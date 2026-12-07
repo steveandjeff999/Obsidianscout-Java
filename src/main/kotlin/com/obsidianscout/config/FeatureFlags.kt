@@ -1,29 +1,45 @@
 package com.obsidianscout.config
 
+import com.obsidianscout.db.AppSettings
 import com.obsidianscout.db.FeatureFlagsTable
+import com.obsidianscout.db.Users
 import com.obsidianscout.db.readTransaction
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Instant
-import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicReference
 
 @Serializable
 data class FlagTeam(val teamNumber: Int, val program: String = "FRC")
+
+@Serializable
+data class FeatureFlagTeamInfo(
+    val teamNumber: Int,
+    val program: String,
+    val userCount: Int = 0
+)
+
+@Serializable
+data class FeatureFlagsOverviewDto(
+    val flags: List<FeatureFlagDto>,
+    val teams: List<FeatureFlagTeamInfo>,
+    /** flagKey -> ("FRC:254" -> bucket 0..99) so the UI uses exact server-authoritative buckets. */
+    val buckets: Map<String, Map<String, Int>>
+)
 
 /** A flag the code knows about. [defaultState] applies until a superadmin changes it. */
 data class KnownFlag(
     val key: String,
     val description: String,
     val defaultState: String,
-    val owner: String,
-    /** After this date the flag should be removed from the code (a unit test lists expired flags). */
-    val expiresOn: LocalDate
+    val owner: String
 )
 
 @Serializable
@@ -35,8 +51,6 @@ data class FeatureFlagDto(
     val percent: Int = 0,
     val defaultState: String,
     val owner: String,
-    val expiresOn: String,
-    val expired: Boolean,
     val updatedBy: String = "",
     val updatedAt: Long? = null
 )
@@ -66,6 +80,20 @@ object FeatureFlags {
     const val DEFENSE_PLAN = "defense_plan"
     const val SEASON_ROLLOVER = "season_rollover"
     const val EVENT_COMPARE = "event_compare"
+    const val LOCAL_AI = "local_ai"
+    const val STRENGTH_OF_SCHEDULE = "strength_of_schedule"
+    const val PICK_LIST_COMMENTS = "pick_list_comments"
+    const val ROBOT_PHOTO_HISTORY = "robot_photo_history"
+    const val MY_STATS = "my_stats"
+    const val TEAM_CHAT = "team_chat"
+    const val SCOUTING_ALLIANCES = "scouting_alliances"
+    const val CUSTOM_ANALYTICS = "custom_analytics"
+    const val MATCH_PREDICTIONS = "match_predictions"
+    const val BATTERY_TRACKER = "battery_tracker"
+    const val MATCH_CHECKLIST = "match_checklist"
+    const val DEVICE_STATUS = "device_status"
+    const val USER_DATA_EXPORT = "user_data_export"
+    const val WIDGETS = "widgets"
 
     val STATES = setOf("off", "teams", "percent", "on")
     private const val CACHE_MS = 30_000L
@@ -74,12 +102,26 @@ object FeatureFlags {
         KnownFlag(
             DOUBLE_SCOUT_MERGE,
             "Analytics combine two scouts' entries for the same robot and match into one record (planned double-scouting). Changes some teams' averages and match counts.",
-            "on", "analytics", LocalDate.of(2027, 6, 1)
+            "on", "analytics"
         ),
-        KnownFlag(SCHEDULE_IMPORT, "Import a match schedule from PDF, photo, spreadsheet or text on the Matches page.", "on", "integrations", LocalDate.of(2027, 6, 1)),
-        KnownFlag(DEFENSE_PLAN, "Defense target suggestions on Match Planning.", "on", "analytics", LocalDate.of(2027, 6, 1)),
-        KnownFlag(SEASON_ROLLOVER, "Season rollover wizard in Admin Settings.", "on", "admin", LocalDate.of(2027, 6, 1)),
-        KnownFlag(EVENT_COMPARE, "Compare Events tab on the Events page.", "on", "integrations", LocalDate.of(2027, 6, 1))
+        KnownFlag(SCHEDULE_IMPORT, "Import a match schedule from PDF, photo, spreadsheet or text on the Matches page.", "on", "integrations"),
+        KnownFlag(DEFENSE_PLAN, "Defense target suggestions on Match Planning.", "on", "analytics"),
+        KnownFlag(SEASON_ROLLOVER, "Season rollover wizard in Admin Settings.", "on", "admin"),
+        KnownFlag(EVENT_COMPARE, "Compare Events tab on the Events page.", "on", "integrations"),
+        KnownFlag(LOCAL_AI, "Local AI Scouting Assistant page and model manifest.", "on", "ai"),
+        KnownFlag(STRENGTH_OF_SCHEDULE, "Strength of Schedule metrics on Projected Rankings.", "on", "analytics"),
+        KnownFlag(PICK_LIST_COMMENTS, "Team comments on Pick Lists and Alliance Selection.", "on", "analytics"),
+        KnownFlag(ROBOT_PHOTO_HISTORY, "Robot photo history timeline on Team profiles.", "on", "scouting"),
+        KnownFlag(MY_STATS, "Personal My Stats page for scouts.", "on", "scouting"),
+        KnownFlag(TEAM_CHAT, "Team Chat channels and messaging.", "on", "collaboration"),
+        KnownFlag(SCOUTING_ALLIANCES, "Multi-team Scouting Alliances and shared data.", "on", "collaboration"),
+        KnownFlag(CUSTOM_ANALYTICS, "Custom Analytics report builder.", "on", "analytics"),
+        KnownFlag(MATCH_PREDICTIONS, "Match Predictions game and leaderboard.", "on", "scouting"),
+        KnownFlag(BATTERY_TRACKER, "Pit Battery Tracker tool.", "on", "tools"),
+        KnownFlag(MATCH_CHECKLIST, "Pre-match drive-team checklist tool.", "on", "tools"),
+        KnownFlag(DEVICE_STATUS, "Scout device low-battery and low-storage warnings.", "on", "scouting"),
+        KnownFlag(USER_DATA_EXPORT, "Self-service and admin user data ZIP export.", "on", "admin"),
+        KnownFlag(WIDGETS, "Home-screen widget tokens and snapshots.", "on", "integrations")
     )
 
     private data class Row(val state: String, val teams: List<FlagTeam>, val percent: Int, val updatedBy: String, val updatedAt: Instant)
@@ -132,7 +174,7 @@ object FeatureFlags {
     /** Keys of every flag that is on for this team, for `/api/auth/me`. */
     fun enabledFor(teamNumber: Int, program: String): List<String> = KNOWN.map { it.key }.filter { isOn(it, teamNumber, program) }
 
-    fun list(today: LocalDate = LocalDate.now()): List<FeatureFlagDto> {
+    fun list(): List<FeatureFlagDto> {
         val stored = rows()
         return KNOWN.map { known ->
             val row = stored[known.key]
@@ -144,12 +186,48 @@ object FeatureFlags {
                 percent = row?.percent ?: 0,
                 defaultState = known.defaultState,
                 owner = known.owner,
-                expiresOn = known.expiresOn.toString(),
-                expired = today.isAfter(known.expiresOn),
                 updatedBy = row?.updatedBy ?: "",
                 updatedAt = row?.updatedAt?.toEpochMilli()
             )
         }
+    }
+
+    fun listKnownTeams(): List<FeatureFlagTeamInfo> {
+        val counts = linkedMapOf<Pair<Int, String>, Int>()
+        runCatching {
+            readTransaction {
+                Users.select(Users.teamNumber, Users.program)
+                    .where { Users.teamNumber greater 0 }
+                    .forEach { row ->
+                        val teamNumber = row[Users.teamNumber]
+                        val program = if (row[Users.program].equals("FTC", ignoreCase = true)) "FTC" else "FRC"
+                        val key = teamNumber to program
+                        counts[key] = (counts[key] ?: 0) + 1
+                    }
+                AppSettings.select(AppSettings.teamNumber, AppSettings.program)
+                    .where { AppSettings.teamNumber greater 0 }
+                    .forEach { row ->
+                        val teamNumber = row[AppSettings.teamNumber]
+                        val program = if (row[AppSettings.program].equals("FTC", ignoreCase = true)) "FTC" else "FRC"
+                        val key = teamNumber to program
+                        counts.putIfAbsent(key, 0)
+                    }
+            }
+        }
+        return counts.entries
+            .map { (key, count) -> FeatureFlagTeamInfo(teamNumber = key.first, program = key.second, userCount = count) }
+            .sortedWith(compareBy<FeatureFlagTeamInfo> { it.program }.thenBy { it.teamNumber })
+    }
+
+    fun overview(): FeatureFlagsOverviewDto {
+        val flags = list()
+        val teams = listKnownTeams()
+        val buckets = KNOWN.associate { known ->
+            known.key to teams.associate { team ->
+                "${team.program}:${team.teamNumber}" to bucket(known.key, team.teamNumber, team.program)
+            }
+        }
+        return FeatureFlagsOverviewDto(flags = flags, teams = teams, buckets = buckets)
     }
 
     fun update(key: String, request: FeatureFlagUpdateRequest, username: String): FeatureFlagDto {

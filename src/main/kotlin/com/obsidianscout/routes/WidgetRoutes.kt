@@ -2,6 +2,7 @@ package com.obsidianscout.routes
 
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.requireSession
+import com.obsidianscout.config.FeatureFlags
 import com.obsidianscout.config.JsonSupport
 import com.obsidianscout.widgets.WidgetSnapshot
 import com.obsidianscout.widgets.WidgetSnapshotService
@@ -66,6 +67,7 @@ fun Route.widgetRoutes() {
     route("/widgets") {
         post("/token") {
             val session = call.requireSession()
+            requireFeature(FeatureFlags.WIDGETS, session.teamNumber, session.program)
             val request = runCatching { call.receive<WidgetTokenRequest>() }.getOrDefault(WidgetTokenRequest())
             if (session.sessionId.isNullOrBlank()) throw ApiException(HttpStatusCode.Unauthorized, "Sign in again to set up widgets")
             val issued = WidgetTokenService.issue(session, request.platform)
@@ -84,6 +86,7 @@ fun Route.widgetRoutes() {
             val token = call.widgetToken()
             if (token == null) {
                 val session = call.requireSession()
+                requireFeature(FeatureFlags.WIDGETS, session.teamNumber, session.program)
                 val snapshot = WidgetSnapshotService.build(session)
                 // The app fetches for its widgets too: record what's placed so refresh pushes reach this phone.
                 if (placed != null) WidgetTokenService.touchForSession(session.sessionId, placed, snapshot.event?.key.orEmpty())

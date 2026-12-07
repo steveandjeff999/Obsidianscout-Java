@@ -174,12 +174,31 @@ object ScheduleImportService {
         return out
     }
 
-    internal fun htmlRows(html: String): List<List<String>> {
-        val rows = Regex("""<tr[^>]*>(.*?)</tr>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).findAll(html)
-        return rows.map { r ->
-            Regex("""<t[dh][^>]*>(.*?)</t[dh]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).findAll(r.groupValues[1])
-                .map { c -> decodeEntities(c.groupValues[1].replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim() }.toList()
-        }.filter { it.any { c -> c.isNotEmpty() } }.toList()
+    private val ROW_START = Regex("""<tr\b[^<>]{0,500}>""", RegexOption.IGNORE_CASE)
+    private val ROW_END = Regex("""</tr\s*>""", RegexOption.IGNORE_CASE)
+    private val CELL_START = Regex("""<t[dh]\b[^<>]{0,500}>""", RegexOption.IGNORE_CASE)
+    private val CELL_END = Regex("""</t[dh]\s*>""", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("""<[^<>]*>""")
+    private val WHITESPACE = Regex("""\s+""")
+
+    /**
+     * Table rows of an HTML page. Each row runs from its `<tr>` to its `</tr>` or the next `<tr>`, whichever comes
+     * first (and cells likewise), so a page with unclosed tags is still read in one pass: a lazy regex over the
+     * whole page would rescan to the end for every unclosed row.
+     */
+    internal fun htmlRows(html: String): List<List<String>> = segments(html, ROW_START, ROW_END).map { row ->
+        segments(row, CELL_START, CELL_END)
+            .map { c -> decodeEntities(c.replace(TAG, " ")).replace(WHITESPACE, " ").trim() }
+    }.filter { it.any { c -> c.isNotEmpty() } }
+
+    /** The text after each [start] match, up to the first [end] match before the next start (or the next start). */
+    private fun segments(text: String, start: Regex, end: Regex): List<String> {
+        val starts = start.findAll(text).toList()
+        return starts.mapIndexed { i, m ->
+            val limit = starts.getOrNull(i + 1)?.range?.first ?: text.length
+            val body = text.substring(m.range.last + 1, limit)
+            end.find(body)?.let { body.substring(0, it.range.first) } ?: body
+        }
     }
 
     private fun decodeEntities(s: String) = s.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
@@ -501,7 +520,8 @@ object ScheduleImportService {
                 sourceLine = index + 1
             )
         }
-        return out.take(MAX_ROWS) to skipped.take(50)
+        // One past the limit, so check() reports "too_many" instead of rows going missing.
+        return out.take(MAX_ROWS + 1) to skipped.take(50)
     }
 
     /** TBA match list or FIRST API schedule JSON. */
@@ -554,7 +574,7 @@ object ScheduleImportService {
                     source = (o["description"] ?: o["Description"]).str()
                 )
             }
-        }.take(MAX_ROWS)
+        }.take(MAX_ROWS + 1)
     }
 
     // ------------------------------------------------------------------ times

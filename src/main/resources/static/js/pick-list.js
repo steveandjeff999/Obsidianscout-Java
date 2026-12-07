@@ -187,6 +187,7 @@
     }
 
     async function loadLatestPhotos() {
+        if (Obsidianscout.hasFeature && !Obsidianscout.hasFeature("robot_photo_history")) return;
         const teams = (allTeams || []).map(t => t.teamNumber).filter(Boolean);
         if (!teams.length) return;
         try {

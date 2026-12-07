@@ -36,6 +36,78 @@ class SelectedFeaturesAnalyticsTest {
         assertTrue(sorted.zipWithNext().all { (a, b) -> (a.full.sos ?: 0.0) >= (b.full.sos ?: 0.0) })
     }
 
+    @Test fun `blowout partner deficits are not hidden by win-probability clipping`() {
+        // Event mean is ~30 per robot (~90 per alliance).
+        val strengths = (1..20).associateWith { 30.0 }.toMutableMap()
+        strengths[2] = 0.0
+        strengths[3] = 0.0
+        strengths[4] = 45.0
+        strengths[5] = 45.0
+        val matches = listOf(
+            // 3 blowout partner-deficit matches (-60 pts/match)
+            Triple("q1", "Q1", SimMatch(listOf(1, 2, 3), listOf(6, 7, 8), 60, 120)),
+            Triple("q2", "Q2", SimMatch(listOf(1, 2, 3), listOf(9, 10, 11), 60, 120)),
+            Triple("q3", "Q3", SimMatch(listOf(1, 2, 3), listOf(12, 13, 14), 60, 120)),
+            // 3 moderately favorable matches (+30 pts/match)
+            Triple("q4", "Q4", SimMatch(listOf(1, 4, 5), listOf(6, 7, 8), 120, 90)),
+            Triple("q5", "Q5", SimMatch(listOf(1, 4, 5), listOf(9, 10, 11), 120, 90)),
+            Triple("q6", "Q6", SimMatch(listOf(1, 4, 5), listOf(12, 13, 14), 120, 90)),
+            // 4 slightly negative matches (-45 pts/match)
+            Triple("q7", "Q7", SimMatch(listOf(1, 2, 6), listOf(4, 7, 8), 60, 105)),
+            Triple("q8", "Q8", SimMatch(listOf(1, 2, 9), listOf(4, 10, 11), 60, 105)),
+            Triple("q9", "Q9", SimMatch(listOf(1, 3, 12), listOf(5, 13, 14), 60, 105)),
+            Triple("q10", "Q10", SimMatch(listOf(1, 3, 15), listOf(5, 16, 17), 60, 105))
+        )
+        val team1 = StrengthOfScheduleService.compute(StrengthOfScheduleService.Input(strengths.keys.toList(), matches, strengths))
+            .first { it.teamNumber == 1 }
+        val netMargin = team1.full.partnerHelp!! - team1.full.opponentDifficulty!!
+        assertTrue(netMargin < -20.0, "expected negative net margin, got $netMargin")
+        assertTrue(team1.full.sos!! > 0.65, "expected hard SOS (>0.65), got ${team1.full.sos}")
+    }
+
+    @Test fun `self-exclusion does not make a strong team schedule look artificially easy`() {
+        val strengths = mapOf(1 to 100.0, 2 to 20.0, 3 to 20.0, 4 to 20.0, 5 to 20.0, 6 to 20.0)
+        val matches = listOf(
+            Triple("q1", "Q1", SimMatch(listOf(1, 2, 3), listOf(4, 5, 6), 140, 60)),
+            Triple("q2", "Q2", SimMatch(listOf(1, 4, 5), listOf(2, 3, 6), 140, 60))
+        )
+        val team1 = StrengthOfScheduleService.compute(StrengthOfScheduleService.Input(strengths.keys.toList(), matches, strengths))
+            .first { it.teamNumber == 1 }
+        assertTrue(abs(team1.full.partnerHelp!!) < 1e-6, "partnerHelp=${team1.full.partnerHelp}")
+        assertTrue(abs(team1.full.opponentDifficulty!!) < 1e-6, "opponentDifficulty=${team1.full.opponentDifficulty}")
+        assertTrue(abs(team1.full.sos!! - 0.5) < 1e-6, "sos=${team1.full.sos}")
+    }
+
+    @Test fun `hardest matches are ordered by point margin even when win prob saturates at zero`() {
+        val strengths = mapOf(
+            1 to 50.0, 2 to 0.0, 3 to 0.0, 4 to 20.0, 5 to 50.0,
+            6 to 100.0, 7 to 100.0, 8 to 100.0, 9 to 60.0, 10 to 60.0
+        )
+        val matches = listOf(
+            // Net margin: (0+0 - 100) - (300 - 150) -> huge negative
+            Triple("worse", "Q1", SimMatch(listOf(1, 2, 3), listOf(6, 7, 8))),
+            // Net margin: still rounds to 0% win prob, but less extreme than "worse"
+            Triple("bad", "Q2", SimMatch(listOf(1, 4, 5), listOf(6, 9, 10))),
+            Triple("easy", "Q3", SimMatch(listOf(1, 6, 7), listOf(2, 3, 4)))
+        )
+        val team1 = StrengthOfScheduleService.compute(StrengthOfScheduleService.Input(strengths.keys.toList(), matches, strengths))
+            .first { it.teamNumber == 1 }
+        assertEquals("worse", team1.hardest.first().matchKey)
+        assertEquals("bad", team1.hardest[1].matchKey)
+    }
+
+    @Test fun `blendStrengths aligns scouted points to EPA scale`() {
+        val rows = listOf(
+            RankingProjectionService.StrengthMetricRow(1, scouted = 10.0, epa = 20.0),
+            RankingProjectionService.StrengthMetricRow(2, scouted = 20.0, epa = 40.0),
+            RankingProjectionService.StrengthMetricRow(3, scouted = 30.0, epa = 60.0),
+            RankingProjectionService.StrengthMetricRow(4, scouted = null, epa = 40.0)
+        )
+        val blended = RankingProjectionService.blendStrengths(rows, useEpa = true, usexP = false, useOpr = false)
+        assertEquals(40.0, blended.getValue(2), 1e-6)
+        assertEquals(blended.getValue(4), blended.getValue(2), 1e-6)
+    }
+
     // ---- #42
     @Test fun `defense levels from checkbox, counter and select`() {
         assertEquals(1.0, DefenseService.level(JsonPrimitive(true)))

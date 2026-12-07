@@ -356,6 +356,7 @@ fun Route.staticWebRoutes() {
             "controller-settings" to "controller-settings.html",
             "admin-settings" to "admin-settings.html",
             "cluster-management" to "cluster-management.html",
+            "feature-flags" to "feature-flags.html",
             "storage-manager" to "storage-manager.html",
             "error-reports" to "error-reports.html",
             "load-profiler" to "load-profiler.html",

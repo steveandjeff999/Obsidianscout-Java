@@ -37,6 +37,7 @@
     async function load(teamNumber) {
         if (loaded) return;
         loaded = true;
+        if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("strength_of_schedule")) return;
         const card = document.getElementById("team-sos-card");
         const body = document.getElementById("team-sos-body");
         let settings = {};

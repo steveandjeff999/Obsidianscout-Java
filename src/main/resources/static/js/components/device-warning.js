@@ -122,6 +122,7 @@ async function read() {
 let onChange = null;
 
 async function report(pendingTotal) {
+    if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("device_status")) return;
     if (Date.now() - lastReport < REPORT_EVERY_MS) return;
     if (reading.batteryPct == null && reading.freeStorageMb == null) return;
     lastReport = Date.now();
