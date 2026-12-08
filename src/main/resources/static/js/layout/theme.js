@@ -272,6 +272,7 @@ export function applyCustomTheme(themeOrSettings) {
 }
 
 const FONT_STACKS = {
+    "ibm-plex-sans-devanagari": "'IBM Plex Sans Devanagari', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif",
     "ibm-plex-sans": "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif",
     "roboto": "'Roboto', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Arial, sans-serif",
     "system": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",

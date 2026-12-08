@@ -3,7 +3,7 @@
    Modularized Architecture
    ========================================================================== */
 
-/* Newsreader, IBM Plex Sans, IBM Plex Mono, Roboto (fallback) and Material Symbols Outlined */
+/* Newsreader, IBM Plex Sans Devanagari, IBM Plex Sans, IBM Plex Mono, Roboto (fallback) and Material Symbols Outlined */
 @import url('./base/fonts.css');
 
 /* Font Awesome (strictly brands only: Slack, Apple, etc.) */
