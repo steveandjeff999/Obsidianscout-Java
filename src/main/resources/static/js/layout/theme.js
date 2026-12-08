@@ -4,7 +4,6 @@
  */
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
-import { t } from '../base/i18n.js';
 
 function parseHexColor(str) {
     if (!str || typeof str !== 'string') return null;
@@ -480,41 +479,6 @@ export function bindThemeToggleButtons(root = document) {
             toggleThemeMode();
         });
 
-        const parent = button.parentElement;
-        if (parent && !parent.querySelector("[data-action='open-a11y-settings']")) {
-            const label = t("config.cb_title", "Color Vision & Accessibility");
-            const a11yBtn = document.createElement("button");
-            a11yBtn.type = "button";
-            // Strip the theme-toggle marker class so theme-only styling and i18n don't touch it.
-            a11yBtn.className = button.className.replace(/theme-toggle-btn/, "").trim();
-            a11yBtn.setAttribute("data-action", "open-a11y-settings");
-            a11yBtn.setAttribute("title", label);
-            a11yBtn.setAttribute("aria-label", label);
-            const inlineStyle = button.getAttribute("style");
-            if (inlineStyle) a11yBtn.setAttribute("style", inlineStyle);
-            if (button.querySelector("svg")) {
-                // Icon toggle: match it with an icon, plus a text label when the toggle has one
-                // (full sidebar), so the two buttons look alike in every nav layout.
-                a11yBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"></path></svg>`;
-                const toggleText = button.querySelector("span");
-                if (toggleText) {
-                    const span = document.createElement("span");
-                    span.className = toggleText.className;
-                    span.setAttribute("data-i18n", "config.cb_title");
-                    span.textContent = label;
-                    a11yBtn.appendChild(span);
-                }
-            } else {
-                // Text toggle (account dropdown): match it with a text label.
-                a11yBtn.textContent = label;
-            }
-            a11yBtn.addEventListener("click", (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                openColorblindModal();
-            });
-            button.insertAdjacentElement("afterend", a11yBtn);
-        }
     });
 }
 

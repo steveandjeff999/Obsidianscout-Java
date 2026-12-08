@@ -171,18 +171,6 @@ export function applyTranslations() {
         link.setAttribute('aria-label', text);
     });
 
-    document.querySelectorAll("[data-action='open-a11y-settings']").forEach((btn) => {
-        const text = t('config.cb_title', 'Color Vision & Accessibility');
-        btn.setAttribute("title", text);
-        btn.setAttribute("aria-label", text);
-        const span = btn.querySelector("span");
-        if (span) {
-            if (span.textContent !== text) span.textContent = text;
-        } else if (!btn.querySelector("svg") && btn.textContent !== text) {
-            btn.textContent = text;
-        }
-    });
-
     // Theme toggle and logout
     document.querySelectorAll("[data-action='toggle-theme']").forEach((btn) => {
         const span = btn.querySelector("span");

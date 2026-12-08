@@ -158,6 +158,25 @@
                             </p>
                         </div>
 
+                        <!-- Game Form Only: Match Planning Defense Fields -->
+                        <div id="defense-fields-settings-card" class="card soft">
+                            <h3 style="margin-top: 0;" data-i18n="config.defense_section_title">Match Planning: Defense Fields</h3>
+                            <p class="notice" style="margin-top: 6px; margin-bottom: 14px;" data-i18n="config.defense_section_desc">Tell the Defense card on Match Planning which fields on your match-scouting form track defense. Both are optional — if left unset, ObsidianScout estimates defense from matches where an alliance scored below its prediction (less accurate than dedicated fields).</p>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+                                <div class="field">
+                                    <label for="settings-defense-played" data-i18n="config.defense_played_field">Field for "Played defense"</label>
+                                    <select id="settings-defense-played" class="defense-field-select"><option value="" data-i18n="config.defense_none">Not set — estimate from match scores</option></select>
+                                    <div style="font-size: 12px; color: var(--muted); margin-top: 4px;" data-i18n="config.defense_played_hint">Measures how effectively each robot slows down opponents when defending.</div>
+                                </div>
+                                <div class="field">
+                                    <label for="settings-defended" data-i18n="config.defended_field">Field for "Was defended"</label>
+                                    <select id="settings-defended" class="defense-field-select"><option value="" data-i18n="config.defense_none">Not set — estimate from match scores</option></select>
+                                    <div style="font-size: 12px; color: var(--muted); margin-top: 4px;" data-i18n="config.defended_hint">Measures how much an opponent's scoring drops when defense is played on them.</div>
+                                </div>
+                            </div>
+                            <div style="font-size: 12px; color: var(--muted); margin-top: 10px;" data-i18n="config.defense_fields_hint">Supported field types: checkbox (Yes/No), counter, or dropdown (e.g. None / Some / Heavy).</div>
+                        </div>
+
                         <!-- Fields List Header and Add Button -->
 
                         <div class="row justify-between align-center mt-12">
@@ -645,15 +664,6 @@
                             <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.scouts_see_own_accuracy_hint">Shows each scout how close their counts are to official scores on My Stats.</div>
                             <label><input id="settings-device-status" type="checkbox" /> <span data-i18n="config.show_device_status">Show scout device battery and storage</span></label>
                             <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.show_device_status_hint">Scouts' devices report battery, storage and unsent entries. Admins see it on Assignments.</div>
-                            <div class="field" style="margin-top: 6px;">
-                                <label for="settings-defense-played" data-i18n="config.defense_played_field">Match-form field for "played defense"</label>
-                                <select id="settings-defense-played" class="defense-field-select"><option value="" data-i18n="config.defense_none">Not set (guess from scores)</option></select>
-                            </div>
-                            <div class="field">
-                                <label for="settings-defended" data-i18n="config.defended_field">Match-form field for "was defended"</label>
-                                <select id="settings-defended" class="defense-field-select"><option value="" data-i18n="config.defense_none">Not set (guess from scores)</option></select>
-                            </div>
-                            <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 0;" data-i18n="config.defense_fields_hint">Used by the Defense card on Match Planning. A checkbox, counter or None / Some / Heavy select all work.</div>
                             <label><input id="settings-data-public" type="checkbox" /> <span data-i18n="config.make_data_public">Make data publicly available</span></label>
                             <div style="font-size: 12px; color: var(--muted); margin: -4px 0 4px 24px;" data-i18n="config.make_data_public_hint">Anyone can browse and analyze your team's match, pit and qualitative scouting data on the Public Data page. Scout names are never shown. Uncheck to hide it again.</div>
                             <div id="settings-data-public-extra" style="margin-left: 24px; display: grid; gap: 6px;">

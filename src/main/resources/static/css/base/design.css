@@ -1,7 +1,7 @@
 /* ==========================================================================
    Design layer
-   Loaded after every other stylesheet. It sets the type system (Newsreader
-   titles, IBM Plex Sans Devanagari text, IBM Plex Mono numbers), turns each page's first
+   Loaded after every other stylesheet. It sets the type system (IBM Plex Sans
+   Devanagari titles and text, IBM Plex Mono numbers), turns each page's first
    card into a plain page header, and quiets the boxes and labels the
    component files draw. Page-specific layouts live in css/pages/.
    ========================================================================== */

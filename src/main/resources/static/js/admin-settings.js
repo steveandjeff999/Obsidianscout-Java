@@ -638,6 +638,29 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 
 
+            async function saveDefenseFieldSettings() {
+                if (!loadedSettings) return;
+                const playedEl = document.getElementById("settings-defense-played");
+                const defendedEl = document.getElementById("settings-defended");
+                if (!playedEl && !defendedEl) return;
+                const nextPlayed = (playedEl && playedEl.value) || "";
+                const nextDefended = (defendedEl && defendedEl.value) || "";
+                if (nextPlayed === (loadedSettings.defensePlayedField || "") && nextDefended === (loadedSettings.defendedField || "")) {
+                    return;
+                }
+                loadedSettings.defensePlayedField = nextPlayed;
+                loadedSettings.defendedField = nextDefended;
+                const response = await Obsidianscout.request("/api/settings", {
+                    method: "PUT",
+                    json: loadedSettings
+                });
+                if (response && response.settings) {
+                    loadedSettings = response.settings;
+                }
+                if (playedEl) playedEl.dataset.value = loadedSettings.defensePlayedField || "";
+                if (defendedEl) defendedEl.dataset.value = loadedSettings.defendedField || "";
+            }
+
             // Save configuration. While live, edits already autosave; Save records a version (revision
             // history + migration check). Otherwise it merges with the latest saved config and saves over REST.
             saveButton.addEventListener("click", async () => {
@@ -664,6 +687,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                                 () => Obsidianscout.request(apiPath + "?local=true"),
                                 (doc) => Obsidianscout.request(apiPath, { method: "PUT", json: { configJson: JSON.stringify(doc) } })
                             );
+                        if (kind === "game") {
+                            await saveDefenseFieldSettings();
+                            fillDefenseFieldOptions();
+                        }
                         Obsidianscout.showToast(collab.isLive ? t('settings.version_saved', "Version saved") : "Config saved", "success");
                         if (saveRes && saveRes.hasFieldChanges && saveRes.entryCount > 0) {
                             showMigrationPromptModal(kind, saveRes.entryCount, saveRes.changedFields || []);
@@ -695,6 +722,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                         },
                         button: saveButton
                     });
+                    if (activeConfigKind === "game") {
+                        await saveDefenseFieldSettings();
+                        fillDefenseFieldOptions(currentConfig && currentConfig.fields);
+                    }
                     Obsidianscout.showToast("Config saved", "success");
 
                     if (saveRes && saveRes.hasFieldChanges && saveRes.entryCount > 0) {
@@ -1318,6 +1349,17 @@ document.addEventListener("DOMContentLoaded", async () => {
                     }
                 } else {
                     cardQual.classList.add("hidden");
+                }
+            }
+
+            // Game-form defense field card visibility & options
+            const cardDefense = document.getElementById("defense-fields-settings-card");
+            if (cardDefense) {
+                if (activeConfigKind === "game") {
+                    cardDefense.classList.remove("hidden");
+                    fillDefenseFieldOptions(currentConfig.fields);
+                } else {
+                    cardDefense.classList.add("hidden");
                 }
             }
 
@@ -3004,18 +3046,20 @@ function isValidJson(text) {
 }
 
 /** #42: fills the two defense field pickers with the match form's fields, keeping the saved choice selected. */
-async function fillDefenseFieldOptions() {
+async function fillDefenseFieldOptions(fieldsOverride) {
     const selects = ["settings-defense-played", "settings-defended"].map((id) => document.getElementById(id)).filter(Boolean);
     if (!selects.length) return;
-    let fields = [];
-    try {
-        const cfg = await Obsidianscout.request("/api/config?local=true");
-        fields = (cfg && cfg.fields) || [];
-    } catch (e) { return; }
+    let fields = Array.isArray(fieldsOverride) ? fieldsOverride : [];
+    if (!Array.isArray(fieldsOverride)) {
+        try {
+            const cfg = await Obsidianscout.request("/api/config?local=true");
+            fields = (cfg && cfg.fields) || [];
+        } catch (e) { return; }
+    }
     const label = (f) => (f.label && typeof f.label === "object") ? (f.label.en || Object.values(f.label)[0] || f.id) : (f.label || f.id);
     const usable = fields.filter((f) => !["label", "divider", "section", "header"].includes(String(f.type || "").toLowerCase()));
     selects.forEach((sel) => {
-        const keep = sel.dataset.value || sel.value || "";
+        const keep = sel.value || sel.dataset.value || "";
         const none = sel.options[0] ? sel.options[0].outerHTML : '<option value=""></option>';
         sel.innerHTML = none + usable.map((f) => `<option value="${Obsidianscout.escapeHtml(f.id)}">${Obsidianscout.escapeHtml(label(f))} (${Obsidianscout.escapeHtml(f.type)})</option>`).join("");
         if (keep && !usable.some((f) => f.id === keep)) sel.insertAdjacentHTML("beforeend", `<option value="${Obsidianscout.escapeHtml(keep)}">${Obsidianscout.escapeHtml(keep)}</option>`);
