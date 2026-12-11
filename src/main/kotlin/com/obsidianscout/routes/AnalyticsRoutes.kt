@@ -178,14 +178,14 @@ fun Route.analyticsRoutes() {
                         call.respond(com.obsidianscout.analytics.AnalyticsReportService.getReport(id, session))
                     }
                     post {
-                        val session = call.requireSession()
+                        val session = call.requireAnalyticsOrAbove("custom-analytics")
                         if (!session.publicView) requireFeature(com.obsidianscout.config.FeatureFlags.CUSTOM_ANALYTICS, session.teamNumber, session.program)
                         val req = call.receive<com.obsidianscout.analytics.CreateReportRequest>()
                         val created = com.obsidianscout.analytics.AnalyticsReportService.createReport(session, req)
                         call.respond(HttpStatusCode.Created, created)
                     }
                     put("/{id}") {
-                        val session = call.requireSession()
+                        val session = call.requireAnalyticsOrAbove("custom-analytics")
                         if (!session.publicView) requireFeature(com.obsidianscout.config.FeatureFlags.CUSTOM_ANALYTICS, session.teamNumber, session.program)
                         val id = call.parameters["id"]
                             ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Missing report ID")
@@ -194,7 +194,7 @@ fun Route.analyticsRoutes() {
                         call.respond(updated)
                     }
                     delete("/{id}") {
-                        val session = call.requireSession()
+                        val session = call.requireAnalyticsOrAbove("custom-analytics")
                         if (!session.publicView) requireFeature(com.obsidianscout.config.FeatureFlags.CUSTOM_ANALYTICS, session.teamNumber, session.program)
                         val id = call.parameters["id"]
                             ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Missing report ID")
@@ -202,7 +202,7 @@ fun Route.analyticsRoutes() {
                         call.respond(mapOf("success" to deleted))
                     }
                     post("/{id}/duplicate") {
-                        val session = call.requireSession()
+                        val session = call.requireAnalyticsOrAbove("custom-analytics")
                         if (!session.publicView) requireFeature(com.obsidianscout.config.FeatureFlags.CUSTOM_ANALYTICS, session.teamNumber, session.program)
                         val id = call.parameters["id"]
                             ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Missing report ID")

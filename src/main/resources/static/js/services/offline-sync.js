@@ -593,8 +593,7 @@ export async function syncOfflineCache(clearOldOthers = false, force = false) {
             "/api/summary",
             "/api/alliances",
             "/api/alliances/invites",
-            "/api/alliances/invites/count",
-            "/api/alliances/import-sources"
+            "/api/alliances/invites/count"
         ];
 
         if (settings.year) {
@@ -606,9 +605,9 @@ export async function syncOfflineCache(clearOldOthers = false, force = false) {
             endpoints.push(`/api/alliance-selection?eventKey=${eventKey}`);
             endpoints.push(`/api/assignments/my?eventKey=${eventKey}`);
             endpoints.push(`/api/assignments?eventKey=${eventKey}`);
-            endpoints.push(`/api/assignments/coverage?eventKey=${eventKey}`);
         }
         if (isAdminUser) {
+            endpoints.push("/api/alliances/import-sources");
             endpoints.push("/api/admin/users");
             if (user && user.role === "SUPERADMIN") {
                 endpoints.push("/api/admin/email-settings");
@@ -625,6 +624,7 @@ export async function syncOfflineCache(clearOldOthers = false, force = false) {
                 "/api/custom-analytics/dataset"
             );
             if (eventKey) {
+                endpoints.push(`/api/assignments/coverage?eventKey=${eventKey}`);
                 endpoints.push(`/api/custom-analytics/dataset?eventKey=${eventKey}`);
                 endpoints.push(`/api/matches/predict-all?eventKey=${eventKey}&usePrescout=false`);
                 endpoints.push(`/api/matches/predict-all?eventKey=${eventKey}&usePrescout=true`);

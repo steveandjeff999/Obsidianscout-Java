@@ -252,7 +252,9 @@ fun Route.allianceRoutes() {
                     }
                     val kind = com.obsidianscout.collab.ConfigCollabScope.normalizeKind(call.parameters["kind"])
                         ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Invalid kind")
-                    if (!AllianceService.isAllianceAdmin(session.teamNumber, idUuid, session.program)) {
+                    if (session.role != UserRole.SUPERADMIN &&
+                        !AllianceService.isAllianceAdmin(session.teamNumber, idUuid, session.program)
+                    ) {
                         throw com.obsidianscout.auth.ApiException(HttpStatusCode.Forbidden, "Only alliance admins can edit alliance forms")
                     }
                     val body = call.receiveText()

@@ -618,7 +618,13 @@ fun Route.configRoutes() {
                 put {
                     val session = call.requireAdminOrPage("admin-settings")
                     val payload = call.receive<ApiSettingsPayload>()
-                    val targetProgram = if (payload.program.isNotBlank()) payload.program else session.program
+                    val requestedProgram = payload.program.trim().uppercase()
+                    val targetProgram = when {
+                        requestedProgram.isBlank() -> session.program
+                        requestedProgram.equals(session.program, ignoreCase = true) -> session.program
+                        session.role == UserRole.SUPERADMIN -> requestedProgram
+                        else -> throw ApiException(HttpStatusCode.Forbidden, "Cannot modify settings for another program")
+                    }
                     // Saves skip DNS so offline/LAN event servers can still save settings; every outbound fetch re-validates with DNS.
                     val validatedStatboticsUrl = try {
                         com.obsidianscout.integrations.validateExternalApiBaseUrl(
@@ -681,7 +687,7 @@ fun Route.configRoutes() {
                         )
                     )
                     val activeAllianceId = AllianceService.getActiveAllianceId(session.teamNumber, targetProgram)
-                    if (activeAllianceId != null && AllianceService.isAllianceAdmin(session.teamNumber, activeAllianceId)) {
+                    if (activeAllianceId != null && AllianceService.isAllianceAdmin(session.teamNumber, activeAllianceId, targetProgram)) {
                         AllianceService.updateAllianceEvent(
                             activeAllianceId,
                             updated.year,

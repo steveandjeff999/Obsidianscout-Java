@@ -152,13 +152,14 @@
 
             // Check permissions
             const myMembership = alliance.members.find(m => m.teamNumber === currentUser?.teamNumber);
-            isAllianceAdmin = myMembership && myMembership.status === 'ADMIN';
+            const isSuperAdmin = currentUser?.role === 'SUPERADMIN';
+            isAllianceAdmin = isSuperAdmin || Boolean(myMembership && myMembership.status === 'ADMIN' && isAdmin(currentUser?.role));
 
             if (allianceActiveToggle && myMembership) {
                 allianceActiveToggle.checked = !!myMembership.active;
             }
 
-            if (!isAllianceAdmin && !isAdmin(currentUser?.role)) {
+            if (!isAllianceAdmin) {
                 // Disable Details
                 allianceNameInput.disabled = true;
                 allianceYearInput.disabled = true;
@@ -704,7 +705,7 @@
 
     function canEditConfig() {
         if (collab && collab.status === "readonly") return false;
-        return isAllianceAdmin || isAdmin(currentUser?.role);
+        return isAllianceAdmin;
     }
 
     function showCollabStatus(status) {
@@ -1840,10 +1841,15 @@
             }
             document.getElementById('shared-inspector-meta').innerHTML = metaHtml;
 
-            // Permission check: admin OR user's own team OR SUPERADMIN
-            const hasEditPermission = isAllianceAdmin || 
-                                      (window.Obsidianscout && window.Obsidianscout.isAdmin && window.Obsidianscout.isAdmin(currentUser?.role)) || 
-                                      entry.ownerTeamNumber === currentUser?.teamNumber;
+            // Permission check: alliance admin OR own-team admin OR submitter OR SUPERADMIN
+            const isOwnTeamAdmin = entry.ownerTeamNumber === currentUser?.teamNumber && isAdmin(currentUser?.role);
+            const isSubmitter = Boolean(
+                entry.ownerTeamNumber === currentUser?.teamNumber &&
+                entry.username &&
+                currentUser?.username &&
+                entry.username === currentUser.username
+            );
+            const hasEditPermission = isAllianceAdmin || isOwnTeamAdmin || isSubmitter;
 
             // Hide/show delete button based on permission
             if (hasEditPermission) {

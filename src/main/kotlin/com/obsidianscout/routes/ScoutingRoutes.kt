@@ -402,7 +402,7 @@ fun Route.scoutingRoutes() {
                     call.respond(mapOf("assignments" to list))
                 }
                 get("/coverage") {
-                    val session = call.requireSession()
+                    val session = call.requireAnalyticsOrAbove("assignments")
                     val eventKey = call.request.queryParameters["eventKey"]
                         ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Missing eventKey parameter")
                     call.respond(ScoutingAssignmentService.getCoverage(session, eventKey))
@@ -567,7 +567,7 @@ fun Route.scoutingRoutes() {
 
             route("/validation") {
                 get {
-                    val session = call.requireSession()
+                    val session = call.requireAnalyticsOrAbove("data-validation")
                     val eventKey = call.request.queryParameters["eventKey"]
                         ?: call.request.queryParameters["event"]
                         ?: AllianceService.getEffectiveSettings(session.teamNumber, session.program).resolvedEventKey()
