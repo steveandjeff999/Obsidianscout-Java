@@ -18,7 +18,7 @@
         {
             "id": "teamName",
             "label": "Team Name",
-            "type": "text",
+            "type": "textarea",
             "required": false,
             "phase": null,
             "options": [],

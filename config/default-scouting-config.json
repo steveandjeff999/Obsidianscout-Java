@@ -112,7 +112,7 @@
         {
             "id": "notes",
             "label": "Notes",
-            "type": "text",
+            "type": "textarea",
             "required": false,
             "phase": null,
             "options": [],
