@@ -121,4 +121,35 @@ class ConfigEdgeCasesTest {
         assertEquals(7.0, AnalyticsService.fieldScore(timer, JsonPrimitive(3.5)))
         assertFalse(AnalyticsService.fieldScore(toggle, JsonNull) != 0.0)
     }
+
+    @Test
+    fun `autonomous Cockroach auth ignores placeholder cockroach password when db credentials are blank`() {
+        val cfg = AppConfig(
+            database_type = "cockroach",
+            db_username = "",
+            db_password = "",
+            database = DatabaseConfig(
+                type = "sqlite",
+                cockroach = CockroachConfig(user = "root", password = "changeme")
+            )
+        )
+        val (user, pass, isInsecure) = com.obsidianscout.db.orchestration.CockroachOrchestrator.resolveAutonomousAuth(cfg)
+        assertTrue(isInsecure)
+        assertEquals("", user)
+        assertEquals("", pass)
+
+        val returnedDb = DatabaseConfig(
+            type = "cockroach",
+            cockroach = CockroachConfig(
+                host = "100.64.0.1",
+                port = 26257,
+                database = "obsidianscoutjava",
+                user = "root",
+                password = "",
+                ssl = false
+            )
+        )
+        val (jdbc, _, _) = DatabaseFactory.buildPostgresOrCockroachUrlWithCreds(returnedDb, isCockroachEngine = true)
+        assertTrue(jdbc.startsWith("jdbc:postgresql://100.64.0.1:26257/obsidianscoutjava?sslmode=disable"))
+    }
 }

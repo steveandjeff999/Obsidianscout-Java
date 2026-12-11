@@ -77,14 +77,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         }
         val port = rawPort
         this.port = port
-        val effectiveUserRaw = appConfig.db_username.takeIf { it.isNotBlank() }
-            ?: appConfig.database.cockroach.user.takeIf { it.isNotBlank() && it != "root" }
-            ?: ""
-        val effectivePassword = appConfig.db_password.takeIf { it.isNotBlank() }
-            ?: appConfig.database.cockroach.password.takeIf { it.isNotBlank() }
-            ?: ""
-        val isInsecure = effectiveUserRaw.isBlank() && effectivePassword.isBlank()
-        val effectiveUser = if (!isInsecure && effectiveUserRaw.isBlank()) "obsidianscout" else effectiveUserRaw
+        val (effectiveUser, effectivePassword, isInsecure) = resolveAutonomousAuth(appConfig)
         consoleLog.info("[Cockroach] Bound to local Tailscale gateway IP: $tailscaleIp on port $port")
 
         // Check local firewall rules for active ports
@@ -165,8 +158,8 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
 
         // Return connection config pointing directly to this local gateway
         return DatabaseConfig(
-            type = "postgres",
-            postgres = PostgresConfig(
+            type = "cockroach",
+            cockroach = com.obsidianscout.config.CockroachConfig(
                 host = tailscaleIp,
                 port = port,
                 database = "obsidianscoutjava",
@@ -1306,6 +1299,14 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 curr = curr.cause
             }
             return false
+        }
+
+        internal fun resolveAutonomousAuth(appConfig: AppConfig): Triple<String, String, Boolean> {
+            val effectiveUserRaw = appConfig.db_username.trim()
+            val effectivePassword = appConfig.db_password
+            val isInsecure = effectiveUserRaw.isBlank() && effectivePassword.isBlank()
+            val effectiveUser = if (!isInsecure && effectiveUserRaw.isBlank()) "obsidianscout" else effectiveUserRaw
+            return Triple(effectiveUser, effectivePassword, isInsecure)
         }
     }
 }
