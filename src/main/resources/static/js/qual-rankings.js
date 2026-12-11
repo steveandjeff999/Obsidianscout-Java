@@ -106,7 +106,7 @@ async function initQualRankingsPage() {
         // Show/hide robot role filter panel
         const roleFilterCard = document.getElementById("role-filter-card");
         if (roleFilterCard) {
-            if (config.enableRobotRoleCollection) {
+            if (config.enableRobotRoleCollection || config.enable_robot_role_collection) {
                 roleFilterCard.classList.remove("hidden");
                 setupRoleFilters();
             } else {
@@ -306,7 +306,7 @@ function renderTable() {
     });
 
     // Add APPEARANCES & ROLES headers if enabled in config
-    const showRoleCollection = !!(state.config && state.config.enableRobotRoleCollection);
+    const showRoleCollection = !!(state.config && (state.config.enableRobotRoleCollection || state.config.enable_robot_role_collection));
     if (showRoleCollection) {
         const thAppearances = document.createElement("th");
         thAppearances.textContent = "APPEARANCES";

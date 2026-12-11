@@ -155,11 +155,17 @@ object AnalyticsService {
             val avgTotal = weightedMean { scoreEntry(config, it) } ?: 0.0
             val maxTotal = if (count > 0) entries.maxOf { scoreEntry(config, it) } else 0.0
             
-            val autoFields = config.fields.filter { it.phase?.lowercase()?.contains("auto") == true }
-            val endgameFields = config.fields.filter { it.phase?.lowercase()?.contains("end") == true }
-            val teleopFields = config.fields.filter { f ->
-                val p = f.phase?.lowercase() ?: ""
-                !p.contains("auto") && !p.contains("end")
+            val autoFields = mutableListOf<ScoutingField>()
+            val endgameFields = mutableListOf<ScoutingField>()
+            val teleopFields = mutableListOf<ScoutingField>()
+            config.fields.forEach { f ->
+                val p = f.phase?.lowercase()?.trim() ?: "teleop"
+                when {
+                    p.contains("auto") -> autoFields.add(f)
+                    p.contains("end") || p.contains("climb") -> endgameFields.add(f)
+                    p.contains("prematch") || p.contains("postmatch") -> { /* not counted as teleop points */ }
+                    else -> teleopFields.add(f)
+                }
             }
 
             val avgAuto = weightedMean { e -> autoFields.sumOf { fieldScore(it, e.data[it.id]) } } ?: 0.0
@@ -239,9 +245,11 @@ object AnalyticsService {
 
         config.fields.forEach { field ->
             val fType = field.type.lowercase()
-            if (fType in listOf("label", "divider", "section", "header")) return@forEach
+            if (fType in listOf("label", "divider", "section", "header", "text", "textarea", "image", "static_text", "info")) return@forEach
             val phase = field.phase?.lowercase() ?: "teleop"
-            val displayType = if (fType in listOf("checkbox", "toggle", "boolean")) "percentage" else if (fType in listOf("select", "radio")) "bar" else "number"
+            val displayType = if (fType in listOf("checkbox", "toggle", "boolean")) "percentage"
+            else if (fType in listOf("select", "radio", "multiselect")) "bar"
+            else "number"
             val unit = if (displayType == "percentage") "%" else (if (field.pointsPer != null && field.pointsPer > 0) "${field.pointsPer} pts" else null)
             metricDefs.add(
                 TeamComparisonMetric(
@@ -286,7 +294,7 @@ object AnalyticsService {
             }
             val titleLabel = field.label.ifBlank { field.id }
             when (fieldType) {
-                "counter", "number", "rating" -> {
+                "counter", "number", "rating", "slider", "range" -> {
                     widgets.add(AnalyticsWidget(id = "avg_${field.id}", title = "Avg $titleLabel", type = "avg", fieldId = field.id))
                     if (fieldType == "counter" || field.pointsPer != null) {
                         widgets.add(AnalyticsWidget(id = "sum_${field.id}", title = "Total $titleLabel", type = "sum", fieldId = field.id))
@@ -295,10 +303,10 @@ object AnalyticsService {
                 "timer" -> {
                     widgets.add(AnalyticsWidget(id = "avg_${field.id}", title = "Avg $titleLabel (s)", type = "avg", fieldId = field.id))
                 }
-                "checkbox" -> {
+                "checkbox", "toggle", "boolean" -> {
                     widgets.add(AnalyticsWidget(id = "rate_${field.id}", title = "$titleLabel Rate", type = "rate", fieldId = field.id))
                 }
-                "select", "radio" -> {
+                "select", "radio", "multiselect" -> {
                     widgets.add(AnalyticsWidget(id = "bar_${field.id}", title = "$titleLabel Breakdown", type = "bar", fieldId = field.id))
                 }
             }
@@ -403,16 +411,19 @@ object AnalyticsService {
 
     private fun readLabel(element: JsonElement?): String? {
         val primitive = element as? JsonPrimitive ?: return null
+        if (primitive is kotlinx.serialization.json.JsonNull) return null
         return primitive.content
     }
 
     private fun readNumber(element: JsonElement?): Double? {
         val primitive = element as? JsonPrimitive ?: return null
+        if (primitive is kotlinx.serialization.json.JsonNull) return null
         return primitive.content.toDoubleOrNull() ?: primitive.content.toIntOrNull()?.toDouble()
     }
 
     private fun readBoolean(element: JsonElement?): Boolean? {
         val primitive = element as? JsonPrimitive ?: return null
+        if (primitive is kotlinx.serialization.json.JsonNull) return null
         return when (primitive.content.lowercase()) {
             "true" -> true
             "false" -> false
@@ -436,22 +447,30 @@ object AnalyticsService {
     }
 
     fun fieldScore(field: ScoutingField, element: JsonElement?): Double {
-        if (element == null) {
+        if (element == null || element is kotlinx.serialization.json.JsonNull) {
             return 0.0
         }
         return when (field.type.lowercase()) {
-            "counter", "number", "rating" -> {
+            "counter", "number", "rating", "slider", "range", "timer" -> {
                 val value = readNumber(element) ?: return 0.0
                 (field.pointsPer ?: 0.0) * value
             }
-            "checkbox" -> {
+            "checkbox", "toggle", "boolean" -> {
                 val enabled = readBoolean(element) ?: false
                 if (enabled) field.pointsPer ?: 0.0 else 0.0
             }
-            "select" -> {
+            "select", "radio" -> {
                 val label = readLabel(element) ?: return 0.0
                 val option = field.options.firstOrNull { it.value == label || it.label == label }
                 option?.points ?: 0.0
+            }
+            "multiselect" -> {
+                val arr = element as? kotlinx.serialization.json.JsonArray ?: return 0.0
+                arr.sumOf { item ->
+                    val label = readLabel(item) ?: return@sumOf 0.0
+                    val option = field.options.firstOrNull { it.value == label || it.label == label }
+                    option?.points ?: 0.0
+                }
             }
             else -> 0.0
         }

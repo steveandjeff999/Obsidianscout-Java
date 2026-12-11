@@ -142,6 +142,18 @@ object QuorumFallbackStore {
         ReportedErrors
     )
 
+    private fun isPrimarySqlitePath(candidatePath: String, appConfig: AppConfig = AppConfigLoader.load()): Boolean {
+        val db = appConfig.effectiveDatabaseConfig()
+        if (!db.type.equals("sqlite", ignoreCase = true) || DatabaseFactory.isPostgresCompatible) return false
+        return try {
+            val a = File(candidatePath).canonicalFile.toPath().normalize()
+            val b = File(db.sqlite.file).canonicalFile.toPath().normalize()
+            a == b
+        } catch (_: Exception) {
+            candidatePath.trim() == db.sqlite.file.trim()
+        }
+    }
+
     @Synchronized
     fun init(appConfig: AppConfig) {
         this.config = appConfig.quorum_fallback
@@ -151,6 +163,14 @@ object QuorumFallbackStore {
 
         if (!isEnabled) {
             disableAndPurge(updateConfigFile = false)
+            return
+        }
+
+        if (isPrimarySqlitePath(config.sqlite_file, appConfig)) {
+            consoleLog.error("[QuorumFallbackStore] Refusing to initialize mirror at '${config.sqlite_file}' because it matches the primary SQLite database file.")
+            isEnabled = false
+            isAvailable = false
+            lastSyncStatus = "Error (sqlite_file matches primary DB)"
             return
         }
 
@@ -257,13 +277,17 @@ object QuorumFallbackStore {
         sqliteDataSource = null
         sqliteDb = null
 
-        val dbFile = File(config.sqlite_file)
-        val walFile = File("${config.sqlite_file}-wal")
-        val shmFile = File("${config.sqlite_file}-shm")
+        if (isPrimarySqlitePath(config.sqlite_file)) {
+            consoleLog.warn("[QuorumFallbackStore] Refusing to purge '${config.sqlite_file}' because it matches the primary SQLite database file.")
+        } else {
+            val dbFile = File(config.sqlite_file)
+            val walFile = File("${config.sqlite_file}-wal")
+            val shmFile = File("${config.sqlite_file}-shm")
 
-        if (dbFile.exists()) dbFile.delete()
-        if (walFile.exists()) walFile.delete()
-        if (shmFile.exists()) shmFile.delete()
+            if (dbFile.exists()) dbFile.delete()
+            if (walFile.exists()) walFile.delete()
+            if (shmFile.exists()) shmFile.delete()
+        }
 
         lastSyncStatus = "Disabled (Storage purged)"
         consoleLog.info("[QuorumFallbackStore] Quorum fallback disabled and local database files purged.")
@@ -482,6 +506,7 @@ object QuorumFallbackStore {
         val analytics = config.mirror_custom_analytics || all
         val apiData = config.mirror_api_data || all
         val scouting = config.mirror_scouting || all
+        val configs = config.mirror_configs || all
 
         val retentionDays = config.scouting_retention_days.toLong().coerceAtLeast(1L)
         val today = LocalDate.ofInstant(now, ZoneOffset.UTC)
@@ -507,10 +532,10 @@ object QuorumFallbackStore {
             MirrorSpec(BlobObjects),
             MirrorSpec(UserSessions, enabled = users, version = UserSessions.lastActiveAt),
             // Game, pit and qualitative configs are fundamental to app operation and always mirrored.
-            MirrorSpec(ScoutingConfigs, version = ScoutingConfigs.updatedAt),
-            MirrorSpec(PitScoutingConfigs, version = PitScoutingConfigs.updatedAt),
-            MirrorSpec(QualitativeScoutingConfigs, version = QualitativeScoutingConfigs.updatedAt),
-            MirrorSpec(DefaultConfigs, version = DefaultConfigs.updatedAt),
+            MirrorSpec(ScoutingConfigs, enabled = configs, version = ScoutingConfigs.updatedAt),
+            MirrorSpec(PitScoutingConfigs, enabled = configs, version = PitScoutingConfigs.updatedAt),
+            MirrorSpec(QualitativeScoutingConfigs, enabled = configs, version = QualitativeScoutingConfigs.updatedAt),
+            MirrorSpec(DefaultConfigs, enabled = configs, version = DefaultConfigs.updatedAt),
             // History only grows; an outage needs the recent end of it. Revisions never change once written.
             MirrorSpec(ConfigRevisions, newest = ConfigRevisions.createdAt, limit = MIRRORED_CONFIG_REVISIONS, version = ConfigRevisions.createdAt),
             MirrorSpec(AppSettings, version = AppSettings.updatedAt),

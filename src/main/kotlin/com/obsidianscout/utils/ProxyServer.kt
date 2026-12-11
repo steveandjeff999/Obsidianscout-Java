@@ -45,6 +45,7 @@ object ProxyServer {
         val targetPort = appConfig.server.port
         val proxyPort = appConfig.server.https.port
         val host = appConfig.server.host
+        val targetHost = if (host.isBlank() || host == "0.0.0.0" || host == "::" || host == "[::]") "127.0.0.1" else host
 
         val server = embeddedServer(Netty, configure = {
             sslConnector(
@@ -67,7 +68,7 @@ object ProxyServer {
                         try {
                             client.webSocket(
                                 method = HttpMethod.Get,
-                                host = "127.0.0.1",
+                                host = targetHost,
                                 port = targetPort,
                                 path = path,
                                 request = {
@@ -141,7 +142,7 @@ object ProxyServer {
                             try {
                                 client.prepareRequest {
                                     method = request.local.method
-                                    url("http://127.0.0.1:$targetPort$path")
+                                    url("http://$targetHost:$targetPort$path")
                                     
                                     // Copy headers from client, stripping client-spoofable forwarding headers
                                     val peerIp = request.local.remoteAddress

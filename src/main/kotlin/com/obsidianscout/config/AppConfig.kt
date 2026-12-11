@@ -34,6 +34,17 @@ data class AppConfig(
     val blob_storage: BlobStorageConfig = BlobStorageConfig(),
     val security: SecurityConfig = SecurityConfig()
 ) {
+    fun effectiveDatabaseConfig(): DatabaseConfig {
+        val topType = database_type.trim().lowercase()
+        return if (database.type.equals("sqlite", ignoreCase = true) &&
+            (topType == "postgres" || topType == "postgresql" || topType == "cockroach")
+        ) {
+            database.copy(type = topType)
+        } else {
+            database
+        }
+    }
+
     fun getEffectiveSiteUrl(): String {
         val trimmed = site_url.trim()
         val base = if (trimmed.isBlank()) DEFAULT_SITE_URL else trimmed
@@ -318,7 +329,7 @@ object AppConfigLoader {
             // Generated secrets live in a separate, git-ignored secrets.json next to this file.
             // Real values found in app-config.json (older installs, operator edits, other writers)
             // take precedence and are moved into secrets.json below.
-            val storedSecrets = readStoredSecrets(path)
+            val (storedSecrets, secretsReadable) = readStoredSecrets(path)
             val fileHadSecrets = hasRealSecrets(config)
             config = withSecrets(config, mergeSecrets(config, storedSecrets))
 
@@ -343,10 +354,10 @@ object AppConfigLoader {
                 needsWrite = true
             }
             // Auto-rotate any secrets that are still at their shipped default values.
-            config = autoRotateSecrets(config)
+            config = autoRotateSecrets(config, allowKeystoreDelete = (path == defaultPath && secretsReadable))
 
             val finalSecrets = secretsOf(config)
-            val secretsPersisted = if (finalSecrets != storedSecrets) {
+            val secretsPersisted = if (secretsReadable && finalSecrets != storedSecrets) {
                 try {
                     writeStoredSecrets(path, finalSecrets)
                     true
@@ -427,14 +438,14 @@ object AppConfigLoader {
 
     private fun isPlaceholder(value: String) = value.isBlank() || value in DEFAULT_SECRET_VALUES
 
-    private fun readStoredSecrets(path: Path): StoredSecrets {
+    private fun readStoredSecrets(path: Path): Pair<StoredSecrets, Boolean> {
         val secretsPath = secretsPathFor(path)
-        if (!Files.exists(secretsPath)) return StoredSecrets()
+        if (!Files.exists(secretsPath)) return StoredSecrets() to true
         return try {
-            JsonSupport.json.decodeFromString<StoredSecrets>(Files.readString(secretsPath))
+            JsonSupport.json.decodeFromString<StoredSecrets>(Files.readString(secretsPath)) to true
         } catch (e: Exception) {
             consoleLog.warn("[AppConfigLoader] Could not read $secretsPath: ${e.message}")
-            StoredSecrets()
+            StoredSecrets() to false
         }
     }
 
@@ -505,7 +516,7 @@ object AppConfigLoader {
      * replaces it with a cryptographically random value. The caller persists the
      * result to secrets.json so the same secret is reused on subsequent startups.
      */
-    private fun autoRotateSecrets(config: AppConfig): AppConfig {
+    private fun autoRotateSecrets(config: AppConfig, allowKeystoreDelete: Boolean = true): AppConfig {
         var changed = false
         var keystorePasswordRotated = false
 
@@ -536,7 +547,7 @@ object AppConfigLoader {
         // If the keystore password changed, delete the existing keystore file so it is
         // regenerated fresh with the new password. Without this the server crashes
         // trying to open the old file with a mismatched key.
-        if (keystorePasswordRotated) {
+        if (keystorePasswordRotated && allowKeystoreDelete) {
             val keystoreFile = File(config.server.https.keystorePath)
             if (keystoreFile.exists()) {
                 keystoreFile.delete()
@@ -571,22 +582,24 @@ object AppConfigLoader {
         vapidPrivateKey: String,
         path: Path = defaultPath
     ) {
-        try {
-            val current = load(path)
-            val updated = current.copy(
-                server = current.server.copy(sessionSecret = sessionSecret),
-                vapid = current.vapid.copy(
-                    publicKey = vapidPublicKey,
-                    privateKey = vapidPrivateKey
+        synchronized(this) {
+            try {
+                val current = load(path)
+                val updated = current.copy(
+                    server = current.server.copy(sessionSecret = sessionSecret),
+                    vapid = current.vapid.copy(
+                        publicKey = vapidPublicKey,
+                        privateKey = vapidPrivateKey
+                    )
                 )
-            )
-            writeStoredSecrets(path, secretsOf(updated))
-            if (path == defaultPath) {
-                cachedConfig = updated
+                writeStoredSecrets(path, secretsOf(updated))
+                if (path == defaultPath) {
+                    cachedConfig = updated
+                }
+                consoleLog.info("[ObsidianScout] Synchronized updated cluster secrets (Session & VAPID) to ${secretsPathFor(path).toAbsolutePath()}")
+            } catch (e: Exception) {
+                consoleLog.error("[ObsidianScout] Warning: Failed to save cluster secrets to config file: ${e.message}")
             }
-            consoleLog.info("[ObsidianScout] Synchronized updated cluster secrets (Session & VAPID) to ${secretsPathFor(path).toAbsolutePath()}")
-        } catch (e: Exception) {
-            consoleLog.error("[ObsidianScout] Warning: Failed to save cluster secrets to config file: ${e.message}")
         }
     }
 

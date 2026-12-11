@@ -125,8 +125,10 @@ object SecurityLog {
     fun applyRetention(now: Instant = Instant.now()) {
         if (!DatabaseFactory.isReady) return
         val config = SecuritySettings.config
-        val cutoff = now.minusSeconds(config.retention_days.coerceAtLeast(1) * 86_400L)
-        val adminCutoff = now.minusSeconds(config.admin_action_retention_days.coerceAtLeast(config.retention_days) * 86_400L)
+        val safeRetentionDays = config.retention_days.coerceAtLeast(1)
+        val safeAdminRetentionDays = config.admin_action_retention_days.coerceAtLeast(safeRetentionDays)
+        val cutoff = now.minusSeconds(safeRetentionDays * 86_400L)
+        val adminCutoff = now.minusSeconds(safeAdminRetentionDays * 86_400L)
         writeTransactionWithRetry {
             SecurityEventsTable.deleteWhere {
                 (SecurityEventsTable.at less cutoff) and (SecurityEventsTable.type neq SecurityEventType.ADMIN_ACTION.name)

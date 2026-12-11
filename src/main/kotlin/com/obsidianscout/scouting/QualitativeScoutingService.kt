@@ -54,7 +54,7 @@ object QualitativeScoutingService {
     fun computeCompleteness(config: ScoutingConfig, data: JsonObject): Float {
         val fields = config.fields.filter {
             val t = it.type.lowercase()
-            t !in listOf("label", "divider", "section", "header")
+            t !in listOf("label", "divider", "section", "header", "text", "static_text", "info")
         }
         if (fields.isEmpty()) return 100f
         val filled = fields.count { field ->
@@ -245,7 +245,13 @@ object QualitativeScoutingService {
     ): QualitativeScoutingEntryRecord {
         @Suppress("NAME_SHADOWING")
         val request = ChoiceAnswers.sanitize(config, request)
-        val missing = config.fields.filter { it.required && !request.data.containsKey(it.id) }
+        val nonInputTypes = setOf("label", "divider", "section", "header", "text", "static_text", "info")
+        val missing = config.fields.filter { field ->
+            if (!field.required || field.type.lowercase() in nonInputTypes) return@filter false
+            val v = request.data[field.id]
+            v == null || v is JsonNull || (v is JsonPrimitive && v.content.isBlank()) ||
+                (v is kotlinx.serialization.json.JsonArray && v.isEmpty())
+        }
         if (missing.isNotEmpty()) {
             val missingList = missing.joinToString(", ") { it.id }
             throw ApiException(HttpStatusCode.BadRequest, "Missing required fields: $missingList")
@@ -423,7 +429,13 @@ object QualitativeScoutingService {
         val entryUuid = runCatching { UUID.fromString(entryId) }.getOrElse {
             throw ApiException(HttpStatusCode.BadRequest, "Invalid entry ID format")
         }
-        val missing = config.fields.filter { it.required && !request.data.containsKey(it.id) }
+        val nonInputTypes = setOf("label", "divider", "section", "header", "text", "static_text", "info")
+        val missing = config.fields.filter { field ->
+            if (!field.required || field.type.lowercase() in nonInputTypes) return@filter false
+            val v = request.data[field.id]
+            v == null || v is JsonNull || (v is JsonPrimitive && v.content.isBlank()) ||
+                (v is kotlinx.serialization.json.JsonArray && v.isEmpty())
+        }
         if (missing.isNotEmpty()) {
             val missingList = missing.joinToString(", ") { it.id }
             throw ApiException(HttpStatusCode.BadRequest, "Missing required fields: $missingList")

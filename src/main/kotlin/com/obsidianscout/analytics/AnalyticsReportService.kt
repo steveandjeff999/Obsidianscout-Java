@@ -391,6 +391,8 @@ object AnalyticsReportService {
 
         // Match config fields
         matchConfig.fields.forEach { field ->
+            val fType = field.type.lowercase()
+            if (fType in listOf("section", "text", "label", "divider", "header", "static_text", "info")) return@forEach
             val phaseName = field.phase ?: "Match Scouting"
             fields.add(
                 FieldMetadata(
@@ -403,8 +405,9 @@ object AnalyticsReportService {
                     options = field.options.map { it.label }
                 )
             )
-            // If field has pointsPer configured, also auto-generate a Points measure
-            if (field.pointsPer != null && field.pointsPer != 0.0) {
+            // If field has pointsPer or option points configured, also auto-generate a Points measure
+            val hasOptionPoints = field.options.any { it.points != 0.0 }
+            if ((field.pointsPer != null && field.pointsPer != 0.0) || hasOptionPoints) {
                 fields.add(
                     FieldMetadata(
                         id = "calc_pts_${field.id}",
@@ -494,13 +497,8 @@ object AnalyticsReportService {
                 entry.data.forEach { (k, v) ->
                     put("match_$k", v)
                     val field = matchConfig.fields.find { it.id == k }
-                    if (field?.pointsPer != null) {
-                        val num = (v as? JsonPrimitive)?.content?.toDoubleOrNull()
-                        val boolVal = (v as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-                        val pts = if (num != null) num * field.pointsPer
-                        else if (boolVal == true) field.pointsPer
-                        else 0.0
-                        put("calc_pts_$k", pts)
+                    if (field != null && ((field.pointsPer != null && field.pointsPer != 0.0) || field.options.any { it.points != 0.0 })) {
+                        put("calc_pts_$k", AnalyticsService.fieldScore(field, v))
                     }
                 }
             }
@@ -561,10 +559,16 @@ object AnalyticsReportService {
 
     // Fields are matched by phase (id only when no phase is set) and counted once; scoring matches AnalyticsService (incl. select option points).
     internal fun scoreSection(config: com.obsidianscout.config.ScoutingConfig, entry: com.obsidianscout.scouting.ScoutingEntryRecord, vararg sectionSubstrings: String): Double {
+        val targetBuckets = sectionSubstrings.map { it.lowercase() }.toSet()
         return config.fields
             .filter { field ->
-                val key = field.phase?.ifBlank { null } ?: field.id
-                sectionSubstrings.any { s -> key.contains(s, ignoreCase = true) }
+                val rawKey = field.phase?.ifBlank { null }?.lowercase() ?: field.id.lowercase()
+                val bucket = when {
+                    rawKey.contains("auto") -> "auto"
+                    rawKey.contains("end") || rawKey.contains("climb") -> "endgame"
+                    else -> "teleop"
+                }
+                bucket in targetBuckets
             }
             .sumOf { field -> AnalyticsService.fieldScore(field, entry.data[field.id]) }
     }

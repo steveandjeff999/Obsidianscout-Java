@@ -1244,7 +1244,9 @@ fun Route.adminRoutes() {
                         val activeEndpoint = com.obsidianscout.cache.RedisClusterCoordinator.activeEndpoint
                         val canHost = com.obsidianscout.cache.RedisClusterCoordinator.canHostRedis
                         val holder = com.obsidianscout.integrations.ClusterLease.holderOf("redis_host")
-                        val assessment = com.obsidianscout.cache.RedisMemoryAutoSizer.calculateOptimalMaxMemory()
+                        val assessment = com.obsidianscout.cache.RedisMemoryAutoSizer.calculateOptimalMaxMemory(
+                            com.obsidianscout.config.AppConfigLoader.load().redis
+                        )
 
                         var usedMemMb = 0L
                         var usedMemBytes = 0L
@@ -1344,7 +1346,9 @@ fun Route.adminRoutes() {
 
                     post("/redis/resize") {
                         call.requireSuperAdmin()
-                        val assessment = com.obsidianscout.cache.RedisMemoryAutoSizer.calculateOptimalMaxMemory()
+                        val assessment = com.obsidianscout.cache.RedisMemoryAutoSizer.calculateOptimalMaxMemory(
+                            com.obsidianscout.config.AppConfigLoader.load().redis
+                        )
                         if (com.obsidianscout.cache.RedisClusterCoordinator.isHost && com.obsidianscout.cache.RedisClusterCoordinator.isReady) {
                             runCatching {
                                 com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { jedis ->

@@ -86,8 +86,9 @@ object MdnsService {
 
     private fun openResponder(addr: InetAddress, config: AppConfig) {
         val mdns = config.server.mdns
+        val mdnsHostname = mdns.hostname.trim().removeSuffix(".local").ifBlank { "obsidianscout" }
         try {
-            val jmdns = JmDNS.create(addr, mdns.hostname)
+            val jmdns = JmDNS.create(addr, mdnsHostname)
             responders[addr] = jmdns
 
             val txt = mapOf("path" to "/", "version" to config.current_version)
@@ -98,8 +99,8 @@ object MdnsService {
 
             // JmDNS renames on conflict (another server already owns the name), so report what was actually claimed.
             val claimed = jmdns.hostName.trimEnd('.')
-            if (!claimed.equals("${mdns.hostname}.local", ignoreCase = true)) {
-                consoleLog.warn("[mDNS] ${mdns.hostname}.local is already taken on this network; advertising as $claimed instead.")
+            if (!claimed.equals("$mdnsHostname.local", ignoreCase = true)) {
+                consoleLog.warn("[mDNS] $mdnsHostname.local is already taken on this network; advertising as $claimed instead.")
             }
             val httpsNote = if (config.server.https.enabled) " and https://$claimed:${config.server.https.port}" else ""
             consoleLog.info("[mDNS] Reachable at http://$claimed:${config.server.port}$httpsNote (via ${addr.hostAddress})")

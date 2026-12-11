@@ -186,6 +186,11 @@ data class WidgetRankings(
     val worstLikelyRank: Int? = null,
     val top: List<WidgetRankRow>,
     val qualsComplete: Boolean,
+    /**
+     * Where `rank` and the record come from: "tba", "first" or "first-ftc" for the event's published rankings,
+     * "computed" for the server's own standings from played matches (no published rankings yet, or none reachable).
+     */
+    val rankSource: String = "computed",
 )
 
 @Serializable
@@ -548,24 +553,44 @@ object WidgetSnapshotService {
 
     // ── Rankings and chat ──────────────────────────────────────────────────────────────────────────────────
 
-    private fun rankings(session: UserSession, eventKey: String): WidgetRankings? {
+    /**
+     * Our standing and the event's table. Rank and win-loss-tie are the event's published rankings when a source
+     * has them (OfficialRankingsService), so they match what FIRST shows, tiebreakers included; otherwise the
+     * server's own standings from played matches. Projected rank and top-seed odds always come from the simulation.
+     */
+    private suspend fun rankings(session: UserSession, eventKey: String): WidgetRankings? {
         val cacheKey = "${session.program}-${session.teamNumber}-$eventKey"
         val dataVersion = com.obsidianscout.db.DataVersion.current()
         rankingCache[cacheKey]?.takeIf { it.isFresh(RANKINGS_TTL_MS, dataVersion) }?.let { return it.value }
         val projection = RankingProjectionService.project(session, eventKey, RankingProjectionService.DEFAULT_SIMULATIONS, seed = null)
-        fun row(t: com.obsidianscout.analytics.TeamRankingProjection) = WidgetRankRow(
-            team = t.teamNumber,
-            rank = t.currentRank,
-            projectedRank = t.medianRank.takeIf { it > 0 },
-            wins = t.wins,
-            losses = t.losses,
-            ties = t.ties,
-            rp = t.currentRp,
-        )
+        val official = try {
+            com.obsidianscout.integrations.OfficialRankingsService.fetch(session, eventKey)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.debug("[widgets] published rankings unavailable: ${e.message}")
+            null
+        }
+        val published = official?.teams.orEmpty()
+        fun row(t: com.obsidianscout.analytics.TeamRankingProjection): WidgetRankRow {
+            val o = published[t.teamNumber]
+            return WidgetRankRow(
+                team = t.teamNumber,
+                // With published rankings, a team missing from them (not played yet) has no rank rather than ours.
+                rank = if (official != null) o?.rank else t.currentRank,
+                projectedRank = t.medianRank.takeIf { it > 0 },
+                wins = o?.wins ?: t.wins,
+                losses = o?.losses ?: t.losses,
+                ties = o?.ties ?: t.ties,
+                rp = t.currentRp,
+            )
+        }
         val ours = projection.teams.firstOrNull { it.teamNumber == session.teamNumber }
-        val anyPlayed = projection.teams.any { it.currentRank != null }
+        val anyPlayed = official != null || projection.teams.any { it.currentRank != null }
+        fun currentRank(t: com.obsidianscout.analytics.TeamRankingProjection) =
+            if (official != null) published[t.teamNumber]?.rank else t.currentRank
         val top = projection.teams
-            .sortedBy { if (anyPlayed) it.currentRank ?: Int.MAX_VALUE else it.medianRank }
+            .sortedBy { if (anyPlayed) currentRank(it) ?: Int.MAX_VALUE else it.medianRank }
             // Every team (events are under ~80), so a taller widget can show as many as fit.
             .take(MAX_RANKED_TEAMS)
             .map(::row)
@@ -576,6 +601,7 @@ object WidgetSnapshotService {
             worstLikelyRank = ours?.worstLikelyRank?.takeIf { it > 0 },
             top = top,
             qualsComplete = projection.qualsComplete,
+            rankSource = official?.source ?: "computed",
         )
         rankingCache[cacheKey] = Cached(result, System.currentTimeMillis(), dataVersion)
         return result

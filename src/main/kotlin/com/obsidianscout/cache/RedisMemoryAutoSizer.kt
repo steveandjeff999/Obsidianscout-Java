@@ -29,11 +29,15 @@ object RedisMemoryAutoSizer {
         val osReserveMb = Math.max(1024L, (totalOsMb * 0.15).toLong())
         val dbReserveMb = 768L
 
-        val safeCeilingMb = (totalOsMb - (jvmMaxMb + osReserveMb + dbReserveMb)).coerceAtLeast(config.min_memory_mb)
-        val opportunisticMb = (availableOsMb * config.max_memory_percent).toLong()
+        val safeMin = config.min_memory_mb.coerceAtLeast(1L)
+        val safeMax = config.max_memory_mb.coerceAtLeast(safeMin)
+        val safePct = config.max_memory_percent.coerceIn(0.05, 0.95)
+
+        val safeCeilingMb = (totalOsMb - (jvmMaxMb + osReserveMb + dbReserveMb)).coerceAtLeast(safeMin)
+        val opportunisticMb = (availableOsMb * safePct).toLong()
 
         val calculatedMb = Math.min(opportunisticMb, safeCeilingMb)
-        val boundedMb = calculatedMb.coerceIn(config.min_memory_mb, config.max_memory_mb)
+        val boundedMb = calculatedMb.coerceIn(safeMin, safeMax)
 
         log.info(
             "[RedisMemoryAutoSizer] Detected RAM: Total={}MB, Avail={}MB, JVM={}MB -> Sizing Redis maxmemory to {}MB ({})",

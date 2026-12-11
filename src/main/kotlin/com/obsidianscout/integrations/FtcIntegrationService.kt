@@ -843,7 +843,7 @@ object FtcIntegrationService {
      * FIRST FTC API GET, revalidated with If-Modified-Since. 404 (nothing at that path) gives null; any
      * other failure throws so it is reported as a warning instead of looking like an empty event.
      */
-    private suspend fun firstFtcGet(settings: ApiSettings, year: Int, path: String): JsonObject? {
+    internal suspend fun firstFtcGet(settings: ApiSettings, year: Int, path: String): JsonObject? {
         val user = settings.apiKeys.firstUsername
         val key = settings.apiKeys.firstKey
         val url = "https://ftc-api.firstinspires.org/v2.0/$year/$path"

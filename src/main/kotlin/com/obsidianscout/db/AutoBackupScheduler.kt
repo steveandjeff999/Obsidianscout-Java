@@ -50,13 +50,27 @@ object AutoBackupScheduler {
         }
     }
 
-    fun millisUntilNextTarget(targetTimeStr: String = "02:54"): Long {
-        return try {
-            val parts = targetTimeStr.trim().split(":")
-            val targetHour = parts.getOrNull(0)?.toIntOrNull() ?: 2
-            val targetMin = parts.getOrNull(1)?.toIntOrNull() ?: 54
-            val targetTime = LocalTime.of(targetHour, targetMin)
+    @Volatile
+    private var lastInvalidTimeLogged: String? = null
 
+    fun millisUntilNextTarget(targetTimeStr: String = "02:54"): Long {
+        val targetTime = try {
+            val parts = targetTimeStr.trim().split(":")
+            val targetHour = parts.getOrNull(0)?.toIntOrNull()
+            val targetMin = parts.getOrNull(1)?.toIntOrNull()
+            if (targetHour != null && targetMin != null && targetHour in 0..23 && targetMin in 0..59) {
+                LocalTime.of(targetHour, targetMin)
+            } else {
+                throw IllegalArgumentException("Out-of-range time")
+            }
+        } catch (_: Exception) {
+            if (lastInvalidTimeLogged != targetTimeStr) {
+                lastInvalidTimeLogged = targetTimeStr
+                consoleLog.warn("[AutoBackupScheduler] Invalid target_time_utc '$targetTimeStr'; falling back to 02:54 UTC.")
+            }
+            LocalTime.of(2, 54)
+        }
+        return try {
             val nowUtc = ZonedDateTime.now(ZoneOffset.UTC)
             val todayTarget = nowUtc.with(targetTime).withSecond(0).withNano(0)
 

@@ -62,7 +62,8 @@ object GistUpdateService {
             log.info("[GistUpdate] Remote update polling is disabled. Set gist_update.enabled=true in app-config.json to enable.")
             return
         }
-        log.info("[GistUpdate] Starting — will poll every ${appConfig.gist_update.check_interval_minutes} min. Current version: ${appConfig.current_version}")
+        val intervalMinutes = appConfig.gist_update.check_interval_minutes.coerceAtLeast(1L)
+        log.info("[GistUpdate] Starting — will poll every $intervalMinutes min. Current version: ${appConfig.current_version}")
         val handler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
             if (throwable is OutOfMemoryError || throwable.cause is OutOfMemoryError) {
                 log.warn("[GistUpdate] OutOfMemoryError in coroutine. Resetting HttpClient & System.gc()", throwable)
@@ -87,7 +88,7 @@ object GistUpdateService {
                         log.warn("[GistUpdate] Check failed: ${e.message}")
                     }
                 }
-                delay(appConfig.gist_update.check_interval_minutes * 60_000L)
+                delay(intervalMinutes * 60_000L)
             }
         }
     }

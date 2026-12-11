@@ -70,8 +70,21 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         // 2. Identify local Tailscale IP
         val tailscaleIp = getTailscaleIp()
         this.tailscaleIp = tailscaleIp
-        val port = appConfig.cockroach_port
+        val rawPort = when {
+            appConfig.cockroach_port != 26257 && appConfig.cockroach_port in 1..65534 -> appConfig.cockroach_port
+            appConfig.database.cockroach.port != 26257 && appConfig.database.cockroach.port in 1..65534 -> appConfig.database.cockroach.port
+            else -> appConfig.cockroach_port.coerceIn(1, 65534)
+        }
+        val port = rawPort
         this.port = port
+        val effectiveUserRaw = appConfig.db_username.takeIf { it.isNotBlank() }
+            ?: appConfig.database.cockroach.user.takeIf { it.isNotBlank() && it != "root" }
+            ?: ""
+        val effectivePassword = appConfig.db_password.takeIf { it.isNotBlank() }
+            ?: appConfig.database.cockroach.password.takeIf { it.isNotBlank() }
+            ?: ""
+        val isInsecure = effectiveUserRaw.isBlank() && effectivePassword.isBlank()
+        val effectiveUser = if (!isInsecure && effectiveUserRaw.isBlank()) "obsidianscout" else effectiveUserRaw
         consoleLog.info("[Cockroach] Bound to local Tailscale gateway IP: $tailscaleIp on port $port")
 
         // Check local firewall rules for active ports
@@ -96,10 +109,9 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         consoleLog.info("[Cockroach] Fetched ${peers.size} cluster peers from Google Sheet: ${peers.joinToString { "${it.first}:${it.second}" }}")
 
         // 4. Handle secure/insecure certificates
-        val isInsecure = appConfig.db_username.isBlank() && appConfig.db_password.isBlank()
         this.isInsecure = isInsecure
         if (!isInsecure) {
-            generateCertificates(tailscaleIp, appConfig.db_username)
+            generateCertificates(tailscaleIp, effectiveUser)
         }
 
         // 5. Start the local CockroachDB process, joining all known cluster peers
@@ -146,9 +158,9 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         }
 
         // 9. Setup DB User and Password if requested
-        if (!isInsecure && appConfig.db_username.isNotBlank() && appConfig.db_username != "root") {
-            consoleLog.info("[Cockroach] Creating application database user: ${appConfig.db_username}...")
-            createDatabaseUser(tailscaleIp, port, appConfig.db_username, appConfig.db_password, isInsecure)
+        if (!isInsecure && effectiveUser.isNotBlank() && effectiveUser != "root") {
+            consoleLog.info("[Cockroach] Creating application database user: $effectiveUser...")
+            createDatabaseUser(tailscaleIp, port, effectiveUser, effectivePassword, isInsecure)
         }
 
         // Return connection config pointing directly to this local gateway
@@ -158,8 +170,8 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 host = tailscaleIp,
                 port = port,
                 database = "obsidianscoutjava",
-                user = if (appConfig.db_username.isNotBlank()) appConfig.db_username else "root",
-                password = appConfig.db_password,
+                user = if (effectiveUser.isNotBlank()) effectiveUser else "root",
+                password = effectivePassword,
                 ssl = !isInsecure
             )
         )

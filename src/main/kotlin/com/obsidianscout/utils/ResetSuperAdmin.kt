@@ -50,9 +50,13 @@ fun runResetSuperAdmin(args: Array<String>) {
     }
 
     // Connect to the database
-    println("Connecting to database (${appConfig.database.type})...")
+    val effectiveDb = appConfig.effectiveDatabaseConfig()
+    println("Connecting to database (${effectiveDb.type})...")
     try {
-        DatabaseFactory.init(appConfig.database)
+        DatabaseFactory.init(
+            effectiveDb,
+            isCockroach = effectiveDb.type.equals("cockroach", ignoreCase = true)
+        )
     } catch (e: Exception) {
         System.err.println("ERROR: Failed to connect to the database.")
         System.err.println("       Details: ${e.message}")

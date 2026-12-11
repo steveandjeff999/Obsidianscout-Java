@@ -96,17 +96,20 @@ sealed class ConfigCollabScope {
         }.getOrNull()
 
         override fun persist(json: String): String {
+            val normalizedJson = ConfigService.normalizeConfigJson(json)
+            val parsed = JsonSupport.json.decodeFromString<ScoutingConfig>(normalizedJson)
+            ConfigService.validateConfigStructure(parsed)
             transaction {
                 ScoutingAlliances.update({ ScoutingAlliances.id eq allianceId }) {
                     when (kind) {
-                        "pit" -> it[pitConfigJson] = json
-                        "qual" -> it[qualitativeConfigJson] = json
-                        else -> it[matchConfigJson] = json
+                        "pit" -> it[pitConfigJson] = normalizedJson
+                        "qual" -> it[qualitativeConfigJson] = normalizedJson
+                        else -> it[matchConfigJson] = normalizedJson
                     }
                     it[updatedAt] = Instant.now()
                 }
             }
-            return json
+            return normalizedJson
         }
     }
 

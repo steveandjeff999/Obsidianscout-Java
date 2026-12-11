@@ -228,11 +228,13 @@ fun Route.allianceRoutes() {
                     val idUuid = runCatching { java.util.UUID.fromString(id) }.getOrElse {
                         throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Invalid alliance id format")
                     }
+                    val normalizedKind = com.obsidianscout.collab.ConfigCollabScope.normalizeKind(kind)
+                        ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Invalid kind")
                     val configJson = com.obsidianscout.db.readTransaction {
                         val row = ScoutingAlliances.selectAll().where { ScoutingAlliances.id eq idUuid }.firstOrNull()
                         if (row != null) {
-                            when (kind) {
-                                "game", "match" -> row[ScoutingAlliances.matchConfigJson]
+                            when (normalizedKind) {
+                                "game" -> row[ScoutingAlliances.matchConfigJson]
                                 "pit" -> row[ScoutingAlliances.pitConfigJson]
                                 "qual" -> row[ScoutingAlliances.qualitativeConfigJson]
                                 else -> null

@@ -132,7 +132,7 @@ object DoubleScoutService {
 
     /** Merge rule for one field. [values] are oldest first, so the earlier entry wins a tie. */
     internal fun mergeValues(values: List<JsonElement?>): JsonElement? {
-        val present = values.filterNotNull()
+        val present = values.filterNotNull().filter { it !is kotlinx.serialization.json.JsonNull }
         if (present.isEmpty()) return null
         val prims = present.filterIsInstance<JsonPrimitive>()
         if (prims.size == present.size) {

@@ -167,6 +167,10 @@ object FeatureFlags {
     fun isOn(key: String, teamNumber: Int, program: String): Boolean {
         val known = KNOWN.firstOrNull { it.key == key } ?: return false
         val row = rows()[key]
+        val state = row?.state ?: known.defaultState
+        // Superadmin accounts (teamNumber == 0) are exempt from "teams" allowlist lockouts,
+        // because teamNumber <= 0 is stripped from the allowlist.
+        if (teamNumber == 0 && state == "teams") return true
         return if (row == null) evaluate(known.defaultState, emptyList(), 0, key, teamNumber, program)
         else evaluate(row.state, row.teams, row.percent, key, teamNumber, program)
     }

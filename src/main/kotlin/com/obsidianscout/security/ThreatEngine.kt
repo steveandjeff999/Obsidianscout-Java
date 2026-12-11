@@ -23,10 +23,13 @@ object ThreatEngine {
 
     fun level(score: Double): ThreatLevel {
         val c = SecuritySettings.config
+        val watch = c.watch_threshold.coerceAtLeast(1)
+        val challenge = c.challenge_threshold.coerceAtLeast(watch)
+        val block = c.block_threshold.coerceAtLeast(challenge)
         return when {
-            score >= c.block_threshold -> ThreatLevel.BLOCK
-            score >= c.challenge_threshold -> ThreatLevel.CHALLENGE
-            score >= c.watch_threshold -> ThreatLevel.WATCH
+            score >= block -> ThreatLevel.BLOCK
+            score >= challenge -> ThreatLevel.CHALLENGE
+            score >= watch -> ThreatLevel.WATCH
             else -> ThreatLevel.NORMAL
         }
     }

@@ -27,18 +27,18 @@ function toDoubleOrNull(raw) {
 }
 
 function readNumber(v) {
-    if (v === undefined || !isPrimitive(v)) return null;
+    if (v === undefined || v === null || !isPrimitive(v)) return null;
     return toDoubleOrNull(content(v));
 }
 
 function readBoolean(v) {
-    if (v === undefined || !isPrimitive(v)) return null;
+    if (v === undefined || v === null || !isPrimitive(v)) return null;
     const c = content(v).toLowerCase();
     return c === "true" ? true : c === "false" ? false : null;
 }
 
 function readLabel(v) {
-    if (v === undefined || !isPrimitive(v)) return null;
+    if (v === undefined || v === null || !isPrimitive(v)) return null;
     return content(v);
 }
 
@@ -67,22 +67,37 @@ const fieldType = (field) => String(field.type || "").toLowerCase();
 // ── Scoring (AnalyticsService) ──────────────────────────────────────────────
 
 export function fieldScore(field, element) {
-    if (element === undefined) return 0;
+    if (element === undefined || element === null) return 0;
     const pointsPer = typeof field.pointsPer === "number" ? field.pointsPer : null;
     switch (fieldType(field)) {
         case "counter":
         case "number":
-        case "rating": {
+        case "rating":
+        case "slider":
+        case "range":
+        case "timer": {
             const value = readNumber(element);
             return value === null ? 0 : (pointsPer || 0) * value;
         }
         case "checkbox":
+        case "toggle":
+        case "boolean":
             return readBoolean(element) ? (pointsPer || 0) : 0;
-        case "select": {
+        case "select":
+        case "radio": {
             const label = readLabel(element);
             if (label === null) return 0;
             const option = options(field).find((o) => o.value === label || labelText(o.label) === label);
             return option && typeof option.points === "number" ? option.points : 0;
+        }
+        case "multiselect": {
+            if (!Array.isArray(element)) return 0;
+            return element.reduce((sum, item) => {
+                const label = readLabel(item);
+                if (label === null) return sum;
+                const option = options(field).find((o) => o.value === label || labelText(o.label) === label);
+                return sum + (option && typeof option.points === "number" ? option.points : 0);
+            }, 0);
         }
         default:
             return 0;
@@ -142,14 +157,14 @@ export function generateDefaultWidgets(config) {
         const title = ifBlank(labelText(field.label), field.id);
         if (type === "timer") {
             widgets.push({ id: `avg_${field.id}`, title: `Avg ${title} (s)`, type: "avg", fieldId: field.id });
-        } else if (["counter", "number", "rating"].includes(type)) {
+        } else if (["counter", "number", "rating", "slider", "range"].includes(type)) {
             widgets.push({ id: `avg_${field.id}`, title: `Avg ${title}`, type: "avg", fieldId: field.id });
             if (type === "counter" || (field.pointsPer !== undefined && field.pointsPer !== null)) {
                 widgets.push({ id: `sum_${field.id}`, title: `Total ${title}`, type: "sum", fieldId: field.id });
             }
-        } else if (type === "checkbox") {
+        } else if (["checkbox", "toggle", "boolean"].includes(type)) {
             widgets.push({ id: `rate_${field.id}`, title: `${title} Rate`, type: "rate", fieldId: field.id });
-        } else if (type === "select" || type === "radio") {
+        } else if (["select", "radio", "multiselect"].includes(type)) {
             widgets.push({ id: `bar_${field.id}`, title: `${title} Breakdown`, type: "bar", fieldId: field.id });
         }
     }

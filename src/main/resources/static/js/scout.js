@@ -168,6 +168,17 @@ async function loadScoutPageData(me) {
         // Phase tabs belong to the classic list; a canvas form has its own pages instead.
         function refreshPhaseTabs(canvasOn) {
             if (!tabsRow) return;
+            Object.keys(phaseCounts).forEach(phase => {
+                if (phaseCounts[phase] > 0 && !tabsRow.querySelector(`.tab[data-tab="${CSS.escape(phase)}"]`)) {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "tab";
+                    btn.dataset.tab = phase;
+                    btn.textContent = phase.charAt(0).toUpperCase() + phase.slice(1);
+                    btn.addEventListener("click", () => switchTab(phase));
+                    tabsRow.appendChild(btn);
+                }
+            });
             tabsRow.querySelectorAll(".tab").forEach(tab => {
                 const count = phaseCounts[tab.dataset.tab] || 0;
                 tab.classList.toggle("hidden", canvasOn || count === 0);
@@ -988,7 +999,7 @@ function buildField(field) {
         return sectionWrapper;
     }
 
-    if (field.type === "checkbox") {
+    if (field.type === "checkbox" || field.type === "toggle" || field.type === "boolean") {
         const wrapper = document.createElement("div");
         wrapper.className = "field checkbox-field";
 
@@ -1033,6 +1044,103 @@ function buildField(field) {
         case "rating":
             ({ wrapper: input, input: actualInput } = buildRating(field));
             break;
+        case "slider":
+        case "range": {
+            const rangeWrap = document.createElement("div");
+            rangeWrap.style.cssText = "display:flex;align-items:center;gap:10px;";
+            const rangeInput = document.createElement("input");
+            rangeInput.type = "range";
+            const minR = Number(field.min ?? 0);
+            const maxR = Number(field.max ?? 10);
+            rangeInput.min = String(minR);
+            rangeInput.max = String(maxR > minR ? maxR : minR + 1);
+            rangeInput.step = String((field.step && Number(field.step) > 0) ? Number(field.step) : 1);
+            rangeInput.value = String(minR);
+            const valBadge = document.createElement("span");
+            valBadge.textContent = rangeInput.value;
+            rangeInput.addEventListener("input", () => { valBadge.textContent = rangeInput.value; });
+            rangeWrap.appendChild(rangeInput);
+            rangeWrap.appendChild(valBadge);
+            input = rangeWrap;
+            actualInput = rangeInput;
+            break;
+        }
+        case "radio": {
+            const radioWrap = document.createElement("div");
+            radioWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;";
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            const radios = [];
+            (field.options || []).forEach((option, idx) => {
+                const val = typeof option === "string" ? option : (option.value ?? "");
+                const lbl = typeof option === "string" ? option : ((window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(option.label) : option.label);
+                const rLabel = document.createElement("label");
+                rLabel.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer;";
+                const r = document.createElement("input");
+                r.type = "radio";
+                r.name = `__radio_${field.id}`;
+                r.value = val;
+                r.addEventListener("change", () => {
+                    if (r.checked) {
+                        hidden.value = val;
+                        hidden.dispatchEvent(new Event("input", { bubbles: true }));
+                        hidden.dispatchEvent(new Event("change", { bubbles: true }));
+                    }
+                });
+                radios.push(r);
+                rLabel.appendChild(r);
+                rLabel.appendChild(document.createTextNode(lbl || val));
+                radioWrap.appendChild(rLabel);
+                if (idx === 0 && !field.required) {
+                    hidden.value = val;
+                    r.checked = true;
+                }
+            });
+            hidden.addEventListener("input", () => {
+                radios.forEach(r => { r.checked = (r.value === hidden.value); });
+            });
+            radioWrap.appendChild(hidden);
+            input = radioWrap;
+            actualInput = hidden;
+            break;
+        }
+        case "multiselect": {
+            const msWrap = document.createElement("div");
+            msWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;";
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.value = "[]";
+            const cbs = [];
+            const syncHidden = () => {
+                hidden.value = JSON.stringify(cbs.filter(c => c.checked).map(c => c.value));
+                hidden.dispatchEvent(new Event("input", { bubbles: true }));
+                hidden.dispatchEvent(new Event("change", { bubbles: true }));
+            };
+            (field.options || []).forEach((option) => {
+                const val = typeof option === "string" ? option : (option.value ?? "");
+                const lbl = typeof option === "string" ? option : ((window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(option.label) : option.label);
+                const cLabel = document.createElement("label");
+                cLabel.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer;";
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.value = val;
+                cb.addEventListener("change", syncHidden);
+                cbs.push(cb);
+                cLabel.appendChild(cb);
+                cLabel.appendChild(document.createTextNode(lbl || val));
+                msWrap.appendChild(cLabel);
+            });
+            hidden.addEventListener("input", () => {
+                let selected = [];
+                try { selected = JSON.parse(hidden.value || "[]"); } catch (_) { selected = []; }
+                if (!Array.isArray(selected)) selected = [];
+                cbs.forEach(c => { c.checked = selected.includes(c.value); });
+            });
+            msWrap.appendChild(hidden);
+            input = msWrap;
+            actualInput = hidden;
+            break;
+        }
         case "select":
             input = document.createElement("select");
             const options = field.options || [];
@@ -1119,7 +1227,8 @@ function buildCounter(field) {
     const wrapper = document.createElement("div");
     wrapper.className = "counter";
 
-    const step = field.step || 1;
+    const rawStep = Number(field.step);
+    const step = (Number.isFinite(rawStep) && rawStep > 0) ? rawStep : 1;
     const doubleStep = field.doubleStep !== undefined ? field.doubleStep : field.double_step;
     const hasDoubleStep = doubleStep !== undefined && doubleStep !== null && Number(doubleStep) > 0;
     const dStep = hasDoubleStep ? Number(doubleStep) : null;
@@ -1218,7 +1327,7 @@ function buildRating(field) {
     starsGroup.className = "rating-stars-group";
 
     const starElements = [];
-    const count = Math.max(1, maxVal - minVal + 1);
+    const count = Math.min(Math.max(1, maxVal - minVal + 1), 20);
 
     function updateStars(val) {
         input.value = String(val);
@@ -1434,10 +1543,18 @@ function buildPayload(fields, form) {
 }
 
 function readFieldValue(field, input) {
-    if (field.type === "checkbox") {
+    if (field.type === "checkbox" || field.type === "toggle" || field.type === "boolean") {
         return input.checked;
     }
-    if (field.type === "number" || field.type === "counter" || field.type === "rating" || field.type === "timer") {
+    if (field.type === "multiselect") {
+        try {
+            const parsed = JSON.parse(input.value || "[]");
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+            return [];
+        }
+    }
+    if (field.type === "number" || field.type === "counter" || field.type === "rating" || field.type === "timer" || field.type === "slider" || field.type === "range") {
         return input.value === "" ? null : Number(input.value);
     }
     return input.value.trim();
@@ -1519,12 +1636,17 @@ function applyEntryToForm(entry, fields, form) {
             }
             return;
         }
-        if (field.type === "checkbox") {
+        if (field.type === "checkbox" || field.type === "toggle" || field.type === "boolean") {
             input.checked = Boolean(value);
             return;
         }
+        if (field.type === "multiselect") {
+            input.value = JSON.stringify(Array.isArray(value) ? value : []);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return;
+        }
         input.value = value;
-        if (field.type === "rating" || field.type === "timer") {
+        if (field.type === "rating" || field.type === "timer" || field.type === "slider" || field.type === "range" || field.type === "radio") {
             input.dispatchEvent(new Event("input", { bubbles: true }));
         }
     });
@@ -1546,12 +1668,26 @@ function clearFormFields(fields, form) {
             }
             return;
         }
-        if (field.type === "checkbox") {
+        if (field.type === "checkbox" || field.type === "toggle" || field.type === "boolean") {
             input.checked = false;
             return;
         }
-        input.value = (field.type === "rating" && field.min !== undefined && field.min !== null) ? String(field.min) : (field.type === "rating" ? "1" : "");
-        if (field.type === "rating" || field.type === "timer") {
+        if (field.type === "multiselect") {
+            input.value = "[]";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return;
+        }
+        if (field.type === "counter" || field.type === "slider" || field.type === "range") {
+            input.value = (field.min !== undefined && field.min !== null) ? String(field.min) : "0";
+        } else if (field.type === "rating") {
+            input.value = (field.min !== undefined && field.min !== null) ? String(field.min) : "1";
+        } else if (field.type === "radio") {
+            const firstOpt = (field.options || [])[0];
+            input.value = firstOpt && !field.required ? (typeof firstOpt === "string" ? firstOpt : (firstOpt.value ?? "")) : "";
+        } else {
+            input.value = "";
+        }
+        if (field.type === "rating" || field.type === "timer" || field.type === "slider" || field.type === "range" || field.type === "radio") {
             input.dispatchEvent(new Event("input", { bubbles: true }));
         }
     });
@@ -1654,19 +1790,27 @@ function fieldPoints(field, value) {
     const type = String(field.type || "").toLowerCase();
     const pointsPer = Number(field.pointsPer || 0);
 
-    if (type === "counter" || type === "number" || type === "rating") {
+    if (type === "counter" || type === "number" || type === "rating" || type === "slider" || type === "range" || type === "timer") {
         const number = Number(value) || 0;
         return number * pointsPer;
     }
 
-    if (type === "checkbox") {
+    if (type === "checkbox" || type === "toggle" || type === "boolean") {
         return value ? pointsPer : 0;
     }
 
-    if (type === "select") {
+    if (type === "select" || type === "radio") {
         const options = field.options || [];
         const match = options.find((option) => option.value === value || option.label === value);
         return match ? Number(match.points || 0) : 0;
+    }
+
+    if (type === "multiselect" && Array.isArray(value)) {
+        const options = field.options || [];
+        return value.reduce((sum, v) => {
+            const match = options.find((option) => option.value === v || option.label === v);
+            return sum + (match ? Number(match.points || 0) : 0);
+        }, 0);
     }
 
     return 0;

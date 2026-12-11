@@ -294,7 +294,7 @@ fun Route.configRoutes() {
                                     val newField = buildJsonObject {
                                         fo.entries.forEach { (k, v) ->
                                             if (k == "label") {
-                                                put(k, JsonObject(mapOf("en" to JsonPrimitive(v.toString().trim('"')))))
+                                                put(k, JsonObject(mapOf("en" to JsonPrimitive(if (v is JsonPrimitive && v !is kotlinx.serialization.json.JsonNull) v.content else ""))))
                                             } else {
                                                 put(k, v)
                                             }
@@ -366,7 +366,7 @@ fun Route.configRoutes() {
                                     val newField = buildJsonObject {
                                         fo.entries.forEach { (k, v) ->
                                             if (k == "label") {
-                                                put(k, JsonObject(mapOf("en" to JsonPrimitive(v.toString().trim('"')))))
+                                                put(k, JsonObject(mapOf("en" to JsonPrimitive(if (v is JsonPrimitive && v !is kotlinx.serialization.json.JsonNull) v.content else ""))))
                                             } else {
                                                 put(k, v)
                                             }
@@ -437,7 +437,7 @@ fun Route.configRoutes() {
                                     val newField = buildJsonObject {
                                         fo.entries.forEach { (k, v) ->
                                             if (k == "label") {
-                                                put(k, JsonObject(mapOf("en" to JsonPrimitive(v.toString().trim('"')))))
+                                                put(k, JsonObject(mapOf("en" to JsonPrimitive(if (v is JsonPrimitive && v !is kotlinx.serialization.json.JsonNull) v.content else ""))))
                                             } else {
                                                 put(k, v)
                                             }

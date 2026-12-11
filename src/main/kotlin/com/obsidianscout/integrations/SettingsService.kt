@@ -685,7 +685,7 @@ object SettingsService {
     /** Every team and program the automatic sync covers, with the effective settings it syncs with. */
     private fun autoSyncTeamSettings(): List<Triple<Int, String, ApiSettings>> {
         return readTransaction {
-            AppSettings.selectAll()
+            AppSettings.selectAll().where { AppSettings.teamNumber greaterEq 0 }
                 .map { Pair(it[AppSettings.teamNumber], it[AppSettings.program]) }
                 .distinct()
                 .mapNotNull { (teamNumber, program) ->

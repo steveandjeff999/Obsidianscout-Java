@@ -87,7 +87,19 @@ data class ScoutingField(
     val max: Int? = null,
     val step: Int? = null,
     val doubleStep: Int? = null,
-    val pointsPer: Double? = null
+    val pointsPer: Double? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val description: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val placeholder: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val defaultValue: JsonElement? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val mode: String? = null
 )
 
 @Serializable
@@ -155,7 +167,15 @@ object ConfigService {
                             val presetName = baseName.substring(0, lastDash)
                             val type = baseName.substring(lastDash + 1).lowercase()
                             if (type == "match" || type == "pit" || type == "qualitative") {
-                                val prog = if (presetName.startsWith("ftc", ignoreCase = true)) "FTC" else "FRC"
+                                val prog = when {
+                                    presetName.startsWith("ftc", ignoreCase = true) -> "FTC"
+                                    presetName.startsWith("frc", ignoreCase = true) -> "FRC"
+                                    else -> {
+                                        DefaultConfigs.selectAll()
+                                            .where { (DefaultConfigs.name eq presetName) and (DefaultConfigs.configType eq type) }
+                                            .firstOrNull()?.get(DefaultConfigs.program) ?: "FRC"
+                                    }
+                                }
 
                                 // If this preset was explicitly deleted via the Web UI, do not re-insert it and delete from disk!
                                 if (deletedPresets.contains(Triple(presetName.lowercase(), prog.uppercase(), type.lowercase()))) {
@@ -170,7 +190,7 @@ object ConfigService {
                                 val normalizedSourceJson = normalizeConfigJson(fileJson)
 
                                 val existing = DefaultConfigs
-                                    .selectAll().where { (DefaultConfigs.name eq presetName) and (DefaultConfigs.configType eq type) }
+                                    .selectAll().where { (DefaultConfigs.program eq prog) and (DefaultConfigs.name eq presetName) and (DefaultConfigs.configType eq type) }
                                     .firstOrNull()
 
                                 if (existing == null) {
@@ -334,8 +354,11 @@ object ConfigService {
         }
         val defaultRow = readTransaction {
             DefaultConfigs
-                .selectAll().where { (DefaultConfigs.name eq presetName) and (DefaultConfigs.configType eq targetType) }
+                .selectAll().where { (DefaultConfigs.program eq program) and (DefaultConfigs.name eq presetName) and (DefaultConfigs.configType eq targetType) }
                 .firstOrNull()
+                ?: DefaultConfigs
+                    .selectAll().where { (DefaultConfigs.name eq presetName) and (DefaultConfigs.configType eq targetType) }
+                    .firstOrNull()
         } ?: throw IllegalArgumentException("Default configuration preset '$presetName' of type '$targetType' not found")
 
         if (defaultRow[DefaultConfigs.program] != program) {
@@ -401,7 +424,19 @@ object ConfigService {
                 "qual", "qualitative" -> "qualitative"
                 else -> configType.lowercase()
             }
-            val filePath = defaultsDir.resolve("$name-$targetType.json")
+            val hasCrossProgramCollision = readTransaction {
+                DefaultConfigs.selectAll().where {
+                    (DefaultConfigs.name eq name) and
+                        (DefaultConfigs.configType eq targetType) and
+                        (DefaultConfigs.program neq program)
+                }.any()
+            }
+            val diskBaseName = if (hasCrossProgramCollision && !name.startsWith(program, ignoreCase = true)) {
+                "${program.lowercase()}_$name"
+            } else {
+                name
+            }
+            val filePath = defaultsDir.resolve("$diskBaseName-$targetType.json")
             com.obsidianscout.utils.SafeFileUtils.atomicWriteString(filePath, jsonText.trim() + "\n")
 
             if (isDefault && program.equals("FRC", ignoreCase = true)) {
@@ -710,8 +745,9 @@ object ConfigService {
 
                 // Delete local file immediately on this server
                 try {
-                    val filePath = getDefaultsDirectory().resolve("$name-$type.json")
-                    Files.deleteIfExists(filePath)
+                    val defaultsDir = getDefaultsDirectory()
+                    Files.deleteIfExists(defaultsDir.resolve("$name-$type.json"))
+                    Files.deleteIfExists(defaultsDir.resolve("${prog.lowercase()}_$name-$type.json"))
                     consoleLog.info("[ConfigService] Deleted default config file on local disk: $name-$type.json")
                 } catch (e: Exception) {
                     consoleLog.warn("[ConfigService] Warning deleting local preset file: ${e.message}")
@@ -773,6 +809,7 @@ object ConfigService {
     fun updateConfig(teamNumber: Int, program: String = "FRC", newJson: String): ScoutingConfig {
         val normalizedJson = normalizeConfigJson(newJson)
         val parsed = JsonSupport.json.decodeFromString<ScoutingConfig>(normalizedJson)
+        validateConfigStructure(parsed)
         transaction {
 
             val row = ScoutingConfigs
@@ -846,6 +883,7 @@ object ConfigService {
     fun updatePitConfig(teamNumber: Int, program: String = "FRC", newJson: String): ScoutingConfig {
         val normalizedJson = normalizeConfigJson(newJson)
         val parsed = JsonSupport.json.decodeFromString<ScoutingConfig>(normalizedJson)
+        validateConfigStructure(parsed)
         transaction {
 
             val row = PitScoutingConfigs
@@ -919,6 +957,7 @@ object ConfigService {
     fun updateQualitativeConfig(teamNumber: Int, program: String = "FRC", newJson: String): ScoutingConfig {
         val normalizedJson = normalizeConfigJson(newJson)
         val parsed = JsonSupport.json.decodeFromString<ScoutingConfig>(normalizedJson)
+        validateConfigStructure(parsed)
         transaction {
 
             val row = QualitativeScoutingConfigs
@@ -1031,7 +1070,7 @@ object ConfigService {
                 ScoutingField(
                     id = "notes",
                     label = "Notes",
-                    type = "text"
+                    type = "textarea"
                 )
             ),
             analytics = listOf(
@@ -1079,7 +1118,7 @@ object ConfigService {
                 ScoutingField(
                     id = "teamName",
                     label = "Team Name",
-                    type = "text"
+                    type = "textarea"
                 ),
                 ScoutingField(
                     id = "driveTrain",
@@ -1216,22 +1255,44 @@ object ConfigService {
     }
 
     private fun extractStringLabel(labelElement: JsonElement?): String {
-        if (labelElement == null) return ""
+        if (labelElement == null || labelElement is JsonNull) return ""
         if (labelElement is JsonPrimitive) {
             return labelElement.content
         }
         if (labelElement is JsonObject) {
             val enLabel = labelElement["en"]
-            if (enLabel is JsonPrimitive) {
+            if (enLabel is JsonPrimitive && enLabel !is JsonNull) {
                 return enLabel.content
             }
             for (value in labelElement.values) {
-                if (value is JsonPrimitive) {
+                if (value is JsonPrimitive && value !is JsonNull) {
                     return value.content
                 }
             }
         }
         return ""
+    }
+
+    internal fun validateConfigStructure(config: ScoutingConfig) {
+        val seenIds = mutableSetOf<String>()
+        for (field in config.fields) {
+            val id = field.id.trim()
+            if (id.isEmpty()) {
+                throw IllegalArgumentException("Config field id cannot be blank.")
+            }
+            if (!seenIds.add(id)) {
+                throw IllegalArgumentException("Duplicate config field id '$id'.")
+            }
+            if (field.min != null && field.max != null && field.min > field.max) {
+                throw IllegalArgumentException("Field '$id' has min (${field.min}) > max (${field.max}).")
+            }
+            if (field.step != null && field.step <= 0) {
+                throw IllegalArgumentException("Field '$id' has invalid step (${field.step}); must be > 0.")
+            }
+            if (field.doubleStep != null && field.doubleStep <= 0) {
+                throw IllegalArgumentException("Field '$id' has invalid doubleStep (${field.doubleStep}); must be > 0.")
+            }
+        }
     }
 
     internal fun normalizeConfigJson(text: String): String {
@@ -1244,10 +1305,11 @@ object ConfigService {
 
             val originalLabel = fieldObj["label"]
             val normalizedLabelStr = extractStringLabel(originalLabel)
-            val labelChanged = originalLabel !is JsonPrimitive || originalLabel.content != normalizedLabelStr
+            val labelChanged = originalLabel !is JsonPrimitive || originalLabel is JsonNull || originalLabel.content != normalizedLabelStr
 
-            // Phase migration: general or blank -> teleop
-            val originalPhase = (fieldObj["phase"] as? JsonPrimitive)?.content
+            // Phase migration: general or blank -> teleop (leave null/absent alone)
+            val phaseElem = fieldObj["phase"] as? JsonPrimitive
+            val originalPhase = if (phaseElem != null && phaseElem !is JsonNull) phaseElem.content else null
             var phaseChanged = false
             var finalPhase = originalPhase
             if (originalPhase != null && (originalPhase.equals("general", ignoreCase = true) || originalPhase.isBlank())) {
@@ -1260,6 +1322,7 @@ object ConfigService {
             val transformedOptions = options?.map { option ->
                 when (option) {
                     is JsonPrimitive -> {
+                        if (option is JsonNull) return@map option
                         optionsChanged = true
                         val value = option.content
                         JsonObject(
@@ -1273,16 +1336,18 @@ object ConfigService {
                     is JsonObject -> {
                         val originalOptLabel = option["label"]
                         val normalizedOptLabelStr = extractStringLabel(originalOptLabel)
-                        val optLabelChanged = originalOptLabel !is JsonPrimitive || originalOptLabel.content != normalizedOptLabelStr
+                        val optLabelChanged = originalOptLabel !is JsonPrimitive || originalOptLabel is JsonNull || originalOptLabel.content != normalizedOptLabelStr
 
-                        val value = (option["value"] as? JsonPrimitive)?.content
-                        val pointsRaw = (option["points"] as? JsonPrimitive)?.content
+                        val valPrim = option["value"] as? JsonPrimitive
+                        val value = if (valPrim != null && valPrim !is JsonNull) valPrim.content else null
+                        val ptsPrim = option["points"] as? JsonPrimitive
+                        val pointsRaw = if (ptsPrim != null && ptsPrim !is JsonNull) ptsPrim.content else null
                         val points = pointsRaw?.toDoubleOrNull() ?: 0.0
 
                         val finalLabel = if (normalizedOptLabelStr.isNotEmpty()) normalizedOptLabelStr else (value ?: "")
                         val finalValue = value ?: normalizedOptLabelStr
 
-                        val needsUpdate = optLabelChanged || value == null || option["points"] == null
+                        val needsUpdate = optLabelChanged || value == null || option["points"] == null || option["points"] is JsonNull
                         if (needsUpdate) {
                             optionsChanged = true
                         }

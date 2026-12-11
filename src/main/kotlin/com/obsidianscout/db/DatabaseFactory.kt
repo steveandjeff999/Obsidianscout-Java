@@ -261,9 +261,10 @@ object DatabaseFactory {
         val isCockroachEngine = isCockroach || engineType == "cockroach"
         this.isCockroach = isCockroachEngine
 
-        ensureJdbcDriverLoaded(config.type)
+        ensureJdbcDriverLoaded(if (isCockroachEngine) "cockroach" else config.type)
 
-        if (engineType == "postgres") {
+        val hasExplicitPostgresUrl = config.url.isNotBlank() || config.postgres.url.isNotBlank()
+        if ((engineType == "postgres" || engineType == "postgresql") && !isCockroachEngine && !hasExplicitPostgresUrl) {
             ensurePostgresDatabaseExists(config)
         }
 
@@ -271,9 +272,9 @@ object DatabaseFactory {
         this.isPostgresCompatible = isPostgresCompatible
 
         val hikariConfig = HikariConfig().apply {
-            val jdbcUrl = when {
-                isPostgresCompatible -> buildPostgresOrCockroachUrl(config)
-                else -> buildSqliteUrl(config)
+            val (jdbcUrl, urlUser, urlPass) = when {
+                isPostgresCompatible -> buildPostgresOrCockroachUrlWithCreds(config, isCockroachEngine)
+                else -> Triple(buildSqliteUrl(config), null, null)
             }
             this.jdbcUrl = jdbcUrl
             driverClassName = if (isPostgresCompatible) {
@@ -295,7 +296,9 @@ object DatabaseFactory {
                 maxLifetime = 1_800_000L
                 keepaliveTime = 120_000L
                 isAutoCommit = true
-                val (user, pass) = getCredentials(config)
+                val (cfgUser, cfgPass) = getCredentials(config, isCockroachEngine)
+                val user = urlUser ?: cfgUser
+                val pass = urlPass ?: cfgPass
                 if (!user.isNullOrBlank()) username = user
                 if (!pass.isNullOrBlank()) password = pass
                 transactionIsolation = "TRANSACTION_READ_COMMITTED"
@@ -346,10 +349,10 @@ object DatabaseFactory {
 
         // Run the INT->UUID migration if the database still has the old schema
         if (runMigration) {
-            migrateIntToUuidIfNeeded(config, isCockroach)
+            migrateIntToUuidIfNeeded(config, isCockroachEngine)
             dropOldIndicesIfNeeded(dataSource)
 
-            if (isCockroach) {
+            if (isCockroachEngine) {
                 consoleLog.info("[Database] Executing raw DDL schema creation for CockroachDB...")
                 dataSource.connection.use { conn ->
                     conn.autoCommit = true
@@ -1543,15 +1546,13 @@ object DatabaseFactory {
         } catch (_: Exception) {}
     }
 
-    private fun getCredentials(config: DatabaseConfig): Pair<String?, String?> {
-        val type = config.type.lowercase()
-        return when (type) {
-            "cockroach" -> {
-                val user = if (config.cockroach.user.isNotBlank()) config.cockroach.user else config.postgres.user
-                val pass = if (config.cockroach.password.isNotBlank()) config.cockroach.password else config.postgres.password
-                Pair(user, pass)
-            }
-            else -> Pair(config.postgres.user, config.postgres.password)
+    private fun getCredentials(config: DatabaseConfig, isCockroachEngine: Boolean = config.type.equals("cockroach", ignoreCase = true)): Pair<String?, String?> {
+        return if (isCockroachEngine) {
+            val user = if (config.cockroach.user.isNotBlank()) config.cockroach.user else config.postgres.user
+            // Never fall back to postgres.password when cockroach.password is blank (insecure CockroachDB uses no password).
+            Pair(user, config.cockroach.password)
+        } else {
+            Pair(config.postgres.user, config.postgres.password)
         }
     }
 
@@ -1562,38 +1563,57 @@ object DatabaseFactory {
         return "jdbc:sqlite:${filePath.toString()}?journal_mode=WAL&busy_timeout=10000&synchronous=$syncMode"
     }
 
-    private fun buildPostgresOrCockroachUrl(config: DatabaseConfig): String {
+    internal fun buildPostgresOrCockroachUrlWithCreds(
+        config: DatabaseConfig,
+        isCockroachEngine: Boolean = config.type.equals("cockroach", ignoreCase = true)
+    ): Triple<String, String?, String?> {
         // 1. Direct custom URL takes priority if provided
         val explicitUrl = when {
             config.url.isNotBlank() -> config.url.trim()
-            config.type.lowercase() == "cockroach" && config.cockroach.url.isNotBlank() -> config.cockroach.url.trim()
+            isCockroachEngine && config.cockroach.url.isNotBlank() -> config.cockroach.url.trim()
             config.postgres.url.isNotBlank() -> config.postgres.url.trim()
             else -> ""
         }
         if (explicitUrl.isNotBlank()) {
-            val normalized = if (explicitUrl.startsWith("jdbc:", ignoreCase = true)) {
-                explicitUrl
-            } else if (explicitUrl.startsWith("postgresql://", ignoreCase = true) || explicitUrl.startsWith("postgres://", ignoreCase = true)) {
-                "jdbc:$explicitUrl"
-            } else {
-                explicitUrl
+            val withoutJdbc = if (explicitUrl.startsWith("jdbc:", ignoreCase = true)) explicitUrl.substring(5) else explicitUrl
+            if (withoutJdbc.startsWith("postgresql://", ignoreCase = true) || withoutJdbc.startsWith("postgres://", ignoreCase = true)) {
+                try {
+                    val uri = java.net.URI(withoutJdbc)
+                    val userInfo = uri.rawUserInfo
+                    if (!userInfo.isNullOrBlank()) {
+                        val parts = userInfo.split(":", limit = 2)
+                        val decodedUser = java.net.URLDecoder.decode(parts[0], "UTF-8")
+                        val decodedPass = if (parts.size > 1) java.net.URLDecoder.decode(parts[1], "UTF-8") else null
+                        val cleanAuthority = buildString {
+                            append(uri.host ?: "")
+                            if (uri.port != -1) append(":${uri.port}")
+                        }
+                        val cleanPath = uri.rawPath ?: ""
+                        val cleanQuery = uri.rawQuery?.let { "?$it" } ?: ""
+                        val cleanJdbc = "jdbc:postgresql://$cleanAuthority$cleanPath$cleanQuery"
+                        return Triple(cleanJdbc, decodedUser, decodedPass)
+                    }
+                } catch (_: Exception) {
+                    // Fall through to simple prefix normalization
+                }
+                return Triple("jdbc:$withoutJdbc", null, null)
             }
-            return normalized
+            val normalized = if (explicitUrl.startsWith("jdbc:", ignoreCase = true)) explicitUrl else "jdbc:$explicitUrl"
+            return Triple(normalized, null, null)
         }
 
         // 2. Build URL from component fields
-        val isCockroach = config.type.lowercase() == "cockroach"
-        val host = if (isCockroach && config.cockroach.host.isNotBlank() && config.cockroach.host != "localhost") {
+        val host = if (isCockroachEngine && config.cockroach.host.isNotBlank() && config.cockroach.host != "localhost") {
             config.cockroach.host
-        } else if (isCockroach && config.postgres.host.isNotBlank() && config.postgres.host != "localhost") {
+        } else if (isCockroachEngine && config.postgres.host.isNotBlank() && config.postgres.host != "localhost") {
             config.postgres.host
-        } else if (isCockroach) {
+        } else if (isCockroachEngine) {
             config.cockroach.host
         } else {
             config.postgres.host
         }
 
-        val port = if (isCockroach) {
+        val port = if (isCockroachEngine) {
             if (config.cockroach.port != 26257 && config.cockroach.port != 0) config.cockroach.port
             else if (config.postgres.port != 5432 && config.postgres.port != 0) config.postgres.port
             else config.cockroach.port
@@ -1601,14 +1621,17 @@ object DatabaseFactory {
             config.postgres.port
         }
 
-        val database = if (isCockroach && config.cockroach.database.isNotBlank()) config.cockroach.database else config.postgres.database
-        val ssl = if (isCockroach) config.cockroach.ssl || config.postgres.ssl else config.postgres.ssl
+        val database = if (isCockroachEngine && config.cockroach.database.isNotBlank()) config.cockroach.database else config.postgres.database
+        val ssl = if (isCockroachEngine) config.cockroach.ssl || config.postgres.ssl else config.postgres.ssl
 
         val hostPart = if (host.contains(",") || host.contains(":")) host else "$host:$port"
         val base = "jdbc:postgresql://$hostPart/$database"
         val sslMode = if (ssl) "sslmode=require" else "sslmode=disable"
-        return "$base?$sslMode&reWriteBatchedInserts=true&connectTimeout=5&tcpKeepAlive=true"
+        return Triple("$base?$sslMode&reWriteBatchedInserts=true&connectTimeout=5&tcpKeepAlive=true", null, null)
     }
+
+    private fun buildPostgresOrCockroachUrl(config: DatabaseConfig): String =
+        buildPostgresOrCockroachUrlWithCreds(config).first
 
     private fun buildPostgresUrl(config: DatabaseConfig): String = buildPostgresOrCockroachUrl(config)
 

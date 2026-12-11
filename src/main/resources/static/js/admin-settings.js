@@ -2925,6 +2925,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             type: canonicalType,
             required: (canonicalType === "text" || canonicalType === "section") ? false : !!field.required
         };
+
+        if (typeof field.description === "string" && field.description.trim() !== "") {
+            cleaned.description = field.description.trim();
+        }
+        if (typeof field.placeholder === "string" && field.placeholder.trim() !== "") {
+            cleaned.placeholder = field.placeholder.trim();
+        }
+        if (field.defaultValue !== undefined && field.defaultValue !== null) {
+            cleaned.defaultValue = field.defaultValue;
+        }
+        if (canonicalType === "timer" && typeof field.mode === "string" && field.mode.trim() !== "") {
+            cleaned.mode = field.mode.trim();
+        }
         
         const type = cleaned.type;
 

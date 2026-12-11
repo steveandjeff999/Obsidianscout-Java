@@ -149,15 +149,16 @@ object RedisClusterCoordinator {
         }
 
         // 1. Upfront Port Resolution:
-        // Use running port, or an existing Redis on DEFAULT_PORT if peers can reach it, otherwise probe loopback
+        // Use running port, or an existing Redis on configured port if peers can reach it, otherwise probe loopback
+        val configuredPort = appConfig.redis.port.takeIf { it in 1..65535 } ?: DEFAULT_PORT
         val targetPort = if (orchestrator.isAlive() || orchestrator.isExternalRunning) {
             localPort
-        } else if (onTailnet && isLocalPortOpen(DEFAULT_PORT) && orchestrator.isRedisReachable(myIp, DEFAULT_PORT, getEffectivePassword())) {
+        } else if (onTailnet && isLocalPortOpen(configuredPort) && orchestrator.isRedisReachable(myIp, configuredPort, getEffectivePassword())) {
             orchestrator.markExternalRunning(true)
-            localPort = DEFAULT_PORT
-            DEFAULT_PORT
+            localPort = configuredPort
+            configuredPort
         } else {
-            findAvailablePort(DEFAULT_PORT).also { localPort = it }
+            findAvailablePort(configuredPort).also { localPort = it }
         }
         val myEndpoint = "$myIp:$targetPort"
 
@@ -245,8 +246,9 @@ object RedisClusterCoordinator {
 
         val parts = activeEndpoint!!.split(":")
         val masterHost = parts[0]
-        val masterPort = parts.getOrNull(1)?.toIntOrNull() ?: DEFAULT_PORT
-        val replicaPort = findAvailablePort(DEFAULT_PORT + 1)
+        val configuredPort = appConfig.redis.port.takeIf { it in 1..65535 } ?: DEFAULT_PORT
+        val masterPort = parts.getOrNull(1)?.toIntOrNull() ?: configuredPort
+        val replicaPort = findAvailablePort((configuredPort + 1).coerceAtMost(65535))
         localPort = replicaPort
         replicaStartedAtMs = now
         // Pass myIp so replica binds to Tailscale IP, ready for immediate promotion without restart
@@ -299,25 +301,32 @@ object RedisClusterCoordinator {
 
     private fun becomeHost(myIp: String, port: Int) {
         log.info("[RedisClusterCoordinator] Node elected REDIS HOST on endpoint {}:{}", myIp, port)
-        isHost = true
-        resetReplicaBackoff()
-        activeEndpoint = "$myIp:$port"
-        val assessment = RedisMemoryAutoSizer.calculateOptimalMaxMemory(appConfig.redis)
-        val pwd = getEffectivePassword()
+        try {
+            val assessment = RedisMemoryAutoSizer.calculateOptimalMaxMemory(appConfig.redis)
+            val pwd = getEffectivePassword()
 
-        if (orchestrator.isAlive()) {
-            orchestrator.promoteToMaster(myIp, assessment.recommendedRedisMb * 1024 * 1024, pwd)
-        } else {
-            orchestrator.startMaster(myIp, port, assessment.recommendedRedisMb * 1024 * 1024, pwd)
-        }
+            if (orchestrator.isAlive()) {
+                orchestrator.promoteToMaster(myIp, assessment.recommendedRedisMb * 1024 * 1024, pwd)
+            } else {
+                orchestrator.startMaster(myIp, port, assessment.recommendedRedisMb * 1024 * 1024, pwd)
+            }
 
-        // Wait up to 3 seconds for Redis process to become responsive
-        waitForPortReady("127.0.0.1", port, 3000L)
+            isHost = true
+            resetReplicaBackoff()
+            activeEndpoint = "$myIp:$port"
 
-        updatePool("127.0.0.1", port)
-        verifyConnection()
-        if (isReady) {
-            RedisPubSubListener.start("127.0.0.1", port, pwd)
+            // Wait up to 3 seconds for Redis process to become responsive
+            waitForPortReady("127.0.0.1", port, 3000L)
+
+            updatePool("127.0.0.1", port)
+            verifyConnection()
+            if (isReady) {
+                RedisPubSubListener.start("127.0.0.1", port, pwd)
+            }
+        } catch (e: Exception) {
+            isHost = false
+            activeEndpoint = null
+            log.error("[RedisClusterCoordinator] Failed to become Redis host: ${e.message}", e)
         }
     }
 
