@@ -145,4 +145,23 @@ class AnalyticsServiceTest {
         val totalScoreWidget = response.widgets.firstOrNull { it.id == "totalScore" }
         assertEquals(46.0, totalScoreWidget?.value)
     }
+
+    @Test
+    fun testMergePrescoutEntriesExcludesOtherEventRegularEntries() {
+        val currentEventEntry = sampleEntries[0].copy(id = "curr-1", eventKey = "2026curr")
+        val otherEventEntry = sampleEntries[1].copy(id = "other-1", eventKey = "2026other")
+        val prescoutEntry = sampleEntries[0].copy(id = "pre-1", eventKey = "2026pre", isPrescout = true)
+
+        val merged = AnalyticsService.mergePrescoutEntries(
+            currentEventEntries = listOf(currentEventEntry, otherEventEntry),
+            prescoutEntries = listOf(prescoutEntry),
+            currentEventKey = "2026CURR",
+            forceUsePrescout = false
+        )
+
+        val ids = merged.map { it.id }
+        assertTrue(ids.contains("curr-1"))
+        assertTrue(ids.contains("pre-1"))
+        assertTrue(!ids.contains("other-1"), "Regular entries from non-current events must be excluded")
+    }
 }

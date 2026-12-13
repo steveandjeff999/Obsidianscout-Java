@@ -184,9 +184,9 @@ object EventTeamCanonical {
      * instead of scanning the events table once per synced event (about 1,500 times for an FTC season).
      * Each target is (synced key, year, code). Must run inside a transaction.
      */
-    fun adoptManualEventsInto(targets: List<Triple<String, Int, String?>>) {
+    fun adoptManualEventsInto(targets: List<Triple<String, Int, String?>>, program: String? = null) {
         if (targets.isEmpty()) return
-        TeamCacheOverrideService.adoptOwnEvents(targets)
+        TeamCacheOverrideService.adoptOwnEvents(targets, program)
         val manuals = ApiEvents.selectAll().where { ApiEvents.dataJson like "%\"manual\":true%" }.toList()
             .filter { isManualEvent(it) }
         if (manuals.isEmpty()) return

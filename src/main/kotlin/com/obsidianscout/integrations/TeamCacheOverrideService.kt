@@ -754,10 +754,11 @@ object TeamCacheOverrideService {
      * hangs on that key. Each team moves only its own data. After this the read rule in [effectivePatch] does the rest,
      * for this sync and every later one.
      */
-    fun adoptOwnEvents(targets: List<Triple<String, Int, String?>>) {
+    fun adoptOwnEvents(targets: List<Triple<String, Int, String?>>, program: String? = null) {
         if (targets.isEmpty()) return
         val own = TeamCacheOverrides.selectAll().where {
-            (TeamCacheOverrides.kind eq KIND_EVENT) and (TeamCacheOverrides.created eq true) and (TeamCacheOverrides.removed eq false)
+            val base = (TeamCacheOverrides.kind eq KIND_EVENT) and (TeamCacheOverrides.created eq true) and (TeamCacheOverrides.removed eq false)
+            if (program != null) base and (TeamCacheOverrides.program eq program) else base
         }.toList()
         own.forEach { row ->
             val override = toOverride(row)

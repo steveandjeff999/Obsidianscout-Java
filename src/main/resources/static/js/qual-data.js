@@ -385,8 +385,10 @@ function renderTeamDetail(state, ui) {
         empty.textContent = t('qual_data.no_match_records', "No match records available for this team under current filters.");
         matchGroup.appendChild(empty);
     } else {
+        const showEvent = state.selectedEvent === "all" || !state.selectedEvent;
         byMatch.forEach((item) => {
-            const line = `${item.matchLabel} | ${formatTimestamp(item.createdAt)} | ${metric.label}: ${formatNumeric(item.metricValue)}`;
+            const evPrefix = showEvent && item.eventLabel ? `${item.eventLabel} | ` : "";
+            const line = `${evPrefix}${item.matchLabel} | ${formatTimestamp(item.createdAt)} | ${metric.label}: ${formatNumeric(item.metricValue)}`;
             matchGroup.appendChild(buildDetailItem("Entry", line));
         });
     }
@@ -413,6 +415,9 @@ function renderTeamDetail(state, ui) {
 
 function renderEntrySection(state, ui) {
     const entries = sortEntries(entriesForTeam(state, state.selectedTeam), state);
+    const showEvent = state.selectedEvent === "all" || !state.selectedEvent;
+    const thEvent = document.getElementById("th-qual-data-event");
+    if (thEvent) thEvent.style.display = showEvent ? "" : "none";
     ui.entryBody.innerHTML = "";
     ui.entryCount.textContent = `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`;
 
@@ -427,7 +432,7 @@ function renderEntrySection(state, ui) {
 
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 5;
+        cell.colSpan = showEvent ? 6 : 5;
         cell.textContent = t('qual_data.no_entries_selected_team', "No entries for the selected team.");
         row.appendChild(cell);
         ui.entryBody.appendChild(row);
@@ -461,6 +466,13 @@ function renderEntrySection(state, ui) {
             tdTeam.appendChild(warnSpan);
         }
         row.appendChild(tdTeam);
+
+        if (showEvent) {
+            const eventLabel = entry.isPrescout
+                ? (entry.rawEventKey ? `Prescout (${entry.rawEventKey})` : "Prescout")
+                : (entry.eventKey || "--");
+            appendCell(row, eventLabel);
+        }
 
         appendCell(row, matchLabel(entry));
         appendCell(row, formatMetricValue(metric, entry));
@@ -874,6 +886,9 @@ function buildByMatchRows(state, teamNumber) {
             return parseTime(b.createdAt) - parseTime(a.createdAt);
         })
         .map((entry) => ({
+            eventLabel: entry.isPrescout
+                ? (entry.rawEventKey ? `Prescout (${entry.rawEventKey})` : "Prescout")
+                : (entry.eventKey || "--"),
             matchLabel: matchLabel(entry),
             metricValue: metricValue(metric, entry),
             createdAt: entry.createdAt

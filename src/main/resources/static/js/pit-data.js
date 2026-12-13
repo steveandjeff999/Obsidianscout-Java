@@ -106,7 +106,7 @@ function initControls(state) {
     state.events.forEach((event) => {
         const option = document.createElement("option");
         option.value = event.eventKey;
-        option.textContent = `${event.name} (${event.eventKey})`;
+        option.textContent = event.eventKey ? `${event.name} (${event.eventKey})` : event.name;
         option.selected = event.eventKey === state.eventKey;
         eventFilter.appendChild(option);
     });
@@ -193,10 +193,14 @@ function renderTable(state) {
     status.textContent = summarizeFilters(state, rows.length);
     body.innerHTML = "";
 
+    const showEvent = !state.eventKey;
+    const thEvent = document.getElementById("th-pit-data-event");
+    if (thEvent) thEvent.style.display = showEvent ? "" : "none";
+
     if (!rows.length) {
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 4;
+        cell.colSpan = showEvent ? 5 : 4;
         cell.textContent = (window.Obsidianscout && typeof Obsidianscout.t === 'function') ? Obsidianscout.t('pitdata.no_teams_match','No teams match the current filters.') : 'No teams match the current filters.';
         row.appendChild(cell);
         body.appendChild(row);
@@ -224,6 +228,15 @@ function renderTable(state) {
             tdTeam.appendChild(warnSpan);
         }
         row.appendChild(tdTeam);
+
+        if (showEvent) {
+            const eventLabel = rowData.entry
+                ? (rowData.entry.isPrescout
+                    ? (rowData.entry.rawEventKey ? `Prescout (${rowData.entry.rawEventKey})` : "Prescout")
+                    : (rowData.entry.eventKey || "--"))
+                : "--";
+            appendCell(row, eventLabel);
+        }
 
         appendStatusCell(row, (window.Obsidianscout && typeof Obsidianscout.t === 'function') ? (rowData.entry ? Obsidianscout.t('scouted','Scouted') : Obsidianscout.t('missing','Missing')) : (rowData.entry ? 'Scouted' : 'Missing'), Boolean(rowData.entry));
         appendCell(row, rowData.entry ? formatDateTime(rowData.entry.createdAt) : "--");
@@ -341,6 +354,23 @@ function renderDetail(state) {
         detail.appendChild(notice);
         return;
     }
+
+    const metaGroup = document.createElement("div");
+    metaGroup.className = "pit-detail-group";
+    const eventItem = document.createElement("div");
+    eventItem.className = "pit-detail-item";
+    const eventLabel = document.createElement("span");
+    eventLabel.className = "pit-detail-label";
+    eventLabel.textContent = "Event";
+    const eventVal = document.createElement("span");
+    eventVal.className = "pit-detail-value";
+    eventVal.textContent = selected.entry.isPrescout
+        ? (selected.entry.rawEventKey ? `Prescout (${selected.entry.rawEventKey})` : "Prescout")
+        : (selected.entry.eventKey || "--");
+    eventItem.appendChild(eventLabel);
+    eventItem.appendChild(eventVal);
+    metaGroup.appendChild(eventItem);
+    detail.appendChild(metaGroup);
 
     const groups = groupFields(state.config.fields || []);
     groups.forEach((group) => {

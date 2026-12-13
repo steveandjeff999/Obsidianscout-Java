@@ -115,19 +115,35 @@ fun Route.analyticsRoutes() {
                 get {
                     val session = call.requireSession()
                     val forcePrescout = call.request.queryParameters["usePrescout"]?.toBoolean() ?: false
-                    val response = com.obsidianscout.cache.DataCache.getOrCompute("analytics", com.obsidianscout.cache.DataCache.scope(session), forcePrescout) {
+                    val requestedEventKey = call.request.queryParameters["eventKey"]?.trim()?.ifBlank { null }
+                    val settings = AllianceService.getEffectiveSettings(session.teamNumber, session.program)
+                    val targetEventKey = requestedEventKey ?: settings.resolvedEventKey().trim()
+                    val response = com.obsidianscout.cache.DataCache.getOrCompute("analytics", com.obsidianscout.cache.DataCache.scope(session), targetEventKey.lowercase(), forcePrescout) {
                         val config = ConfigService.getConfig(session.teamNumber, session.program)
 
-                        val regularEntries = ScoutingService.listEntries(session, includePrescout = false)
-                        val prescoutEntries = ScoutingService.listEntries(session, includePrescout = true).filter { it.isPrescout }
-
-                        val settings = AllianceService.getEffectiveSettings(session.teamNumber, session.program)
-                        val currentEventKey = settings.resolvedEventKey()
+                        val regularEntries = ScoutingService.listEntries(
+                            session,
+                            includePrescout = false,
+                            eventKey = targetEventKey.ifBlank { null }
+                        )
+                        val allPrescout = ScoutingService.listPrescoutEntries(session)
+                        val prescoutEntries = if (targetEventKey.isNotBlank()) {
+                            val eventTeams = (
+                                regularEntries.mapNotNull { it.targetTeamNumber } +
+                                IntegrationService.listTeams(targetEventKey, session).map { it.teamNumber }
+                            ).toSet()
+                            allPrescout.filter { entry ->
+                                entry.eventKey.equals(targetEventKey, ignoreCase = true) ||
+                                    (eventTeams.isNotEmpty() && entry.targetTeamNumber != null && eventTeams.contains(entry.targetTeamNumber))
+                            }
+                        } else {
+                            allPrescout
+                        }
 
                         val mergedEntries = AnalyticsService.mergePrescoutEntries(
                             regularEntries,
                             prescoutEntries,
-                            currentEventKey,
+                            targetEventKey,
                             forcePrescout
                         )
 

@@ -76,7 +76,7 @@ object ScoutingService {
                 query.andWhere { ScoutingEntries.isPrescout eq false }
             }
             if (!eventKey.isNullOrBlank()) {
-                query.andWhere { ScoutingEntries.eventKey eq eventKey.trim() }
+                query.andWhere { ScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase() }
             }
             if (session.role != UserRole.SUPERADMIN) {
                 val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
@@ -92,7 +92,7 @@ object ScoutingService {
             val query = ScoutingEntries.selectAll()
             query.andWhere { (ScoutingEntries.program eq session.program) and (ScoutingEntries.isPrescout eq true) }
             if (!eventKey.isNullOrBlank()) {
-                query.andWhere { ScoutingEntries.eventKey eq eventKey.trim() }
+                query.andWhere { ScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase() }
             }
             if (session.role != UserRole.SUPERADMIN) {
                 val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)

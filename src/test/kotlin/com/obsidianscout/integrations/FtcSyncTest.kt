@@ -93,4 +93,26 @@ class FtcSyncTest {
         assertEquals("Robo Raiders", resolved.nickname)
         assertEquals("TX", resolved.state)
     }
+
+    @Test
+    fun testBuildMatchesParsesScheduledAndActualTimes() {
+        val scoutPlayed = json("""{"id":1,"matchNum":1,"series":1,"tournamentLevel":"Quals","hasBeenPlayed":true,"scheduledStartTime":"2026-02-14T18:15:00.000Z","actualStartTime":"2026-02-14T18:19:15.000Z","teams":[{"teamNumber":100,"alliance":"Red","station":"One"},{"teamNumber":200,"alliance":"Blue","station":"One"}],"scores":{"red":{"totalPoints":120},"blue":{"totalPoints":95}}}""")
+        val scoutUnplayed = json("""{"id":2,"matchNum":2,"series":1,"tournamentLevel":"Quals","hasBeenPlayed":false,"scheduledStartTime":"2026-02-14T18:25:00.000Z","actualStartTime":null,"teams":[{"teamNumber":100,"alliance":"Red","station":"One"},{"teamNumber":200,"alliance":"Blue","station":"One"}],"scores":null}""")
+        val firstSched = json("""{"description":"Qualification 3","tournamentLevel":"QUALIFICATION","series":0,"matchNumber":3,"startTime":"2026-02-14T12:35:00","teams":[{"teamNumber":100,"station":"Red1"},{"teamNumber":200,"station":"Blue1"}]}""")
+
+        val matches = FtcIntegrationService.buildMatches(
+            "2026ustxcmp",
+            listOf(scoutPlayed, scoutUnplayed),
+            listOf(firstSched),
+            java.time.ZoneId.of("America/Chicago")
+        )
+        assertEquals(3, matches.size)
+        assertEquals(java.time.Instant.parse("2026-02-14T18:15:00Z").epochSecond, matches[0].scheduledTime)
+        assertEquals(java.time.Instant.parse("2026-02-14T18:19:15Z").epochSecond, matches[0].actualTime)
+        assertEquals(java.time.Instant.parse("2026-02-14T18:25:00Z").epochSecond, matches[1].scheduledTime)
+        assertEquals(null, matches[1].actualTime)
+        // America/Chicago in Feb is CST (UTC-6): 12:35 local -> 18:35 UTC
+        assertEquals(java.time.Instant.parse("2026-02-14T18:35:00Z").epochSecond, matches[2].scheduledTime)
+        assertEquals(null, matches[2].actualTime)
+    }
 }

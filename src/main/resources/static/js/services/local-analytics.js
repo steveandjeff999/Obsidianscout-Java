@@ -198,11 +198,13 @@ export function generate(config, entries) {
 }
 
 export function mergePrescoutEntries(currentEventEntries, prescoutEntries, currentEventKey, forceUsePrescout) {
+    const targetKey = (currentEventKey || "").trim().toLowerCase();
+    const filteredCurrent = targetKey
+        ? currentEventEntries.filter((e) => !e.isPrescout && (e.eventKey || "").trim().toLowerCase() === targetKey)
+        : currentEventEntries.filter((e) => !e.isPrescout);
     const countByTeam = new Map();
-    for (const e of currentEventEntries) {
-        if (e.eventKey === currentEventKey && !e.isPrescout) {
-            countByTeam.set(e.targetTeamNumber, (countByTeam.get(e.targetTeamNumber) || 0) + 1);
-        }
+    for (const e of filteredCurrent) {
+        countByTeam.set(e.targetTeamNumber, (countByTeam.get(e.targetTeamNumber) || 0) + 1);
     }
     const prescoutByTeam = new Map();
     for (const e of prescoutEntries) {
@@ -210,7 +212,7 @@ export function mergePrescoutEntries(currentEventEntries, prescoutEntries, curre
         if (!prescoutByTeam.has(e.targetTeamNumber)) prescoutByTeam.set(e.targetTeamNumber, []);
         prescoutByTeam.get(e.targetTeamNumber).push(e);
     }
-    const result = currentEventEntries.slice();
+    const result = filteredCurrent.slice();
     for (const [team, list] of prescoutByTeam) {
         if (forceUsePrescout || (countByTeam.get(team) || 0) < 3) result.push(...list);
     }

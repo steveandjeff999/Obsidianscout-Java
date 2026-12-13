@@ -175,6 +175,7 @@ object AllianceService {
         if (session.role == UserRole.SUPERADMIN) {
             val ids = ScoutingAlliances
                 .select(ScoutingAlliances.id)
+                .where { ScoutingAlliances.program eq session.program }
                 .map { it[ScoutingAlliances.id].value }
             buildRecords(ids)
         } else {

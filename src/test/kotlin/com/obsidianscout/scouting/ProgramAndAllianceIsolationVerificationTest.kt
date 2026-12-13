@@ -34,7 +34,8 @@ class ProgramAndAllianceIsolationVerificationTest {
             SchemaUtils.create(
                 Users, AppSettings, ScoutingConfigs, PitScoutingConfigs, QualitativeScoutingConfigs, DefaultConfigs,
                 ApiEvents, ApiTeams, ApiMatches, ScoutingEntries, PitScoutingEntries, QualitativeScoutingEntries,
-                ScoutingAlliances, AllianceMemberships, Banners, AnalyticsReports, AllianceSelections
+                ScoutingAlliances, AllianceMemberships, Banners, AnalyticsReports, AllianceSelections,
+                TeamCacheOverrides
             )
         }
         com.obsidianscout.integrations.SettingsService.ensureDefaultSettings()
@@ -370,6 +371,93 @@ class ProgramAndAllianceIsolationVerificationTest {
         val entries200Inactive = ScoutingService.listEntries(session200, includePrescout = true, all = true)
         assertEquals(1, entries200Inactive.size, "Team 200 must NOT see Team 100's data when Team 200 is inactive in alliance")
         assertEquals(200, entries200Inactive[0].ownerTeamNumber)
+    }
+
+    @Test
+    fun testListEventsDoesNotLeakCodesBetweenFrcAndFtc() {
+        val now = Instant.now()
+        transaction {
+            ApiEvents.insert {
+                it[eventKey] = "2026frc1"
+                it[year] = 2026
+                it[eventCode] = "frc1"
+                it[name] = "FRC Regional"
+                it[dataJson] = "{}"
+                it[updatedAt] = now
+            }
+            ApiEvents.insert {
+                it[eventKey] = "2026ftc1"
+                it[year] = 2026
+                it[eventCode] = "ftc1"
+                it[name] = "FTC Qualifier"
+                it[dataJson] = "{}"
+                it[updatedAt] = now
+            }
+            ApiTeams.insert {
+                it[eventKey] = "2026frc1"
+                it[teamKey] = "frc100"
+                it[teamNumber] = 100
+                it[dataJson] = "{}"
+                it[updatedAt] = now
+            }
+            ApiTeams.insert {
+                it[eventKey] = "2026ftc1"
+                it[teamKey] = "ftc100"
+                it[teamNumber] = 100
+                it[dataJson] = "{}"
+                it[updatedAt] = now
+            }
+            val uFrc = Users.insertAndGetId {
+                it[username] = "frc100_u"
+                it[passwordHash] = "hash"
+                it[role] = "ADMIN"
+                it[teamNumber] = 100
+                it[program] = "FRC"
+                it[createdAt] = now
+            }
+            val uFtc = Users.insertAndGetId {
+                it[username] = "ftc100_u"
+                it[passwordHash] = "hash"
+                it[role] = "ADMIN"
+                it[teamNumber] = 100
+                it[program] = "FTC"
+                it[createdAt] = now
+            }
+            ScoutingEntries.insert {
+                it[ownerTeamNumber] = 100
+                it[program] = "FTC"
+                it[eventKey] = "2026ftc_scouted"
+                it[matchNumber] = 1
+                it[targetTeamNumber] = 100
+                it[submittedByUserId] = uFtc
+                it[dataJson] = "{}"
+                it[createdAt] = now
+            }
+            ApiEvents.insert {
+                it[eventKey] = "2026ftc_scouted"
+                it[year] = 2026
+                it[eventCode] = "ftc_scouted"
+                it[name] = "FTC Scouted"
+                it[dataJson] = """{"manual":true}"""
+                it[updatedAt] = now
+            }
+            // Keep uFrc referenced cleanly
+            assertNotNull(uFrc)
+        }
+
+        val frcSession = UserSession(UUID.randomUUID().toString(), "frc100_u", 100, "FRC", UserRole.ADMIN)
+        val ftcSession = UserSession(UUID.randomUUID().toString(), "ftc100_u", 100, "FTC", UserRole.ADMIN)
+
+        val frcEvents = com.obsidianscout.integrations.IntegrationService.listEvents(2026, cachedOnly = true, session = frcSession).map { it.eventKey }
+        val ftcEvents = com.obsidianscout.integrations.IntegrationService.listEvents(2026, cachedOnly = true, session = ftcSession).map { it.eventKey }
+
+        assertTrue(frcEvents.contains("2026frc1"))
+        assertFalse(frcEvents.contains("2026ftc1"), "FRC session must not see FTC participating event")
+        assertFalse(frcEvents.contains("2026ftc_scouted"), "FRC session must not see FTC scouted event")
+
+        assertTrue(ftcEvents.contains("2026ftc1"))
+        assertTrue(ftcEvents.contains("2026ftc_scouted"))
+        assertFalse(ftcEvents.contains("2026frc1"), "FTC session must not see FRC participating event")
     }
 }
 

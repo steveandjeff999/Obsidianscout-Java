@@ -91,10 +91,16 @@ object AnalyticsService {
         currentEventKey: String,
         forceUsePrescout: Boolean = false
     ): List<ScoutingEntryRecord> {
-        val groupedCurrent = currentEventEntries.filter { it.eventKey == currentEventKey && !it.isPrescout }.groupBy { it.targetTeamNumber }
+        val targetEventKey = currentEventKey.trim()
+        val filteredCurrent = if (targetEventKey.isNotBlank()) {
+            currentEventEntries.filter { it.eventKey.equals(targetEventKey, ignoreCase = true) && !it.isPrescout }
+        } else {
+            currentEventEntries.filter { !it.isPrescout }
+        }
+        val groupedCurrent = filteredCurrent.groupBy { it.targetTeamNumber }
         val groupedPrescout = prescoutEntries.filter { it.isPrescout }.groupBy { it.targetTeamNumber }
         
-        val result = currentEventEntries.toMutableList()
+        val result = filteredCurrent.toMutableList()
         groupedPrescout.forEach { (teamNumber, pEntries) ->
             val currentCount = groupedCurrent[teamNumber]?.size ?: 0
             if (forceUsePrescout || currentCount < 3) {

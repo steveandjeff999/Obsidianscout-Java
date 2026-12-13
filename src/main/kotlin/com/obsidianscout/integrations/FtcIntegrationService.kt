@@ -187,7 +187,7 @@ object FtcIntegrationService {
                     val code = (obj["code"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     obj to code
                 }
-                EventTeamCanonical.adoptManualEventsInto(events.map { (_, code) -> Triple("${year}${code.lowercase()}", year, code) })
+                EventTeamCanonical.adoptManualEventsInto(events.map { (_, code) -> Triple("${year}${code.lowercase()}", year, code) }, program = "FTC")
                 val existingByKey = ApiEvents.selectAll().where { ApiEvents.year eq year }.associateBy { it[ApiEvents.eventKey] }
                 events.forEach { (obj, code) ->
                     val name = (obj["name"] as? JsonPrimitive)?.content ?: ""
@@ -314,7 +314,15 @@ object FtcIntegrationService {
             )
         }
 
-        val matches = buildMatches(eventKey, (eventObj["matches"] as? JsonArray).orEmpty(), firstMatches.orEmpty())
+        val eventTz = (eventObj["timezone"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: settings.timezone.takeIf { it.isNotBlank() }
+            ?: "UTC"
+        val matches = buildMatches(
+            eventKey,
+            (eventObj["matches"] as? JsonArray).orEmpty(),
+            firstMatches.orEmpty(),
+            resolveZoneId(eventTz)
+        )
         var teamCount = 0
         withContext(Dispatchers.IO) {
             transaction {
@@ -329,6 +337,14 @@ object FtcIntegrationService {
             "FTC Match Sync complete for $eventKey: Qualifications=${byLevel["qm"] ?: 0}, " +
                 "Semifinals/Playoffs=${byLevel["sf"] ?: 0}, Finals=${byLevel["f"] ?: 0}, Practice=${byLevel["practice"] ?: 0}"
         )
+        try {
+            syncStats(settings, eventKey)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("Failed to automatically sync FTC stats after event data sync: ${e.message}")
+            warnings.add("Stats: ${e.message}")
+        }
         return SyncCounts(teamCount, matches.size, warnings.toList())
     }
 
@@ -371,6 +387,8 @@ object FtcIntegrationService {
                   series
                   tournamentLevel
                   hasBeenPlayed
+                  scheduledStartTime
+                  actualStartTime
                   teams {
                     teamNumber
                     alliance
@@ -530,7 +548,12 @@ object FtcIntegrationService {
      * Turns FTC Scout's and FIRST's match lists into one record per match. Both describe the same matches,
      * so each pair is merged with [MatchCanonical.mergeRecords]: the copy with scores wins, FTC Scout on a tie.
      */
-    internal fun buildMatches(eventKey: String, scoutMatches: List<JsonElement>, firstMatches: List<JsonElement>): List<MatchSyncRecord> {
+    internal fun buildMatches(
+        eventKey: String,
+        scoutMatches: List<JsonElement>,
+        firstMatches: List<JsonElement>,
+        zoneId: java.time.ZoneId = java.time.ZoneOffset.UTC
+    ): List<MatchSyncRecord> {
         val combined = scoutMatches.map { it to "ftcscout" } + firstMatches.map { it to "first" }
         // Find max series number for DoubleElim matches to identify finals transition
         val maxDoubleElimSeries = combined.mapNotNull { (match, _) ->
@@ -584,12 +607,17 @@ object FtcIntegrationService {
                 "qm", "practice" -> "${eventKey}_${compLevel}$mappedMatchNum"
                 else -> "${eventKey}_${compLevel}${setNum}m$mappedMatchNum"
             }
+            val scheduledTime = mObj.readEpochSeconds("scheduledStartTime", zoneId)
+                ?: mObj.readEpochSeconds("startTime", zoneId)
+            val actualTime = mObj.readEpochSeconds("actualStartTime", zoneId)
             val record = MatchSyncRecord(
                 matchKey = matchKey,
                 eventKey = eventKey,
                 compLevel = compLevel,
                 setNumber = setNum,
                 matchNumber = mappedMatchNum,
+                scheduledTime = scheduledTime,
+                actualTime = actualTime,
                 redTeams = red,
                 blueTeams = blue,
                 dataJson = JsonSupport.json.encodeToString(JsonElement.serializer(), match),
@@ -617,6 +645,8 @@ object FtcIntegrationService {
                     it[ApiMatches.compLevel] = record.compLevel
                     it[ApiMatches.setNumber] = record.setNumber
                     it[ApiMatches.matchNumber] = record.matchNumber
+                    it[ApiMatches.scheduledTime] = record.scheduledTime
+                    it[ApiMatches.actualTime] = record.actualTime
                     it[ApiMatches.redTeams] = redJson
                     it[ApiMatches.blueTeams] = blueJson
                     it[ApiMatches.dataJson] = record.dataJson
@@ -625,6 +655,8 @@ object FtcIntegrationService {
             } else if (
                 existing[ApiMatches.setNumber] != record.setNumber ||
                 existing[ApiMatches.matchNumber] != record.matchNumber ||
+                existing[ApiMatches.scheduledTime] != record.scheduledTime ||
+                existing[ApiMatches.actualTime] != record.actualTime ||
                 existing[ApiMatches.redTeams] != redJson ||
                 existing[ApiMatches.blueTeams] != blueJson ||
                 existing[ApiMatches.dataJson] != record.dataJson
@@ -632,6 +664,8 @@ object FtcIntegrationService {
                 ApiMatches.update({ ApiMatches.id eq existing[ApiMatches.id] }) {
                     it[ApiMatches.setNumber] = record.setNumber
                     it[ApiMatches.matchNumber] = record.matchNumber
+                    it[ApiMatches.scheduledTime] = record.scheduledTime
+                    it[ApiMatches.actualTime] = record.actualTime
                     it[ApiMatches.redTeams] = redJson
                     it[ApiMatches.blueTeams] = blueJson
                     it[ApiMatches.dataJson] = record.dataJson
@@ -645,11 +679,14 @@ object FtcIntegrationService {
 
     suspend fun syncStats(settings: ApiSettings, eventKey: String) {
         val (year, code) = extractYearAndCode(eventKey)
-        log.info("Syncing FTC stats / OPRs for event $eventKey")
+        val normalizedKey = "${year}${code.lowercase()}"
+        log.info("Syncing FTC stats / OPRs for event $normalizedKey")
 
         val teams = withContext(Dispatchers.IO) {
             transaction {
-                ApiTeams.selectAll().where { ApiTeams.eventKey eq eventKey }.map { it[ApiTeams.teamNumber] }
+                ApiTeams.selectAll().where {
+                    (ApiTeams.eventKey eq normalizedKey) and (ApiTeams.teamKey like "ftc%")
+                }.map { it[ApiTeams.teamNumber] }
             }
         }
         if (teams.isEmpty()) return
@@ -659,7 +696,9 @@ object FtcIntegrationService {
         // Can be reached from a request thread (predictor on-demand sync); keep JDBC off it.
         withContext(Dispatchers.IO) {
             transaction {
-                val rows = ApiTeams.selectAll().where { ApiTeams.eventKey eq eventKey }.associateBy { it[ApiTeams.teamNumber] }
+                val rows = ApiTeams.selectAll().where {
+                    (ApiTeams.eventKey eq normalizedKey) and (ApiTeams.teamKey like "ftc%")
+                }.associateBy { it[ApiTeams.teamNumber] }
                 oprs.forEach { (teamNum, opr) ->
                     val row = rows[teamNum] ?: return@forEach
                     if (row[ApiTeams.opr] == opr && row[ApiTeams.epa] == opr) return@forEach
@@ -827,7 +866,9 @@ object FtcIntegrationService {
 
         val teams = withContext(Dispatchers.IO) {
             transaction {
-                ApiTeams.selectAll().where { ApiTeams.eventKey eq normalizedKey }.map { it[ApiTeams.teamNumber] }
+                ApiTeams.selectAll().where {
+                    (ApiTeams.eventKey eq normalizedKey) and (ApiTeams.teamKey like "ftc%")
+                }.map { it[ApiTeams.teamNumber] }
             }
         }
         // Null (nothing could be read) leaves the shared cache as it is.
@@ -897,8 +938,24 @@ object FtcIntegrationService {
     }
 
     private suspend fun fetchFirstFtcMatches(settings: ApiSettings, year: Int, eventCode: String): List<JsonElement> {
-        log.info("FTC Sync: Querying match results for $eventCode from FIRST FTC Events API (ftc-api.firstinspires.org)...")
-        val root = firstFtcGet(settings, year, "matches/$eventCode") ?: return emptyList()
-        return (root["matches"] as? JsonArray)?.toList() ?: emptyList()
+        log.info("FTC Sync: Querying match results and schedule for $eventCode from FIRST FTC Events API (ftc-api.firstinspires.org)...")
+        val results = mutableListOf<JsonElement>()
+        val root = firstFtcGet(settings, year, "matches/$eventCode")
+        if (root != null) {
+            results.addAll((root["matches"] as? JsonArray).orEmpty())
+        }
+        for (level in listOf("qual", "playoff")) {
+            val schedRoot = try {
+                firstFtcGet(settings, year, "schedule/$eventCode?tournamentLevel=$level")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (schedRoot != null) {
+                results.addAll((schedRoot["schedule"] as? JsonArray).orEmpty())
+            }
+        }
+        return results
     }
 }

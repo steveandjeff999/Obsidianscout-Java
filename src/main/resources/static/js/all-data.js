@@ -461,10 +461,14 @@ function renderTableSection(state) {
     statusText.textContent = summarizeFilterStatus(state, rows.length);
     body.innerHTML = "";
 
+    const showEvent = !state.filters.eventKey;
+    const thEvent = document.getElementById("th-all-data-event");
+    if (thEvent) thEvent.style.display = showEvent ? "" : "none";
+
     if (!rows.length) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 4;
+        td.colSpan = showEvent ? 5 : 4;
         td.textContent = t('all_data.no_entries_match_the_current_filters', "No entries match the current filters.");
         tr.appendChild(td);
         body.appendChild(tr);
@@ -513,6 +517,13 @@ function renderTableSection(state) {
             tdTeam.appendChild(warnSpan);
         }
         tr.appendChild(tdTeam);
+
+        if (showEvent) {
+            const eventLabel = row.isPrescout
+                ? (row.rawEventKey ? `Prescout (${row.rawEventKey})` : "Prescout")
+                : (row.eventKey || "--");
+            appendCell(tr, eventLabel);
+        }
 
         appendCell(tr, matchLabel);
         appendTypeCell(tr, row.type);

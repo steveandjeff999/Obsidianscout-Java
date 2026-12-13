@@ -416,8 +416,12 @@ function renderTableAndDetail(state) {
         filterStatus.textContent = summarizeFilterStatus(state, rows.length);
     }
 
+    const showEvent = !state.filters.eventKey;
+    const thEvent = document.getElementById("th-match-data-event");
+    if (thEvent) thEvent.style.display = showEvent ? "" : "none";
+
     if (rows.length === 0) {
-        body.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--muted); padding: 32px 16px;">${t('match_data.no_entries_found', "No match scouting entries found matching your filters.")}</td></tr>`;
+        body.innerHTML = `<tr><td colspan="${showEvent ? 6 : 5}" style="text-align: center; color: var(--muted); padding: 32px 16px;">${t('match_data.no_entries_found', "No match scouting entries found matching your filters.")}</td></tr>`;
         renderDetail(state, null);
         return;
     }
@@ -463,6 +467,13 @@ function renderTableAndDetail(state) {
             tdTeam.appendChild(warnSpan);
         }
         tr.appendChild(tdTeam);
+
+        if (showEvent) {
+            const eventLabel = row.isPrescout
+                ? (row.rawEventKey ? `Prescout (${row.rawEventKey})` : "Prescout")
+                : (row.eventKey || "--");
+            appendCell(tr, eventLabel);
+        }
 
         appendCell(tr, matchLabel);
 

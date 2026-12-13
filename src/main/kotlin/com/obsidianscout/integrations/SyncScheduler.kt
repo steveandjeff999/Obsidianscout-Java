@@ -422,6 +422,7 @@ object SyncScheduler {
                 status.lastSyncMatches = null
                 status.lastSyncTeamCount = 1
                 status.lastSyncFailedTeams = null
+                announceEventChanges(eventKey, program)
                 log.info("Manual stats sync complete for team $teamNumber ($program): $count team stat record(s)")
             } catch (error: Exception) {
                 recordFailure(teamNumber, program, "Manual stats sync failed", error)

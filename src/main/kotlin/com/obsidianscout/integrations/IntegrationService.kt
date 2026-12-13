@@ -182,7 +182,7 @@ object IntegrationService {
                 EventTeamCanonical.adoptManualEventsInto(events.map { event ->
                     val code = resolveEventCode(event).clipEventCode()
                     Triple(resolveEventKey(event, code), event.year, code)
-                })
+                }, program = "FRC")
                 events.forEach { event -> upsertEvent(event, now, fromEventList = true) }
             }
         }
@@ -562,26 +562,49 @@ object IntegrationService {
                 requiredKeys.add(normalizedActiveKey)
             }
 
+            val isFtcSession = session?.program?.equals("FTC", ignoreCase = true) == true
             if (cachedOnly) {
-                val isFtcSession = session?.program?.equals("FTC", ignoreCase = true) == true
-                // Only collect event keys that have teams belonging to the correct program.
-                // FTC sessions see events with ftc-prefixed teams; FRC sessions see events
-                // with non-ftc-prefixed teams. This prevents cross-program contamination when
-                // an FRC and FTC event share the same event key in the database.
-                val teamKeyPrefix = if (isFtcSession) "ftc%" else "frc%"
+                // Only collect event keys that belong to the session's program.
                 val teamKeys = ApiTeams.select(ApiTeams.eventKey)
-                    .where { ApiTeams.teamKey like teamKeyPrefix }
+                    .where {
+                        if (isFtcSession) ApiTeams.teamKey like "ftc%"
+                        else not(ApiTeams.teamKey like "ftc%")
+                    }
                     .withDistinct()
                     .map { it[ApiTeams.eventKey].lowercase().trim() }
-                val matchKeys = ApiMatches.select(ApiMatches.eventKey)
+                    .toSet()
+                val otherTeamKeys = ApiTeams.select(ApiTeams.eventKey)
+                    .where {
+                        if (isFtcSession) not(ApiTeams.teamKey like "ftc%")
+                        else ApiTeams.teamKey like "ftc%"
+                    }
                     .withDistinct()
-                    .map { it[ApiMatches.eventKey].lowercase().trim() }
-                // Include manually added events (bare stored key, no year+code computation).
+                    .map { it[ApiTeams.eventKey].lowercase().trim() }
+                    .toSet()
+
+                val matchKeys = mutableSetOf<String>()
+                val otherMatchKeys = mutableSetOf<String>()
+                ApiMatches.select(ApiMatches.eventKey, ApiMatches.redTeams, ApiMatches.blueTeams)
+                    .forEach { row ->
+                        val ek = row[ApiMatches.eventKey].lowercase().trim()
+                        val hasFtcTeam = row[ApiMatches.redTeams].contains("\"ftc", ignoreCase = true) ||
+                            row[ApiMatches.blueTeams].contains("\"ftc", ignoreCase = true)
+                        if (hasFtcTeam == isFtcSession) {
+                            matchKeys.add(ek)
+                        } else {
+                            otherMatchKeys.add(ek)
+                        }
+                    }
+
+                val otherProgramOnlyKeys = (otherTeamKeys + otherMatchKeys) - teamKeys - matchKeys
+                // Include manually added events (bare stored key, no year+code computation) that don't belong exclusively to the other program.
                 val manualKeys = ApiEvents.select(ApiEvents.eventKey, ApiEvents.dataJson)
                     .mapNotNull { row ->
+                        val ek = row[ApiEvents.eventKey].lowercase().trim()
+                        if (otherProgramOnlyKeys.contains(ek)) return@mapNotNull null
                         val json = row[ApiEvents.dataJson]
                         if (json.contains("manual") || json == "{}" || json.isBlank()) {
-                            row[ApiEvents.eventKey].lowercase().trim()
+                            ek
                         } else {
                             null
                         }
@@ -674,19 +697,22 @@ object IntegrationService {
                 }
 
                 val participatingKeys = ApiTeams.select(ApiTeams.eventKey).where {
-                    (ApiTeams.teamNumber eq teamNumber) or
-                    (ApiTeams.teamKey inList listOf("$teamNumber", "frc$teamNumber", "ftc$teamNumber"))
+                    if (isFtcSession) {
+                        ApiTeams.teamKey eq "ftc$teamNumber"
+                    } else {
+                        ApiTeams.teamKey inList listOf("frc$teamNumber", "$teamNumber")
+                    }
                 }.map { it[ApiTeams.eventKey].lowercase().trim() }
                 teamAllowedKeys.addAll(participatingKeys)
 
                 val scoutedMatchKeys = ScoutingEntries.select(ScoutingEntries.eventKey)
-                    .where { ScoutingEntries.ownerTeamNumber inList visibleTeams }
+                    .where { (ScoutingEntries.ownerTeamNumber inList visibleTeams) and (ScoutingEntries.program eq session.program) }
                     .mapNotNull { it[ScoutingEntries.eventKey]?.lowercase()?.trim() }
                 val scoutedPitKeys = PitScoutingEntries.select(PitScoutingEntries.eventKey)
-                    .where { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
+                    .where { (PitScoutingEntries.ownerTeamNumber inList visibleTeams) and (PitScoutingEntries.program eq session.program) }
                     .mapNotNull { it[PitScoutingEntries.eventKey]?.lowercase()?.trim() }
                 val scoutedQualKeys = QualitativeScoutingEntries.select(QualitativeScoutingEntries.eventKey)
-                    .where { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
+                    .where { (QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams) and (QualitativeScoutingEntries.program eq session.program) }
                     .mapNotNull { it[QualitativeScoutingEntries.eventKey]?.lowercase()?.trim() }
                 teamAllowedKeys.addAll(scoutedMatchKeys)
                 teamAllowedKeys.addAll(scoutedPitKeys)
@@ -1214,9 +1240,14 @@ object IntegrationService {
                     }
 
                     if (targetTeams.isNotEmpty()) {
+                        val isFtcProgram = program.equals("FTC", ignoreCase = true)
+                        val allowedTeamKeys = if (isFtcProgram) {
+                            targetTeams.map { "ftc$it" }
+                        } else {
+                            targetTeams.flatMap { listOf("frc$it", "$it") }
+                        }
                         val participatingKeys = ApiTeams.select(ApiTeams.eventKey).where {
-                            (ApiTeams.teamNumber inList targetTeams) or
-                            (ApiTeams.teamKey inList targetTeams.flatMap { listOf("$it", "frc$it", "ftc$it") })
+                            ApiTeams.teamKey inList allowedTeamKeys
                         }.map { it[ApiTeams.eventKey].lowercase().trim() }
                         teamAllowedKeys.addAll(participatingKeys)
 
@@ -1454,6 +1485,9 @@ object IntegrationService {
     }
 
     suspend fun fetchAndUpsertEvent(settings: ApiSettings, eventKey: String): EventRecord? {
+        if (settings.program.equals("FTC", ignoreCase = true)) {
+            return getEvent(eventKey)
+        }
         val event = fetchTbaEventDetail(settings, eventKey)
             ?: fetchFirstEventDetail(settings, eventKey)
             ?: EventSyncRecord(
