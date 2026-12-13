@@ -69,6 +69,17 @@ data class MeResponse(
     val features: List<String> = emptyList()
 )
 
+@Serializable
+data class DashboardBootstrapResponse(
+    val user: UserSession,
+    val features: List<String> = emptyList(),
+    val settings: ApiSettingsPayload,
+    val summary: SummaryResponse,
+    val banners: List<BannerDto> = emptyList(),
+    val pinnedPages: List<String> = emptyList(),
+    val syncStatus: SyncStatusResponse
+)
+
 /**
  * The app <-> server compatibility contract. [API_LEVEL] goes up by one whenever the mobile API changes in a way an
  * older app can't handle (a removed or renamed field or route, a changed request shape); additions that old apps

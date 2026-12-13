@@ -35,6 +35,7 @@ function rememberedOffline() {
 
 let _serverOnline = typeof navigator !== 'undefined' ? (navigator.onLine && !rememberedOffline()) : true;
 let _isProbing = false;
+let _probePromise = null;
 let _probeTimer = null;
 let _monitoringStarted = false;
 
@@ -64,6 +65,10 @@ export async function checkServerConnection({ force = false } = {}) {
         return false;
     }
 
+    if (_probePromise) {
+        return _probePromise;
+    }
+
     if (_isProbing && !force) {
         return isServerOnline();
     }
@@ -82,57 +87,62 @@ export async function checkServerConnection({ force = false } = {}) {
         return false;
     };
 
-    try {
-        const res = await fetch("/api/version", {
-            method: "GET",
-            cache: "no-store",
-            credentials: "same-origin",
-            headers: {
-                "Accept": "application/json",
-                "X-Requested-With": "XMLHttpRequest",
-                "Cache-Control": "no-cache"
-            },
-            signal: controller.signal
-        });
+    _probePromise = (async () => {
+        try {
+            const res = await fetch("/api/version", {
+                method: "GET",
+                cache: "no-store",
+                credentials: "same-origin",
+                headers: {
+                    "Accept": "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Cache-Control": "no-cache"
+                },
+                signal: controller.signal
+            });
 
-        clearTimeout(timeoutId);
+            clearTimeout(timeoutId);
 
-        // Venue Wi-Fi sign-in pages answer every address with 200 and an HTML page. Only this server's own JSON
-        // reply counts as reachable.
-        let data = null;
-        if (res.ok) {
-            try {
-                data = await res.json();
-            } catch (jsonErr) {
-                data = null;
-            }
-        }
-        if (res.ok && data && data.version) {
-            try {
-                if (data && data.version) {
-                    safeSetItem("obsidianscout:server_version", data.version);
-                    const versionEl = document.getElementById("server-version") || document.querySelector(".sidebar #server-version");
-                    if (versionEl) {
-                        const displayVer = data.version.startsWith("v") ? data.version : `v${data.version}`;
-                        versionEl.textContent = `Server ${displayVer}`;
-                    }
+            // Venue Wi-Fi sign-in pages answer every address with 200 and an HTML page. Only this server's own JSON
+            // reply counts as reachable.
+            let data = null;
+            if (res.ok) {
+                try {
+                    data = await res.json();
+                } catch (jsonErr) {
+                    data = null;
                 }
-            } catch (displayErr) {
-                // Showing the version is cosmetic.
             }
-            _probeFailures = 0;
-            setServerOnline(true);
-            return true;
-        } else {
-            // 502/503/504, a server error, or a captive portal page
+            if (res.ok && data && data.version) {
+                try {
+                    if (data && data.version) {
+                        safeSetItem("obsidianscout:server_version", data.version);
+                        const versionEl = document.getElementById("server-version") || document.querySelector(".sidebar #server-version");
+                        if (versionEl) {
+                            const displayVer = data.version.startsWith("v") ? data.version : `v${data.version}`;
+                            versionEl.textContent = `Server ${displayVer}`;
+                        }
+                    }
+                } catch (displayErr) {
+                    // Showing the version is cosmetic.
+                }
+                _probeFailures = 0;
+                setServerOnline(true);
+                return true;
+            } else {
+                // 502/503/504, a server error, or a captive portal page
+                return probeFailed();
+            }
+        } catch (e) {
+            clearTimeout(timeoutId);
             return probeFailed();
+        } finally {
+            _isProbing = false;
+            _probePromise = null;
         }
-    } catch (e) {
-        clearTimeout(timeoutId);
-        return probeFailed();
-    } finally {
-        _isProbing = false;
-    }
+    })();
+
+    return _probePromise;
 }
 
 export function startConnectionMonitoring() {

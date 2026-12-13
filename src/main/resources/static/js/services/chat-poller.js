@@ -14,8 +14,9 @@ export async function initChatUnreadPolling() {
     if (!loggedIn) return;
 
     try {
-        const settingsResponse = await request("/api/settings?local=true", { timeoutMs: 3000 });
-        if (!settingsResponse || !settingsResponse.settings || !settingsResponse.settings.chatEnabled) {
+        const settingsResponse = await request("/api/settings", { timeoutMs: 3000 });
+        const settings = settingsResponse ? (settingsResponse.settings || settingsResponse) : null;
+        if (!settings || !settings.chatEnabled) {
             return;
         }
     } catch (e) {

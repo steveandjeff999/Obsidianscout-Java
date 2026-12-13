@@ -62,6 +62,10 @@ const isNetworkError = httpModule.isNetworkError || ((error) => {
     if (!error || error.status) return false;
     return !navigator.onLine || /failed to fetch|networkerror|timed out/i.test(String(error.message || ""));
 });
+const primeHttpCache = httpModule.primeHttpCache || ((path, data) => {
+    try { setHttpCache(path, JSON.stringify(data), null); } catch (_) {}
+});
+const clearRecentGets = httpModule.clearRecentGets || (() => {});
 const startAutoUpload = offlineSyncModule.startAutoUpload || (() => {});
 
 import {
@@ -78,6 +82,8 @@ import {
     wireLogout,
     resetCachesForUser
 } from './base/auth.js';
+import * as authModule from './base/auth.js';
+const markLoginStatus = authModule.markLoginStatus || (() => {});
 
 import {
     DEFAULT_LANG,
@@ -394,11 +400,15 @@ window.Obsidianscout = {
     getProgram,
     getProgramPrefix,
     request,
+    primeHttpCache,
+    clearRecentGets,
     isNetworkError,
     getCachedData,
     getMe,
     checkLoginStatus,
+    markLoginStatus,
     requireAuth,
+    isPublicMode,
     showToast,
     triggerHaptic,
     keepScreenAwake,
@@ -420,6 +430,7 @@ window.Obsidianscout = {
     resetCachesForUser,
     initTheme,
     wireThemeToggle,
+    applyCustomTheme,
     applyCustomFont,
     getColorblindSettings,
     setColorblindSettings,
@@ -570,11 +581,15 @@ export {
     getProgram,
     getProgramPrefix,
     request,
+    primeHttpCache,
+    clearRecentGets,
     isNetworkError,
     getCachedData,
     getMe,
     checkLoginStatus,
+    markLoginStatus,
     requireAuth,
+    isPublicMode,
     showToast,
     triggerHaptic,
     keepScreenAwake,
@@ -595,6 +610,7 @@ export {
     resetCachesForUser,
     initTheme,
     wireThemeToggle,
+    applyCustomTheme,
     applyCustomFont,
     getColorblindSettings,
     setColorblindSettings,
@@ -704,6 +720,21 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
+const PUSH_SUB_META_KEY = "obsidianscout:push_sub_meta";
+const PUSH_SUB_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function scheduleIdle(fn, timeoutMs = 1500) {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => {
+            try { fn(); } catch (e) { console.warn("[Idle] Task failed:", e); }
+        }, { timeout: timeoutMs });
+    } else {
+        setTimeout(() => {
+            try { fn(); } catch (e) { console.warn("[Idle] Task failed:", e); }
+        }, 800);
+    }
+}
+
 async function initPushNotifications(registration) {
     if (!('PushManager' in window)) {
         console.warn('[Push] Push messaging is not supported in this browser');
@@ -716,6 +747,22 @@ async function initPushNotifications(registration) {
             return;
         }
 
+        const currentVersion = getPageAssetVersion() || "";
+        let subscription = await registration.pushManager.getSubscription();
+        if (subscription) {
+            try {
+                const metaRaw = safeGetItem(PUSH_SUB_META_KEY);
+                const meta = metaRaw ? JSON.parse(metaRaw) : null;
+                if (meta &&
+                    meta.endpoint === subscription.endpoint &&
+                    meta.version === currentVersion &&
+                    meta.updatedAt &&
+                    (Date.now() - meta.updatedAt) < PUSH_SUB_MAX_AGE_MS) {
+                    return;
+                }
+            } catch (_) {}
+        }
+
         const response = await request("/api/push/public-key");
         if (!response || !response.publicKey) {
             console.warn('[Push] Failed to load VAPID public key from server');
@@ -723,7 +770,6 @@ async function initPushNotifications(registration) {
         }
         const serverKey = urlBase64ToUint8Array(response.publicKey);
 
-        let subscription = await registration.pushManager.getSubscription();
         if (subscription) {
             let keyMismatch = false;
             if (subscription.options && subscription.options.applicationServerKey) {
@@ -753,6 +799,11 @@ async function initPushNotifications(registration) {
             method: "POST",
             json: subscription
         });
+        safeSetItem(PUSH_SUB_META_KEY, JSON.stringify({
+            endpoint: subscription.endpoint,
+            version: currentVersion,
+            updatedAt: Date.now()
+        }));
         console.log('[Push] Subscribed successfully and registered on backend');
     } catch (e) {
         console.warn('[Push] Failed to register push subscription:', e);
@@ -1034,7 +1085,7 @@ async function onDOMContentLoaded() {
                 }, 3600000);
 
                 navigator.serviceWorker.ready.then(readyReg => {
-                    initPushNotifications(readyReg);
+                    scheduleIdle(() => initPushNotifications(readyReg));
                 });
             })
             .catch(err => console.error('[ServiceWorker] Registration failed:', err));
@@ -1091,7 +1142,7 @@ async function onDOMContentLoaded() {
         setServerOnline(false);
     });
 
-    checkServerConnection({ force: true }).then((online) => {
+    checkServerConnection().then((online) => {
         if (online) {
             const isCacheManager = document.body && document.body.dataset.page === "cache-manager";
             if (!isCacheManager) {
@@ -1107,9 +1158,11 @@ async function onDOMContentLoaded() {
     // Load selected language bundle and apply translations
     loadLocale(safeGetItem('obsidianscout:lang') || 'en').then(() => applyTranslations());
     restoreScrollPositions();
-    initChatUnreadPolling();
-    initNotificationSocket();
-    initThemeSync();
+    scheduleIdle(() => {
+        initChatUnreadPolling();
+        initNotificationSocket();
+        initThemeSync();
+    });
 
     // Global form submit listener to automatically show button loading indicators
     document.addEventListener("submit", (e) => {

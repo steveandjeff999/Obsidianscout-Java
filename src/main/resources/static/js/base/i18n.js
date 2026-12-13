@@ -11,12 +11,25 @@ export const i18nCache = {};
 
 let translationObserver = null;
 
+function getLocaleAssetVersion() {
+    if (typeof document === 'undefined' || typeof location === 'undefined') return null;
+    const script = document.querySelector('script[src*="/js/common.js"]');
+    if (!script) return null;
+    try {
+        return new URL(script.src, location.href).searchParams.get('v');
+    } catch (e) {
+        return null;
+    }
+}
+
 export async function loadLocale(lang) {
     if (!lang) lang = "en";
     if (i18nCache[lang]) return i18nCache[lang];
 
     try {
-        const res = await fetch(`/i18n/${lang}.json`);
+        const version = getLocaleAssetVersion();
+        const url = version ? `/i18n/${lang}.json?v=${encodeURIComponent(version)}` : `/i18n/${lang}.json`;
+        const res = await fetch(url);
         if (!res.ok) throw new Error("Locale fetch failed");
         const json = await res.json();
         i18nCache[lang] = json;

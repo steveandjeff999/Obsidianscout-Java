@@ -36,9 +36,107 @@ let dashboardContainer = null;
 let currentUser = null;
 let currentEventKey = "";
 let currentSettings = null;
+let hasRenderedFromCache = false;
+let languageChangeBound = false;
+
+function paintCachedDashboardShell() {
+    if (!window.Obsidianscout || typeof Obsidianscout.getCachedData !== "function") {
+        return false;
+    }
+    const cachedMe = Obsidianscout.getCachedData("/api/auth/me");
+    const cachedUser = cachedMe ? (cachedMe.user || cachedMe) : null;
+    if (cachedUser && cachedUser.username) {
+        currentUser = cachedUser;
+        populateHeroUserMeta(cachedUser);
+        if (typeof Obsidianscout.setUserBadge === "function") {
+            Obsidianscout.setUserBadge(cachedUser);
+        }
+    }
+
+    const currentTeam = cachedUser && cachedUser.teamNumber ? cachedUser.teamNumber : null;
+    const summaryUrl = currentTeam ? `/api/summary?teamNumber=${encodeURIComponent(currentTeam)}` : "/api/summary";
+    const cachedSummary = Obsidianscout.getCachedData(summaryUrl) || (currentTeam ? Obsidianscout.getCachedData("/api/summary") : null);
+    const cachedSettingsResp = Obsidianscout.getCachedData("/api/settings");
+    const cachedSettings = cachedSettingsResp ? (cachedSettingsResp.settings || cachedSettingsResp) : null;
+
+    if (!cachedSummary || !cachedSettings) {
+        return false;
+    }
+
+    currentSettings = cachedSettings;
+    currentEventKey = Obsidianscout.resolveEventKey(cachedSettings) || "";
+
+    const eventBadge = document.getElementById("dash-active-event-badge");
+    if (eventBadge) {
+        eventBadge.textContent = currentEventKey
+            ? `Event: ${currentEventKey.toUpperCase()}`
+            : t("dashboard.not_set", "No Event Set");
+    }
+
+    populateMetrics(cachedSummary);
+    populateEventContext(cachedSettings, currentEventKey);
+    renderEventExternalLinks(cachedSettings, currentEventKey);
+    return true;
+}
+
+function primeBootstrapCaches(data) {
+    if (!data || !data.user || !window.Obsidianscout) return;
+    const prime = Obsidianscout.primeHttpCache;
+    if (typeof prime === "function") {
+        prime("/api/auth/me", { user: data.user, features: data.features || [] });
+        if (data.settings) {
+            prime("/api/settings", { settings: data.settings });
+        }
+        const teamNum = data.user.teamNumber;
+        const summaryUrl = teamNum ? `/api/summary?teamNumber=${encodeURIComponent(teamNum)}` : "/api/summary";
+        if (data.summary) {
+            prime(summaryUrl, data.summary);
+        }
+        if (Array.isArray(data.banners)) {
+            prime("/api/banners", data.banners);
+        }
+        if (Array.isArray(data.pinnedPages)) {
+            prime("/api/user/preferences/pinned-pages", { pages: data.pinnedPages });
+        }
+        if (data.syncStatus) {
+            prime("/api/integrations/sync/status", data.syncStatus);
+        }
+    }
+    if (typeof Obsidianscout.markLoginStatus === "function") {
+        Obsidianscout.markLoginStatus(true);
+    }
+    if (data.settings && typeof Obsidianscout.applyCustomTheme === "function") {
+        try {
+            Obsidianscout.applyCustomTheme(data.settings);
+        } catch (_) {}
+    }
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
     Obsidianscout.initTheme();
+    dashboardContainer = document.getElementById("dashboard-dynamic-container");
+    if (dashboardContainer) {
+        originalDashboardHTML = dashboardContainer.innerHTML;
+    }
+
+    // Paint hero username, badges, and KPI metrics synchronously from cache on frame 1.
+    hasRenderedFromCache = paintCachedDashboardShell();
+    setupTeamLookup();
+
+    let bootstrapData = null;
+    const publicView = typeof Obsidianscout.isPublicMode === "function" && Obsidianscout.isPublicMode();
+    if (!publicView) {
+        try {
+            bootstrapData = await Obsidianscout.request("/api/dashboard/bootstrap", { noCache: true });
+            if (bootstrapData && bootstrapData.user) {
+                primeBootstrapCaches(bootstrapData);
+            }
+        } catch (err) {
+            // 401 or transient/rolling-deploy 404/offline: fall back to requireAuth() + standard requests.
+            bootstrapData = null;
+        }
+    }
+
     const me = await Obsidianscout.requireAuth();
     if (!me) {
         return;
@@ -51,15 +149,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     Obsidianscout.wireLogout();
     Obsidianscout.wireThemeToggle();
 
-    // Populate Hero Section User Metadata
+    // Update Hero Section User Metadata with fresh data
     populateHeroUserMeta(me);
 
-    dashboardContainer = document.getElementById("dashboard-dynamic-container");
-    if (dashboardContainer) {
-        originalDashboardHTML = dashboardContainer.innerHTML;
-    }
-
-    await loadDashboardData();
+    await loadDashboardData(bootstrapData);
 
     // Wire quick team lookup search
     setupTeamLookup();
@@ -112,9 +205,12 @@ function populateHeroUserMeta(user) {
     }
 }
 
-async function loadDashboardData() {
+async function loadDashboardData(bootstrapData = null) {
     if (!dashboardContainer) return;
-    Obsidianscout.showLoadingSpinner(dashboardContainer, t("status.loading", t('dashboard.loading_dashboard_data', "Loading dashboard data...")));
+    const showSpinner = !hasRenderedFromCache && !bootstrapData;
+    if (showSpinner) {
+        Obsidianscout.showLoadingSpinner(dashboardContainer, t("status.loading", t('dashboard.loading_dashboard_data', "Loading dashboard data...")));
+    }
     try {
         try {
             localStorage.removeItem("obsidian-dashboard-team");
@@ -123,20 +219,27 @@ async function loadDashboardData() {
         const currentTeam = currentUser && currentUser.teamNumber ? currentUser.teamNumber : null;
         const summaryUrl = currentTeam ? `/api/summary?teamNumber=${encodeURIComponent(currentTeam)}` : "/api/summary";
 
-        const [summary, settingsResponse, status] = await Promise.all([
-            Obsidianscout.request(summaryUrl),
-            Obsidianscout.request("/api/settings"),
-            Obsidianscout.request("/api/integrations/sync/status").catch(() => null)
-        ]);
+        let summary, settingsResponse, status;
+        if (bootstrapData && bootstrapData.summary && bootstrapData.settings) {
+            summary = bootstrapData.summary;
+            settingsResponse = { settings: bootstrapData.settings };
+            status = bootstrapData.syncStatus || null;
+        } else {
+            [summary, settingsResponse, status] = await Promise.all([
+                Obsidianscout.request(summaryUrl),
+                Obsidianscout.request("/api/settings"),
+                Obsidianscout.request("/api/integrations/sync/status").catch(() => null)
+            ]);
+        }
 
-        dashboardContainer.innerHTML = originalDashboardHTML;
+        if (showSpinner) {
+            dashboardContainer.innerHTML = originalDashboardHTML;
+            setupTeamLookup();
+        }
 
         const settings = settingsResponse ? (settingsResponse.settings || settingsResponse) : {};
         currentSettings = settings;
         currentEventKey = Obsidianscout.resolveEventKey(settings) || "";
-
-        // Re-wire team lookup form after innerHTML restoration
-        setupTeamLookup();
 
         // Update active event badge in Hero header
         const eventBadge = document.getElementById("dash-active-event-badge");
@@ -157,24 +260,33 @@ async function loadDashboardData() {
         // Populate External Links for active event
         renderEventExternalLinks(settings, currentEventKey);
 
-        // Load and render upcoming matches
-        await loadUpcomingMatches(currentEventKey);
+        hasRenderedFromCache = true;
 
-        // Setup Sync Station
+        // Setup Sync Station immediately without blocking on upcoming matches
         setupSyncStation(status);
 
-        window.addEventListener("obsidianscout:languagechange", async () => {
-            await refreshSummary();
-            await refreshSyncStatus();
+        // Load and render upcoming matches concurrently
+        loadUpcomingMatches(currentEventKey).catch((err) => {
+            console.warn("Failed to load upcoming matches:", err);
         });
+
+        if (!languageChangeBound) {
+            languageChangeBound = true;
+            window.addEventListener("obsidianscout:languagechange", async () => {
+                await refreshSummary();
+                await refreshSyncStatus();
+            });
+        }
 
     } catch (error) {
         console.error("Failed to load dashboard data:", error);
-        Obsidianscout.showRetryButton(
-            dashboardContainer,
-            t("status.load_failed", t('dashboard.failed_to_load_dashboard_data', "Failed to load dashboard data: ")) + error.message,
-            loadDashboardData
-        );
+        if (!hasRenderedFromCache) {
+            Obsidianscout.showRetryButton(
+                dashboardContainer,
+                t("status.load_failed", t('dashboard.failed_to_load_dashboard_data', "Failed to load dashboard data: ")) + error.message,
+                loadDashboardData
+            );
+        }
     }
 }
 
@@ -333,13 +445,14 @@ async function loadUpcomingMatches(eventKey) {
     }
 
     try {
-        // Check event date if available
-        let eventRecord = null;
-        try {
-            eventRecord = await Obsidianscout.request(`/api/events?eventKey=${encodeURIComponent(eventKey)}`);
-        } catch (e) {
-            console.debug("Could not fetch event record for date check:", e);
-        }
+        // Fetch event metadata and matches in parallel
+        const [eventRecord, matches] = await Promise.all([
+            Obsidianscout.request(`/api/events?eventKey=${encodeURIComponent(eventKey)}`).catch((e) => {
+                console.debug("Could not fetch event record for date check:", e);
+                return null;
+            }),
+            Obsidianscout.request(`/api/matches?eventKey=${encodeURIComponent(eventKey)}`)
+        ]);
 
         if (isEventPassedPlusOneDay(eventRecord)) {
             container.innerHTML = `
@@ -349,8 +462,6 @@ async function loadUpcomingMatches(eventKey) {
             `;
             return;
         }
-
-        const matches = await Obsidianscout.request(`/api/matches?eventKey=${encodeURIComponent(eventKey)}`);
         if (!matches || matches.length === 0) {
             container.innerHTML = `
                 <div class="dash-matches-empty">

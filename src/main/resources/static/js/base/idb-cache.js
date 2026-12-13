@@ -169,7 +169,8 @@ export async function setHttpCache(path, text, etag = null) {
 
     // Mirror essential UI shell endpoints in localStorage for synchronous boots
     if (key === "/api/auth/me" || key.startsWith("/api/auth/me?") ||
-        key === "/api/settings" || key.startsWith("/api/settings?")) {
+        key === "/api/settings" || key.startsWith("/api/settings?") ||
+        key === "/api/summary" || key.startsWith("/api/summary?")) {
         safeSetItem("cache:" + key, record.text);
         if (record.etag) {
             safeSetItem("etag:" + key, record.etag);

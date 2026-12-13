@@ -6,8 +6,19 @@
 import { safeGetItem, safeSetItem, safeRemoveItem } from './storage.js';
 import { request, getCachedData } from './http.js';
 import { clearAllHttpCaches } from './idb-cache.js';
-import { loadAndRenderBanners } from '../components/banners.js';
 import { isPublicMode, makePublicUser } from './public-mode.js';
+
+const STATUS_TTL_MS = 5000;
+let _statusPromise = null;
+let _statusCache = { loggedIn: null, expiresAt: 0 };
+
+export function markLoginStatus(loggedIn) {
+    if (loggedIn === null || loggedIn === undefined) {
+        _statusCache = { loggedIn: null, expiresAt: 0 };
+        return;
+    }
+    _statusCache = { loggedIn: !!loggedIn, expiresAt: Date.now() + STATUS_TTL_MS };
+}
 
 export const ROLE_HIERARCHY = ["SUPERADMIN", "ADMIN", "ANALYTICS", "CUSTOM", "SCOUT"];
 
@@ -45,45 +56,72 @@ export async function checkLoginStatus() {
             !window.Obsidianscout.isServerOnline();
         if (knownOffline && safeGetItem("cache:/api/auth/me")) return true;
     } catch (e) { /* fall through to the real check */ }
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-        const response = await fetch("/api/auth/status", {
-            method: "GET",
-            credentials: "same-origin",
-            headers: { "Accept": "application/json" },
-            signal: controller.signal
-        }).finally(() => clearTimeout(timeoutId));
 
-        if (response.status === 401) {
-            return false;
-        }
-        if (!response.ok) {
+    if (_statusCache.loggedIn !== null && _statusCache.expiresAt > Date.now()) {
+        return _statusCache.loggedIn;
+    }
+    if (_statusPromise) {
+        return _statusPromise;
+    }
+
+    _statusPromise = (async () => {
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+            const response = await fetch("/api/auth/status", {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" },
+                signal: controller.signal
+            }).finally(() => clearTimeout(timeoutId));
+
+            if (response.status === 401) {
+                markLoginStatus(false);
+                return false;
+            }
+            if (!response.ok) {
+                const cachedMe = safeGetItem("cache:/api/auth/me");
+                if (cachedMe) {
+                    console.warn("[Offline Cache] Server status check failed (not 401). Assuming logged in from cache.");
+                    markLoginStatus(true);
+                    return true;
+                }
+                markLoginStatus(false);
+                return false;
+            }
+            const data = await response.json();
+            const loggedIn = !!(data && data.loggedIn);
+            markLoginStatus(loggedIn);
+            return loggedIn;
+        } catch (error) {
             const cachedMe = safeGetItem("cache:/api/auth/me");
             if (cachedMe) {
-                console.warn("[Offline Cache] Server status check failed (not 401). Assuming logged in from cache.");
+                console.warn("[Offline Cache] Network check failed. Assuming logged in from cache.", error);
+                markLoginStatus(true);
                 return true;
             }
             return false;
+        } finally {
+            _statusPromise = null;
         }
-        const data = await response.json();
-        return !!(data && data.loggedIn);
-    } catch (error) {
-        const cachedMe = safeGetItem("cache:/api/auth/me");
-        if (cachedMe) {
-            console.warn("[Offline Cache] Network check failed. Assuming logged in from cache.", error);
-            return true;
-        }
-        return false;
-    }
+    })();
+
+    return _statusPromise;
 }
 
 export async function getMe() {
     if (isPublicMode()) return makePublicUser();
     try {
         const result = await request("/api/auth/me");
-        return result ? (result.user || result) : null;
+        const user = result ? (result.user || result) : null;
+        if (user) {
+            markLoginStatus(true);
+        }
+        return user;
     } catch (error) {
+        if (error && error.status === 401) {
+            markLoginStatus(false);
+        }
         return null;
     }
 }
@@ -152,23 +190,23 @@ export function hasFeature(key) {
 export async function requireAuth() {
     // Public data views need no sign-in: pages run as a read-only stand-in for the owner team.
     if (isPublicMode()) return makePublicUser();
-    const loggedIn = await checkLoginStatus();
-    if (!loggedIn) {
+
+    // Fetch user profile and team settings in parallel instead of serially checking /status -> /me -> /settings.
+    const [me, settingsResponse] = await Promise.all([
+        getMe(),
+        request("/api/settings").catch((e) => {
+            console.warn("Failed to pre-fetch settings for role adjustments:", e);
+            return null;
+        })
+    ]);
+
+    if (!me) {
         window.location.href = "/";
         return null;
     }
-    const me = await getMe();
-    if (!me) {
-        return null;
-    }
 
-    // Pre-fetch settings to ensure local cache is populated for role-based navigation checks
-    let settings = null;
-    try {
-        const response = await request("/api/settings");
-        settings = response.settings || response;
-    } catch (e) {
-        console.warn("Failed to pre-fetch settings for role adjustments:", e);
+    let settings = settingsResponse ? (settingsResponse.settings || settingsResponse) : null;
+    if (!settings) {
         try {
             const cachedText = safeGetItem("cache:/api/settings");
             if (cachedText) {
@@ -256,9 +294,6 @@ export async function requireAuth() {
         }
     }
 
-    // Re-verify banners once authenticated
-    loadAndRenderBanners();
-
     return me;
 }
 
@@ -268,6 +303,7 @@ export async function requireAuth() {
  * are cleared so they can't be shown offline. The same account keeps its offline cache.
  */
 export async function resetCachesForUser(loginResponse) {
+    markLoginStatus(null);
     try {
         const newUserId = loginResponse?.user?.userId;
         const previousUserId = getCachedData("/api/auth/me")?.user?.userId;
@@ -301,6 +337,8 @@ export function wireLogout() {
             await request("/api/auth/logout", { method: "POST" });
             // Shared tablets: don't leave this account's cached data for the next person.
             // Offline submission queues and form drafts are stored separately and are kept.
+            markLoginStatus(false);
+            safeRemoveItem("obsidianscout:push_sub_meta");
             await clearAllHttpCaches(false);
             safeRemoveItem("cache:/api/auth/me");
             window.location.href = "/";

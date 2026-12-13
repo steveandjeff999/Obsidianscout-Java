@@ -9,6 +9,7 @@ import { ensureDOMPurify, sanitizeBannerHtml } from '../utilities/sanitizer.js';
 import { onInvalidate } from '../services/notification-socket.js';
 
 let isDelegationInitialized = false;
+let _bannersInFlight = null;
 
 function initBannerEventDelegation() {
     if (isDelegationInitialized) return;
@@ -131,56 +132,64 @@ function renderBanners(banners, mainContent) {
 export async function loadAndRenderBanners() {
     // Team banners belong to signed-in users; a public data view shows none.
     if (isPublicMode()) return;
-    initBannerEventDelegation();
-    const mainContent = document.querySelector(".main-content") || document.querySelector(".login-shell") || document.querySelector(".shell");
-    if (!mainContent) return;
+    if (_bannersInFlight) return _bannersInFlight;
 
-    if (!window._bannerPeriodicTimer) {
-        // Banner changes arrive as a push over the notification socket; the poll covers the login page (no socket)
-        // and changes made through another cluster node.
-        window._bannerPeriodicTimer = setInterval(() => {
-            if (!document.hidden) loadAndRenderBanners();
-        }, 60000);
-        onInvalidate(["banners"], () => loadAndRenderBanners());
-        window.addEventListener("obsidianscout:database-full", () => loadAndRenderBanners());
-    }
+    _bannersInFlight = (async () => {
+        initBannerEventDelegation();
+        const mainContent = document.querySelector(".main-content") || document.querySelector(".login-shell") || document.querySelector(".shell");
+        if (!mainContent) return;
 
-    try {
-        await ensureDOMPurify();
-        const page = document.body.dataset.page;
-        if (page === "reset-password") return;
-
-        const path = (page === "login") ? "/api/banners/login" : "/api/banners";
-
-        // Render cached banners immediately if present (SWR)
-        const cachedBanners = getCachedData ? getCachedData(path) : null;
-        if (Array.isArray(cachedBanners) && cachedBanners.length > 0) {
-            renderBanners(cachedBanners, mainContent);
+        if (!window._bannerPeriodicTimer) {
+            // Banner changes arrive as a push over the notification socket; the poll covers the login page (no socket)
+            // and changes made through another cluster node.
+            window._bannerPeriodicTimer = setInterval(() => {
+                if (!document.hidden) loadAndRenderBanners();
+            }, 60000);
+            onInvalidate(["banners"], () => loadAndRenderBanners());
+            window.addEventListener("obsidianscout:database-full", () => loadAndRenderBanners());
         }
 
-        let banners = [];
         try {
-            banners = await request(path);
-        } catch (err) {
-            if (err.status === 503) {
-                banners = [{
-                    id: "sys-db-quorum-lost",
-                    teamNumber: 0,
-                    message: "Database Quorum Lost: CockroachDB cluster has lost quorum (majority of nodes offline). Database read/write operations are temporarily restricted until quorum is restored.",
-                    bannerType: "danger",
-                    isDismissible: false,
-                    isExpandable: true,
-                    expandableMessage: err.message || "CockroachDB requires a majority consensus of nodes to execute database transactions safely. The cluster is currently under-quorum. Full operation will resume automatically when peer nodes reconnect.",
-                    isActive: true
-                }];
-            } else {
-                console.error("Failed to load banners:", err);
-                return;
-            }
-        }
+            await ensureDOMPurify();
+            const page = document.body.dataset.page;
+            if (page === "reset-password") return;
 
-        renderBanners(banners, mainContent);
-    } catch (error) {
-        console.error("Failed to load banners:", error);
-    }
+            const path = (page === "login") ? "/api/banners/login" : "/api/banners";
+
+            // Render cached banners immediately if present (SWR)
+            const cachedBanners = getCachedData ? getCachedData(path) : null;
+            if (Array.isArray(cachedBanners) && cachedBanners.length > 0) {
+                renderBanners(cachedBanners, mainContent);
+            }
+
+            let banners = [];
+            try {
+                banners = await request(path);
+            } catch (err) {
+                if (err.status === 503) {
+                    banners = [{
+                        id: "sys-db-quorum-lost",
+                        teamNumber: 0,
+                        message: "Database Quorum Lost: CockroachDB cluster has lost quorum (majority of nodes offline). Database read/write operations are temporarily restricted until quorum is restored.",
+                        bannerType: "danger",
+                        isDismissible: false,
+                        isExpandable: true,
+                        expandableMessage: err.message || "CockroachDB requires a majority consensus of nodes to execute database transactions safely. The cluster is currently under-quorum. Full operation will resume automatically when peer nodes reconnect.",
+                        isActive: true
+                    }];
+                } else {
+                    console.error("Failed to load banners:", err);
+                    return;
+                }
+            }
+
+            renderBanners(banners, mainContent);
+        } catch (error) {
+            console.error("Failed to load banners:", error);
+        }
+    })().finally(() => {
+        _bannersInFlight = null;
+    });
+
+    return _bannersInFlight;
 }

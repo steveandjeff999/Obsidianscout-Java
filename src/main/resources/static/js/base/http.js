@@ -39,6 +39,35 @@ const MAX_REQUEST_MS = 10 * 60 * 1000;
 const GZIP_MIN_BYTES = 1024;
 let gzipUploadsDisabled = false;
 
+const RECENT_GET_TTL_MS = 3000;
+const inFlightGets = new Map();
+const recentGets = new Map();
+
+export function clearRecentGets(prefix = null) {
+    if (!prefix) {
+        recentGets.clear();
+        return;
+    }
+    for (const key of recentGets.keys()) {
+        if (key === prefix || key.startsWith(prefix)) {
+            recentGets.delete(key);
+        }
+    }
+}
+
+export function primeHttpCache(path, data) {
+    if (!path || data === undefined) return;
+    recentGets.set(path, { data, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+    try {
+        setHttpCache(path, JSON.stringify(data), null);
+    } catch (e) { /* ignore */ }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener("obsidianscout:invalidate", () => clearRecentGets());
+    window.addEventListener("obsidianscout:socket-reconnected", () => clearRecentGets());
+}
+
 function nowMs() {
     return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 }
@@ -374,6 +403,7 @@ export function getCachedData(path) {
 }
 
 export async function purgeScoutingCache() {
+    clearRecentGets();
     try {
         await clearEntryStore();
     } catch (e) {
@@ -399,9 +429,28 @@ export async function request(path, options = {}) {
     const method = options.method || "GET";
     let isPublicPage = false;
 
+    const canDedupeGet = method === "GET" && !options.noCache && !options.forceRefresh && !options.signal && !isQuietRefresh();
+    if (canDedupeGet) {
+        const recent = recentGets.get(path);
+        if (recent && recent.expiresAt > Date.now()) {
+            return recent.data;
+        }
+        if (recent) recentGets.delete(path);
+        const activeGet = inFlightGets.get(path);
+        if (activeGet) {
+            if (!options.button) return activeGet;
+            setButtonLoading(options.button, true, options.loadingText);
+            return activeGet.finally(() => setButtonLoading(options.button, false));
+        }
+    } else if (method !== "GET") {
+        clearRecentGets();
+    }
+
     if (options.button) {
         setButtonLoading(options.button, true, options.loadingText);
     }
+
+    const executeRequest = async () => {
 
     try {
         if (typeof document !== 'undefined') {
@@ -544,6 +593,9 @@ export async function request(path, options = {}) {
             if (cached && cached.text !== null) {
                 const parsed = safeParse(cached.text);
                 if (parsed !== null && parsed !== undefined) {
+                    if (canDedupeGet) {
+                        recentGets.set(path, { data: parsed, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+                    }
                     return parsed;
                 }
             }
@@ -570,6 +622,9 @@ export async function request(path, options = {}) {
             const freshData = freshText ? safeParse(freshText) : null;
             const freshEtag = retryResponse.headers && retryResponse.headers.get && retryResponse.headers.get("ETag");
             await setHttpCache(path, freshText, freshEtag);
+            if (canDedupeGet && freshData !== undefined) {
+                recentGets.set(path, { data: freshData, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+            }
             return freshData;
         }
 
@@ -729,6 +784,9 @@ export async function request(path, options = {}) {
             }
         }
 
+        if (canDedupeGet) {
+            recentGets.set(path, { data, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+        }
         return data;
     } catch (error) {
         // Only a failure to reach the server says anything about the connection; a 400 or 403 doesn't.
@@ -760,4 +818,14 @@ export async function request(path, options = {}) {
             setButtonLoading(options.button, false);
         }
     }
+    };
+
+    if (canDedupeGet) {
+        const promise = executeRequest().finally(() => {
+            inFlightGets.delete(path);
+        });
+        inFlightGets.set(path, promise);
+        return promise;
+    }
+    return executeRequest();
 }

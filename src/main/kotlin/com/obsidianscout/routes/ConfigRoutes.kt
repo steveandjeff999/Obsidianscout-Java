@@ -114,7 +114,7 @@ private fun syncInputsChanged(before: ApiSettings, after: ApiSettings): Boolean 
         before.statboticsBaseUrl != after.statboticsBaseUrl ||
         before.match13BaseUrl != after.match13BaseUrl
 
-private fun ApiSettings.toPayload(): ApiSettingsPayload {
+internal fun ApiSettings.toPayload(): ApiSettingsPayload {
     val activeTheme = themes.firstOrNull { it.name == activeThemeName } ?: themes.firstOrNull() ?: theme
     return ApiSettingsPayload(
         year = year,
@@ -159,7 +159,7 @@ private fun ApiSettings.toPayload(): ApiSettingsPayload {
 }
 
 /** What a public data visitor may see of a team's settings: the event, stat sources and theme, nothing else. */
-private fun ApiSettings.toPublicPayload(): ApiSettingsPayload {
+internal fun ApiSettings.toPublicPayload(): ApiSettingsPayload {
     val full = toPayload()
     return ApiSettingsPayload(
         year = full.year,
@@ -216,6 +216,39 @@ private fun ApiSettingsPayload.toSettings(): ApiSettings {
         statboticsBaseUrl = statboticsBaseUrl,
         match13BaseUrl = match13BaseUrl
     )
+}
+
+internal fun buildSettingsPayload(session: UserSession, local: Boolean = false): ApiSettingsPayload {
+    val settings = if (local) {
+        SettingsService.getSettings(session.teamNumber, session.program)
+    } else {
+        // Effective settings are cached per node and a save only clears the cache on the
+        // node that handled it, so read the theme fresh: open pages poll this to pick up a
+        // theme change, and other nodes would otherwise serve the old one for up to a minute.
+        // Both reads share one transaction: this route is polled and each transaction is a round trip.
+        com.obsidianscout.db.readTransaction {
+            val fresh = SettingsService.getSettings(session.teamNumber, session.program)
+            val effective = AllianceService.getEffectiveSettings(session.teamNumber, session.program)
+            effective.copy(
+                theme = fresh.theme,
+                themes = fresh.themes,
+                activeThemeName = fresh.activeThemeName,
+                apiKeys = com.obsidianscout.integrations.SharedApiKeyService
+                    .hideSharedUsername(session.program, effective.apiKeys)
+            )
+        }
+    }
+    return when {
+        session.publicView -> settings.toPublicPayload()
+        // A CUSTOM user only learns their own pages, never anyone else's.
+        session.role == UserRole.CUSTOM -> settings.toPayload().copy(
+            customPages = SettingsService.customPagesFor(session.teamNumber, session.program, session.userId)
+        )
+        else -> settings.toPayload().copy(
+            sharedKeySources = com.obsidianscout.integrations.SharedApiKeyService
+                .configuredSources(session.program).map { it.id }
+        )
+    }
 }
 
 fun Route.configRoutes() {
@@ -581,37 +614,8 @@ fun Route.configRoutes() {
                 get {
                     val session = call.requireSession()
                     val local = call.request.queryParameters["local"]?.toBoolean() ?: false
-                    val settings = call.measure("settings-db", "Settings DB Query") {
-                        if (local) {
-                            SettingsService.getSettings(session.teamNumber, session.program)
-                        } else {
-                            // Effective settings are cached per node and a save only clears the cache on the
-                            // node that handled it, so read the theme fresh: open pages poll this to pick up a
-                            // theme change, and other nodes would otherwise serve the old one for up to a minute.
-                            // Both reads share one transaction: this route is polled and each transaction is a round trip.
-                            com.obsidianscout.db.readTransaction {
-                                val fresh = SettingsService.getSettings(session.teamNumber, session.program)
-                                val effective = AllianceService.getEffectiveSettings(session.teamNumber, session.program)
-                                effective.copy(
-                                    theme = fresh.theme,
-                                    themes = fresh.themes,
-                                    activeThemeName = fresh.activeThemeName,
-                                    apiKeys = com.obsidianscout.integrations.SharedApiKeyService
-                                        .hideSharedUsername(session.program, effective.apiKeys)
-                                )
-                            }
-                        }
-                    }
-                    val payload = when {
-                        session.publicView -> settings.toPublicPayload()
-                        // A CUSTOM user only learns their own pages, never anyone else's.
-                        session.role == UserRole.CUSTOM -> settings.toPayload().copy(
-                            customPages = SettingsService.customPagesFor(session.teamNumber, session.program, session.userId)
-                        )
-                        else -> settings.toPayload().copy(
-                            sharedKeySources = com.obsidianscout.integrations.SharedApiKeyService
-                                .configuredSources(session.program).map { it.id }
-                        )
+                    val payload = call.measure("settings-db", "Settings DB Query") {
+                        buildSettingsPayload(session, local)
                     }
                     call.respond(SettingsResponse(payload))
                 }

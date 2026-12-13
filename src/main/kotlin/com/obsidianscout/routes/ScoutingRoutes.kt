@@ -565,6 +565,86 @@ fun Route.scoutingRoutes() {
                 }
             }
 
+            get("/dashboard/bootstrap") {
+                val session = call.requireSession()
+                val user = call.measure("user-db", "Bootstrap User DB Query") {
+                    AuthService.getUserProfile(session.userId)
+                } ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.Unauthorized, "User not found")
+
+                val responseSession = UserSession(
+                    userId = user.id,
+                    username = user.username,
+                    teamNumber = user.teamNumber,
+                    program = user.program,
+                    role = user.role,
+                    email = user.email,
+                    profilePicture = user.profilePicture,
+                    notificationPreference = user.notificationPreference,
+                    tourProgress = user.tourProgress,
+                    nodeAlertsEnabled = user.nodeAlertsEnabled,
+                    bugReportPreference = user.bugReportPreference,
+                    localAiEnabled = user.localAiEnabled,
+                    nonScoutingToolsEnabled = user.nonScoutingToolsEnabled,
+                    sessionId = session.sessionId
+                )
+                val cookieNeedsUpdate = session.role != user.role ||
+                    session.username != user.username ||
+                    session.teamNumber != user.teamNumber ||
+                    session.program != user.program ||
+                    session.bugReportPreference != user.bugReportPreference ||
+                    session.localAiEnabled != user.localAiEnabled ||
+                    session.nonScoutingToolsEnabled != user.nonScoutingToolsEnabled ||
+                    session.profilePicture != null
+                if (cookieNeedsUpdate) {
+                    call.sessions.set(responseSession.copy(profilePicture = null))
+                }
+
+                val features = com.obsidianscout.config.FeatureFlags.enabledFor(user.teamNumber, user.program)
+                val settingsPayload = buildSettingsPayload(responseSession, local = false)
+                val targetTeam = user.teamNumber.takeIf { it > 0 }
+                val summary = call.measureSuspend("summary-db", "Bootstrap Summary DB Query") {
+                    com.obsidianscout.cache.DataCache.getOrCompute(
+                        "summary", com.obsidianscout.cache.DataCache.scope(responseSession), targetTeam, null
+                    ) {
+                        IntegrationService.summary(
+                            session = responseSession,
+                            targetTeamNumber = targetTeam,
+                            eventKey = null
+                        )
+                    }
+                }
+                val banners = buildActiveBanners(responseSession)
+                val pinnedPages = if (responseSession.publicView) {
+                    emptyList()
+                } else {
+                    com.obsidianscout.scouting.UserPreferenceService.pinnedPages(responseSession.userId)
+                }
+                val syncStatusRaw = SyncScheduler.statusForDisplay(responseSession.teamNumber, responseSession.program)
+                val syncStatus = SyncStatusResponse(
+                    intervalMinutes = SyncScheduler.INTERVAL_MS / 60_000.0,
+                    lastSyncAt = syncStatusRaw.lastSyncAt?.toString(),
+                    lastSyncSummary = syncStatusRaw.lastSyncSummary,
+                    lastSyncError = syncStatusRaw.lastSyncError,
+                    lastSyncTeams = syncStatusRaw.lastSyncTeams,
+                    lastSyncMatches = syncStatusRaw.lastSyncMatches,
+                    lastSyncTeamCount = syncStatusRaw.lastSyncTeamCount,
+                    lastSyncFailedTeams = syncStatusRaw.lastSyncFailedTeams,
+                    syncInProgress = syncStatusRaw.syncInProgress,
+                    currentSyncLabel = syncStatusRaw.currentSyncLabel
+                )
+                call.respond(
+                    DashboardBootstrapResponse(
+                        user = responseSession,
+                        features = features,
+                        settings = settingsPayload,
+                        summary = summary,
+                        banners = banners,
+                        pinnedPages = pinnedPages,
+                        syncStatus = syncStatus
+                    )
+                )
+            }
+
             route("/validation") {
                 get {
                     val session = call.requireAnalyticsOrAbove("data-validation")

@@ -14,6 +14,8 @@ const LOW_BW_CONCURRENCY = 2;
 const LOW_BW_BULK_SLOTS = 1;
 
 const HIGH_PATHS = [
+    "/api/dashboard/bootstrap",
+    "/api/summary",
     "/api/assignments",
     "/api/settings",
     "/api/matches",
@@ -28,7 +30,6 @@ const LOW_PATHS = [
     "/api/matches/predict",
     "/api/field-images",
     "/api/events",
-    "/api/summary",
     "/api/stats",
     "/api/validation",
     "/api/admin/",
@@ -41,7 +42,7 @@ const LOW_PATHS = [
 export function priorityFor(method, path) {
     const m = (method || "GET").toUpperCase();
     const clean = String(path || "").split("?")[0];
-    if (m !== "GET" || clean.startsWith("/api/auth")) return PRIORITY.CRITICAL;
+    if (m !== "GET" || clean.startsWith("/api/auth") || clean === "/api/dashboard/bootstrap") return PRIORITY.CRITICAL;
     // Predictions live under /api/matches but are bulk; check LOW before HIGH.
     if (LOW_PATHS.some(p => clean.startsWith(p))) return PRIORITY.LOW;
     if (HIGH_PATHS.some(p => clean.startsWith(p))) return PRIORITY.HIGH;

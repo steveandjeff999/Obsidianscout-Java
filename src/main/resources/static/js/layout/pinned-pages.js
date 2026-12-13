@@ -158,13 +158,20 @@ export function initPinnedPages(sidebar) {
     if (!nav) return;
     pins = readCache();
     render(nav);
-    request("/api/user/preferences/pinned-pages", { timeoutMs: 5000 })
-        .then((res) => {
-            if (!res || !Array.isArray(res.pages)) return;
-            const changed = res.pages.join("|") !== pins.join("|");
-            pins = res.pages.slice(0, MAX_PINS);
-            writeCache();
-            if (changed) render(nav);
-        })
-        .catch(() => { /* offline: keep the cached pins */ });
+    const refreshPins = () => {
+        request("/api/user/preferences/pinned-pages", { timeoutMs: 5000 })
+            .then((res) => {
+                if (!res || !Array.isArray(res.pages)) return;
+                const changed = res.pages.join("|") !== pins.join("|");
+                pins = res.pages.slice(0, MAX_PINS);
+                writeCache();
+                if (changed) render(nav);
+            })
+            .catch(() => { /* offline: keep the cached pins */ });
+    };
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(refreshPins, { timeout: 1500 });
+    } else {
+        setTimeout(refreshPins, 800);
+    }
 }
