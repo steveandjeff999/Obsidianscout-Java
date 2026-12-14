@@ -775,8 +775,11 @@ export async function request(path, options = {}) {
             if (basePath.includes("scouting") || basePath.includes("team") || basePath.includes("event")) {
                 await removeHttpCache("/api/summary");
             }
-            if (basePath.includes("/admin/users") || basePath.includes("/user") || basePath.includes("/admin/")) {
+            if (basePath.includes("/user") || basePath.includes("/admin/")) {
                 await removeHttpCache("/api/auth/me");
+            }
+            // Admin writes can change team settings (a CUSTOM user's pages live there); a profile or tour save doesn't.
+            if (basePath.includes("/admin/")) {
                 await removeHttpCache("/api/settings");
             }
             if (basePath.includes("/settings") || basePath.includes("/config")) {

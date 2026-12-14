@@ -154,6 +154,15 @@
             sync();
             return;
         }
+        // Team admins only (the server requires ADMIN); a CUSTOM user with Admin Settings never sees the card.
+        const me = await Obsidianscout.getMe().catch(() => null);
+        if (!me || !Obsidianscout.isAdmin(me.role)) {
+            hiddenForUser = true;
+            const card = document.getElementById(CARD_ID);
+            if (card) delete card.dataset.roShown;
+            sync();
+            return;
+        }
         try {
             summary = await Obsidianscout.request("/api/admin/season-rollover");
             choice.toYear = summary.suggestedYear;

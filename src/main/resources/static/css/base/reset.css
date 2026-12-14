@@ -2,6 +2,17 @@
     box-sizing: border-box;
 }
 
+html {
+    background-color: var(--bg);
+}
+
+html.theme-loading,
+html.theme-loading *,
+html.theme-loading *::before,
+html.theme-loading *::after {
+    transition: none !important;
+}
+
 body {
     margin: 0;
     font-family: var(--font-sans);

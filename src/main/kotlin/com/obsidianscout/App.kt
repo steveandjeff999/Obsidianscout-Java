@@ -688,6 +688,22 @@ fun Application.module(appConfig: AppConfig) {
             call.application.environment.log.warn("[ApiException] ${cause.status} on ${call.request.local.method.value} ${call.request.path()}: ${cause.message}")
             call.respond(cause.status, ErrorResponse(cause.message))
         }
+        // A bad body or parameter is the client's mistake: 400, not a 500 that alerts admins.
+        exception<io.ktor.server.plugins.BadRequestException> { call, cause ->
+            @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+            val missing = generateSequence<Throwable>(cause) { it.cause }
+                .filterIsInstance<kotlinx.serialization.MissingFieldException>()
+                .firstOrNull()?.missingFields.orEmpty()
+            val message = when {
+                missing.isNotEmpty() -> "Invalid request body: missing ${missing.joinToString(", ")}"
+                // Query/path parameter problems: Ktor's message names the parameter ("Request parameter x is missing").
+                cause is io.ktor.server.plugins.MissingRequestParameterException ||
+                    cause is io.ktor.server.plugins.ParameterConversionException -> cause.message ?: "Invalid request parameter"
+                else -> "Invalid request body"
+            }
+            call.application.environment.log.warn("[BadRequest] 400 on ${call.request.local.method.value} ${call.request.path()}: $message")
+            call.respond(HttpStatusCode.BadRequest, ErrorResponse(message))
+        }
         exception<Throwable> { call, cause ->
             if (cause is io.ktor.util.cio.ChannelWriteException ||
                 cause is java.nio.channels.ClosedChannelException ||

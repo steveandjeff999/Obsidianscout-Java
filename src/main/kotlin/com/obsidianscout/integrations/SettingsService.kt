@@ -212,14 +212,14 @@ val DEFAULT_SCOUT_PAGES = listOf(
 
 val DEFAULT_ANALYTICS_PAGES = listOf(
     "dashboard", "my-assignments", "event-info", "events", "scout", "pit-scout", "qual-scout", "qr-scanner",
-    "all-data", "match-data", "qual-data", "pit-data", "analytics", "custom-analytics", "data-validation", "graphs",
+    "all-data", "match-data", "qual-data", "pit-data", "analytics", "compare", "custom-analytics", "data-validation", "graphs",
     "teams", "rankings", "projected-rankings", "qual-rankings", "matches", "predictor",
     "event-predictor", "alliances", "alliance-selection", "pick-list", "match-planning", "chat", "backup", "docs", "contact", "scout-history"
 )
 
 val DEFAULT_ADMIN_PAGES = listOf(
     "dashboard", "my-assignments", "event-info", "assignments", "admin-settings", "users", "scouter-report", "banners", "scout", "pit-scout", "qual-scout", "qr-scanner",
-    "all-data", "match-data", "qual-data", "pit-data", "analytics", "custom-analytics", "data-validation", "graphs",
+    "all-data", "match-data", "qual-data", "pit-data", "analytics", "compare", "custom-analytics", "data-validation", "graphs",
     "events", "teams", "rankings", "projected-rankings", "qual-rankings", "matches", "predictor",
     "event-predictor", "alliances", "alliance-selection", "pick-list", "match-planning", "chat", "backup", "docs", "contact", "scout-history"
 )
@@ -233,7 +233,8 @@ private val PAGES_ADDED_BY_VERSION: List<Pair<Int, List<Pair<String, Set<String>
     1 to listOf("projected-rankings" to setOf("ANALYTICS", "ADMIN")),
     2 to listOf("pick-list" to setOf("ANALYTICS", "ADMIN")),
     3 to listOf("scouter-report" to setOf("ADMIN")),
-    4 to listOf("event-info" to setOf("SCOUT", "ANALYTICS", "ADMIN"))
+    4 to listOf("event-info" to setOf("SCOUT", "ANALYTICS", "ADMIN")),
+    5 to listOf("compare" to setOf("ANALYTICS", "ADMIN"))
 )
 
 val CURRENT_PAGE_DEFAULTS_VERSION: Int = PAGES_ADDED_BY_VERSION.maxOf { it.first }

@@ -88,6 +88,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         { id: "qual-data", label: "Qual Data" },
         { id: "pit-data", label: "Pit Data" },
         { id: "analytics", label: "Analytics" },
+        { id: "compare", label: "Compare Teams" },
         { id: "custom-analytics", label: "Custom Analytics" },
         { id: "data-validation", label: "Data Validation" },
         { id: "graphs", label: "Graphs" },

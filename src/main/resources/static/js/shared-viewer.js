@@ -36,11 +36,26 @@ function resolveThemeTokens() {
     };
 }
 
+function syncViewerRootTheme(isDark) {
+    const root = document.documentElement;
+    if (root) {
+        root.classList.remove('theme-loading');
+        root.classList.toggle('theme-dark', isDark);
+        root.style.backgroundColor = '';
+        root.style.colorScheme = '';
+    }
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+        meta.content = isDark ? 'dark' : 'light';
+    }
+}
+
 function initViewerTheme() {
     const saved = localStorage.getItem('obsidian-theme');
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const isDark = saved ? saved === 'dark' : (prefersDark !== false);
 
+    syncViewerRootTheme(isDark);
     document.body.classList.toggle('theme-dark', isDark);
     updateThemeToggleUI(isDark);
 
@@ -48,6 +63,7 @@ function initViewerTheme() {
     if (toggleBtn) {
         toggleBtn.onclick = () => {
             const nowDark = document.body.classList.toggle('theme-dark');
+            syncViewerRootTheme(nowDark);
             localStorage.setItem('obsidian-theme', nowDark ? 'dark' : 'light');
             updateThemeToggleUI(nowDark);
             if (window._currentSharedRerender) {

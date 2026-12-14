@@ -6,6 +6,8 @@
    ========================================================================== */
 
 :root {
+    /* Light unless a dark theme is saved: pages that never run the theme setup must not get dark native controls. */
+    color-scheme: light;
     --ink: #1b1a17;
     --muted: #6e6b64;
     --surface: #ffffff;
@@ -60,7 +62,18 @@
     --transition-smooth: 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+:root.theme-dark {
+    color-scheme: dark;
+}
+
+:root.theme-dark,
 body.theme-dark {
+    color-scheme: dark;
     --ink: #ececf1;
     --muted: #9b9ba6;
     --surface: #16161a;

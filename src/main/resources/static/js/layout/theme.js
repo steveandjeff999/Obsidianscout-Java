@@ -230,8 +230,13 @@ export function applyCustomTheme(themeOrSettings) {
         if (theme.darkMuted) target.style.setProperty('--muted', theme.darkMuted);
         else target.style.removeProperty('--muted');
         
-        if (theme.darkBg) target.style.setProperty('--bg', theme.darkBg);
-        else target.style.removeProperty('--bg');
+        if (theme.darkBg) {
+            target.style.setProperty('--bg', theme.darkBg);
+            document.documentElement.style.setProperty('--bg', theme.darkBg);
+        } else {
+            target.style.removeProperty('--bg');
+            document.documentElement.style.removeProperty('--bg');
+        }
     } else {
         if (theme.lightAccent) {
             target.style.setProperty('--accent', theme.lightAccent);
@@ -265,8 +270,13 @@ export function applyCustomTheme(themeOrSettings) {
         if (theme.lightMuted) target.style.setProperty('--muted', theme.lightMuted);
         else target.style.removeProperty('--muted');
         
-        if (theme.lightBg) target.style.setProperty('--bg', theme.lightBg);
-        else target.style.removeProperty('--bg');
+        if (theme.lightBg) {
+            target.style.setProperty('--bg', theme.lightBg);
+            document.documentElement.style.setProperty('--bg', theme.lightBg);
+        } else {
+            target.style.removeProperty('--bg');
+            document.documentElement.style.removeProperty('--bg');
+        }
     }
 }
 
@@ -424,13 +434,17 @@ export function openColorblindModal() {
     modal.style.display = "flex";
 }
 
-export function initTheme() {
-    const saved = safeGetItem("obsidian-theme") || "light";
-    const isDark = saved === "dark";
-    document.body.classList.toggle("theme-dark", isDark);
-    console.log("[Theme] Initialized theme:", saved, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
-    applyColorblindSettings();
-    applyCustomFont();
+function syncRootTheme(isDark) {
+    const root = document.documentElement;
+    if (!root) return;
+    root.classList.toggle("theme-dark", isDark);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+        meta.content = isDark ? "dark" : "light";
+    }
+}
+
+function applyStoredCustomTheme() {
     try {
         const cachedTheme = safeGetItem("obsidian-custom-theme-config");
         if (cachedTheme) {
@@ -443,30 +457,46 @@ export function initTheme() {
             }
         }
     } catch (e) {
-        console.error("[Theme] Error in initTheme custom theme apply:", e);
+        console.error("[Theme] Error in custom theme apply:", e);
+    }
+}
+
+export function initTheme() {
+    const saved = safeGetItem("obsidian-theme") || "light";
+    const isDark = saved === "dark";
+    syncRootTheme(isDark);
+    document.body.classList.toggle("theme-dark", isDark);
+    console.log("[Theme] Initialized theme:", saved, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
+    applyColorblindSettings();
+    applyCustomFont();
+    applyStoredCustomTheme();
+
+    if (!window._obsidianThemeStorageSync) {
+        window._obsidianThemeStorageSync = true;
+        window.addEventListener("storage", (e) => {
+            if (e.key !== "obsidian-theme") return;
+            const nextDark = (e.newValue || "light") === "dark";
+            syncRootTheme(nextDark);
+            document.body.classList.toggle("theme-dark", nextDark);
+            applyStoredCustomTheme();
+        });
     }
 }
 
 export function toggleThemeMode() {
     console.log("[Theme] Toggle theme button clicked! Current theme-dark before toggle:", document.body.classList.contains("theme-dark"));
     const isDark = document.body.classList.toggle("theme-dark");
+    const root = document.documentElement;
+    if (root) {
+        root.classList.remove("theme-loading");
+        root.style.backgroundColor = "";
+        root.style.colorScheme = "";
+    }
+    syncRootTheme(isDark);
     const newThemeStr = isDark ? "dark" : "light";
     safeSetItem("obsidian-theme", newThemeStr);
     console.log("[Theme] Toggled theme to:", newThemeStr, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
-    try {
-        const cachedTheme = safeGetItem("obsidian-custom-theme-config");
-        if (cachedTheme) {
-            applyCustomTheme(JSON.parse(cachedTheme));
-        } else {
-            const cachedText = safeGetItem("cache:/api/settings");
-            if (cachedText) {
-                const parsed = JSON.parse(cachedText);
-                applyCustomTheme(parsed.settings || parsed);
-            }
-        }
-    } catch (err) {
-        console.error("[Theme] Error in click toggle custom theme apply:", err);
-    }
+    applyStoredCustomTheme();
 }
 
 export function bindThemeToggleButtons(root = document) {

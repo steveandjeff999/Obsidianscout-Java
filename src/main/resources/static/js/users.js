@@ -27,6 +27,7 @@ const CUSTOM_GRANTABLE_PAGES = [
     { id: "qual-data", label: "Qual Data" },
     { id: "pit-data", label: "Pit Data" },
     { id: "analytics", label: "Analytics" },
+    { id: "compare", label: "Compare Teams" },
     { id: "custom-analytics", label: "Custom Analytics" },
     { id: "data-validation", label: "Data Validation" },
     { id: "graphs", label: "Graphs" },
@@ -184,6 +185,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (programFilterField) programFilterField.style.display = "";
         const userProgramField = document.getElementById("user-program-field");
         if (userProgramField) userProgramField.style.display = "";
+    } else {
+        // iOS Safari ignores display:none on <option>, so take the choices out: the server refuses them anyway.
+        document.querySelectorAll(".superadmin-option, .edit-superadmin-option").forEach((opt) => opt.remove());
     }
 
     // Hide/disable team filter field if user is not a superadmin

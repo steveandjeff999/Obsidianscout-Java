@@ -114,6 +114,8 @@
 
     async function load(card) {
         let data;
+        const me = await Obsidianscout.getMe().catch(() => null);
+        if (!me || !Obsidianscout.canUseAdminPage(me.role, "admin-settings")) return;
         try {
             data = await Obsidianscout.request("/api/event-readiness");
         } catch (error) {

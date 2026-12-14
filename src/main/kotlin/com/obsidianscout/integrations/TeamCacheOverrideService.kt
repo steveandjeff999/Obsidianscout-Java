@@ -502,7 +502,7 @@ object TeamCacheOverrideService {
     private fun sharedMatch(key: String) = ApiMatches.selectAll().where { ApiMatches.matchKey eq key }.limit(1).firstOrNull()
 
     /** A team admin's save of an event: their own copy, or their own edits to the shared one. */
-    fun saveEvent(session: UserSession, event: EventRecord): EventRecord = transaction {
+    fun saveEvent(session: UserSession, event: EventRecord): EventRecord = com.obsidianscout.db.writeTransactionWithRetry {
         val key = event.eventKey.lowercase().trim()
         val eventCode = event.eventCode ?: key.removePrefix(event.year.toString())
         // Typed "okok" while the API's "2026okok" exists: this is that event, not a second one.
@@ -517,7 +517,7 @@ object TeamCacheOverrideService {
      * Edits an event for this team. A shared event's key is what every team's data hangs on, so only a team's own event
      * can change key, and that moves only this team's rows.
      */
-    fun renameEvent(session: UserSession, oldKey: String, event: EventRecord): EventRecord = transaction {
+    fun renameEvent(session: UserSession, oldKey: String, event: EventRecord): EventRecord = com.obsidianscout.db.writeTransactionWithRetry {
         val team = session.teamNumber
         val program = session.program
         val oldNorm = oldKey.lowercase().trim()
@@ -534,7 +534,7 @@ object TeamCacheOverrideService {
             }
             val saved = event.copy(eventKey = oldNorm, eventCode = shared[ApiEvents.eventCode] ?: newCode)
             store(team, program, KIND_EVENT, oldNorm, oldNorm, eventPatch(shared, saved))
-            return@transaction saved
+            return@writeTransactionWithRetry saved
         }
         if (newNorm != oldNorm) {
             val taken = sharedEvent(newNorm) != null || overridesForEvents(team, program, KIND_EVENT, listOf(newNorm)).any { !it.removed }
@@ -550,7 +550,7 @@ object TeamCacheOverrideService {
     fun deleteEvent(session: UserSession, eventKey: String): Boolean {
         val team = session.teamNumber
         val program = normalizeProgram(session.program)
-        return transaction {
+        return com.obsidianscout.db.writeTransactionWithRetry {
             val key = eventKey.lowercase().trim()
             val matchIds = ScoutingEntries.select(ScoutingEntries.id)
                 .where { (ScoutingEntries.eventKey eq key) and (ScoutingEntries.ownerTeamNumber eq team) and (ScoutingEntries.program eq program) }
@@ -577,7 +577,7 @@ object TeamCacheOverrideService {
         }
     }
 
-    fun saveTeam(session: UserSession, team: TeamRecord): TeamRecord = transaction {
+    fun saveTeam(session: UserSession, team: TeamRecord): TeamRecord = com.obsidianscout.db.writeTransactionWithRetry {
         val eventKey = team.eventKey.lowercase().trim()
         val teamKey = EventTeamCanonical.canonicalTeamKey(team.teamKey, session.program, team.teamNumber)
         val prefix = EventTeamCanonical.teamPrefix(session.program)
@@ -596,7 +596,7 @@ object TeamCacheOverrideService {
         team.copy(eventKey = eventKey, teamKey = teamKey)
     }
 
-    fun deleteTeam(session: UserSession, eventKey: String, teamKey: String): Boolean = transaction {
+    fun deleteTeam(session: UserSession, eventKey: String, teamKey: String): Boolean = com.obsidianscout.db.writeTransactionWithRetry {
         val eKey = eventKey.lowercase().trim()
         val tKey = teamKey.lowercase().trim()
         val shared = ApiTeams.selectAll().where { (ApiTeams.eventKey eq eKey) and (ApiTeams.teamKey eq tKey) }.limit(1).firstOrNull()
@@ -608,7 +608,7 @@ object TeamCacheOverrideService {
         shared != null || own
     }
 
-    fun saveMatch(session: UserSession, match: MatchRecord): MatchRecord = transaction {
+    fun saveMatch(session: UserSession, match: MatchRecord): MatchRecord = com.obsidianscout.db.writeTransactionWithRetry {
         val team = session.teamNumber
         val program = session.program
         val eventKey = match.eventKey.lowercase().trim()
@@ -654,7 +654,7 @@ object TeamCacheOverrideService {
         saved
     }
 
-    fun deleteMatch(session: UserSession, matchKey: String): Boolean = transaction {
+    fun deleteMatch(session: UserSession, matchKey: String): Boolean = com.obsidianscout.db.writeTransactionWithRetry {
         val mKey = matchKey.lowercase().trim()
         val shared = sharedMatch(mKey)
         val own = overridesForRecords(session.teamNumber, session.program, KIND_MATCH, listOf(mKey)).firstOrNull()

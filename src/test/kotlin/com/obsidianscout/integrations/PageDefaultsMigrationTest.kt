@@ -93,4 +93,14 @@ class PageDefaultsMigrationTest {
         assertFalse(SettingsService.canAccessPage(254, "FRC", UserRole.SCOUT, "projected-rankings"))
         assertTrue(SettingsService.canAccessPage(254, "FRC", UserRole.SUPERADMIN, "projected-rankings"))
     }
+
+    @Test
+    fun `compare teams reaches analytics and admin on new and existing teams`() {
+        storeLegacySettings(254)
+        for (team in listOf(254, 1234)) {
+            assertTrue(SettingsService.canAccessPage(team, "FRC", UserRole.ANALYTICS, "compare"))
+            assertTrue(SettingsService.canAccessPage(team, "FRC", UserRole.ADMIN, "compare"))
+            assertFalse(SettingsService.canAccessPage(team, "FRC", UserRole.SCOUT, "compare"))
+        }
+    }
 }

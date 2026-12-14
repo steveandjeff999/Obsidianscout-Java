@@ -105,6 +105,9 @@ import com.obsidianscout.db.ChatMessages
 
 private data class FieldImageResult(val webPath: String, val fileName: String, val lastModified: Long)
 
+/** year -> bundled field image found in the server jar (empty when the jar has none for that year). */
+private val jarFieldImages = java.util.concurrent.ConcurrentHashMap<Int, java.util.Optional<FieldImageResult>>()
+
 private fun findFieldImage(year: Int): FieldImageResult? {
     val supportedExts = setOf("png", "jpg", "jpeg", "webp")
     val candidateDirs = listOf(
@@ -130,6 +133,23 @@ private fun findFieldImage(year: Int): FieldImageResult? {
                 if (file != null) {
                     return FieldImageResult("/assets/images/field-images/$year/${file.name}", file.name, file.lastModified())
                 }
+            } else if (uri.scheme == "jar") {
+                // Packaged server: the bundled images live inside the jar, which File can't list. The jar can't
+                // change while the server runs, so each year is scanned once.
+                jarFieldImages[year]?.let { return it.orElse(null) }
+                val prefix = "static/assets/images/field-images/$year/"
+                val jar = (resource.openConnection() as? java.net.JarURLConnection)?.jarFile
+                val entry = jar?.entries()?.asSequence()?.firstOrNull { e ->
+                    !e.isDirectory && e.name.startsWith(prefix) && '/' !in e.name.removePrefix(prefix) &&
+                        e.name.substringAfterLast('.').lowercase() in supportedExts
+                }
+                val found = entry?.let {
+                    val name = it.name.substringAfterLast('/')
+                    // Jar entries carry a fixed build timestamp, so the checksum is what changes when the image does.
+                    FieldImageResult("/assets/images/field-images/$year/$name", name, it.crc.takeIf { c -> c > 0 } ?: it.time.coerceAtLeast(0L))
+                }
+                if (jar != null) jarFieldImages[year] = java.util.Optional.ofNullable(found)
+                if (found != null) return found
             }
         }
     } catch (e: Exception) {

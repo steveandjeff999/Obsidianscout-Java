@@ -8,6 +8,23 @@ import { isAdmin, isSuperAdmin, allowedPagesForRole, PAGE_LIST_ROLES, canUseAdmi
 import { wireThemeToggle } from './theme.js';
 import { isPublicMode } from '../base/public-mode.js';
 
+// Last team settings read from the cache. Unrelated writes can briefly drop "cache:/api/settings" until the next
+// fetch refills it; the sidebar keeps using these meanwhile instead of showing every page.
+let lastKnownSettings = null;
+
+function readCachedSettings() {
+    try {
+        const settingsText = safeGetItem("cache:/api/settings");
+        if (settingsText) {
+            const parsed = JSON.parse(settingsText);
+            lastKnownSettings = parsed.settings || parsed;
+        }
+    } catch (err) {
+        console.error("Failed to parse cached settings:", err);
+    }
+    return lastKnownSettings;
+}
+
 export let lastUser = null;
 
 export function setUserBadge(user) {
@@ -266,10 +283,8 @@ export function adjustNavForRole(user) {
     // Hide links based on dynamic role permissions list
     if (PAGE_LIST_ROLES.includes(role)) {
         try {
-            const settingsText = safeGetItem("cache:/api/settings");
-            if (settingsText) {
-                const parsed = JSON.parse(settingsText);
-                const settings = parsed.settings || parsed;
+            const settings = readCachedSettings();
+            if (settings) {
                 const allowedPages = allowedPagesForRole(role, settings);
                 if (allowedPages && Array.isArray(allowedPages)) {
                     document.querySelectorAll('.sidebar-link[data-page]').forEach((link) => {
@@ -347,11 +362,8 @@ export function adjustNavForRole(user) {
 /** Whether the team admin has turned on match predictions, from the cached team settings. */
 export function isMatchPredictionsEnabled() {
     try {
-        const settingsText = safeGetItem("cache:/api/settings");
-        if (!settingsText) return false;
-        const parsed = JSON.parse(settingsText);
-        const settings = parsed.settings || parsed;
-        return settings.matchPredictionsEnabled === true;
+        const settings = readCachedSettings();
+        return Boolean(settings) && settings.matchPredictionsEnabled === true;
     } catch (err) {
         return false;
     }
@@ -373,10 +385,8 @@ export function isPageAccessible(page, role) {
     }
 
     try {
-        const settingsText = safeGetItem("cache:/api/settings");
-        if (settingsText) {
-            const parsed = JSON.parse(settingsText);
-            const settings = parsed.settings || parsed;
+        const settings = readCachedSettings();
+        if (settings) {
             const allowedPages = allowedPagesForRole(role, settings);
             if (allowedPages && Array.isArray(allowedPages)) {
                 if (page === "cache-manager" && (allowedPages.includes("cache-manager") || allowedPages.includes("scout-history") || allowedPages.includes("history"))) {

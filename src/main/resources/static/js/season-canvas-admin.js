@@ -228,6 +228,9 @@
     async function init() {
         root = document.getElementById("season-canvas-root");
         if (!root || !window.Obsidianscout) return;
+        // Superadmin-only page: the page gate redirects everyone else, so don't fire admin calls that 403 meanwhile.
+        const me = await Obsidianscout.getMe().catch(() => null);
+        if (!me || !Obsidianscout.isSuperAdmin(me.role)) return;
         const yearInput = h("input", { id: "season-year", type: "number", min: "1992", max: "2100", value: String(state.year), style: "width:110px" });
         const programSelect = h("select", { id: "season-program" },
             h("option", { value: "FRC", text: "FRC" }), h("option", { value: "FTC", text: "FTC" }));

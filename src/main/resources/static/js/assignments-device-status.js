@@ -32,6 +32,9 @@
             card.classList.add("hidden");
             return;
         }
+        // Users without this page are being redirected away; don't fire a call the server will refuse.
+        const me = await Obsidianscout.getMe().catch(() => null);
+        if (!me || !Obsidianscout.canUseAdminPage(me.role, "assignments")) return;
         let rows = [];
         try {
             rows = await Obsidianscout.request("/api/assignments/device-status", { timeoutMs: 8000 });
