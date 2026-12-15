@@ -507,6 +507,13 @@ self.addEventListener('fetch', (event) => {
     );
 });
 
+// Shell files not in the cache. One keys() listing instead of a cache.match per file: each ignoreSearch match scans
+// the whole cache, and ~270 of them took over 12 s, past the 8 s the cache manager page waits for an answer.
+async function missingShellAssets(cache) {
+    const cached = new Set((await cache.keys()).map((req) => new URL(req.url).pathname));
+    return ASSETS.filter((url) => !cached.has(new URL(url, self.location.origin).pathname));
+}
+
 // Version query: lets pages tell whether this worker is newer than the HTML they were rendered with
 self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
@@ -517,11 +524,7 @@ self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'GET_SHELL_STATUS' && event.ports && event.ports[0]) {
         const port = event.ports[0];
         event.waitUntil(caches.open(CACHE_NAME).then(async (cache) => {
-            const missing = [];
-            for (const url of ASSETS) {
-                const hit = await cache.match(url, { ignoreSearch: true });
-                if (!hit) missing.push(url);
-            }
+            const missing = await missingShellAssets(cache);
             port.postMessage({ cacheName: CACHE_NAME, total: ASSETS.length, missing });
         }).catch((err) => port.postMessage({ cacheName: CACHE_NAME, total: ASSETS.length, missing: null, error: String(err) })));
     }
@@ -530,8 +533,7 @@ self.addEventListener('message', (event) => {
         const port = event.ports[0];
         event.waitUntil(caches.open(CACHE_NAME).then(async (cache) => {
             let fixed = 0;
-            for (const url of ASSETS) {
-                if (await cache.match(url, { ignoreSearch: true })) continue;
+            for (const url of await missingShellAssets(cache)) {
                 try {
                     const fetchUrl = `${url}${url.includes('?') ? '&' : '?'}_sw_ver=${encodeURIComponent(CACHE_NAME)}`;
                     const response = await fetch(fetchUrl, { cache: 'reload' });
