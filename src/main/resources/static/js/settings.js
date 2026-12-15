@@ -494,6 +494,31 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
+    function wirePersonalThemeWidget() {
+        const themeSelect = document.getElementById("personal-theme-mode");
+        if (!themeSelect) return;
+
+        const syncThemeSelect = () => {
+            const current = typeof Obsidianscout.getThemeMode === "function"
+                ? Obsidianscout.getThemeMode()
+                : (Obsidianscout.safeGetItem("obsidian-theme") || "default");
+            themeSelect.value = (current === "dark" || current === "light") ? current : "default";
+        };
+        syncThemeSelect();
+
+        themeSelect.addEventListener("change", (e) => {
+            const val = e.target.value;
+            if (typeof Obsidianscout.setThemeMode === "function") {
+                Obsidianscout.setThemeMode(val);
+            } else {
+                Obsidianscout.safeSetItem("obsidian-theme", val);
+            }
+            Obsidianscout.showToast(Obsidianscout.t("config.theme_mode_saved", "Theme updated"), "success");
+        });
+
+        window.addEventListener("obsidian:theme-changed", syncThemeSelect);
+    }
+
     function wirePersonalFontWidget() {
         const fontSelect = document.getElementById("personal-font-preset");
         const customWrap = document.getElementById("personal-custom-font-wrap");
@@ -1038,6 +1063,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     wirePersonalReviewBeforeSubmitPrefWidget();
     wireLowBandwidthPrefWidget();
     wirePersonalNavLayoutWidget();
+    wirePersonalThemeWidget();
     wirePersonalFontWidget();
     wirePersonalColorblindWidget();
     wirePersonalTutorialPrefWidget(me);

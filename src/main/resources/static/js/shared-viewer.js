@@ -25,24 +25,41 @@ const SVG_ICONS = {
     warning: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`
 };
 
+const SHARED_THEME_MODES = ['default', 'dark', 'light'];
+
+function normalizeViewerThemeMode(mode) {
+    return (mode === 'dark' || mode === 'light') ? mode : 'default';
+}
+
 function resolveThemeTokens() {
     const isDark = document.body.classList.contains('theme-dark');
+    const isDefault = document.body.classList.contains('theme-default');
+    const styles = getComputedStyle(document.body);
     return {
         isDark,
-        text: isDark ? '#f8fafc' : '#0f172a',
-        accent: '#6366f1',
+        isDefault,
+        text: styles.getPropertyValue('--ink').trim() || (isDark ? '#f8fafc' : '#0f172a'),
+        accent: styles.getPropertyValue('--accent').trim() || (isDefault ? '#7065a2' : '#6366f1'),
         grid: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-        cardBg: isDark ? '#25252d' : '#f8fafc'
+        cardBg: styles.getPropertyValue('--surface-2').trim() || (isDefault ? '#2b2c32' : (isDark ? '#25252d' : '#f8fafc'))
     };
 }
 
-function syncViewerRootTheme(isDark) {
+function syncViewerRootTheme(mode) {
+    const normalized = normalizeViewerThemeMode(mode);
+    const isDark = normalized !== 'light';
+    const isDefault = normalized === 'default';
     const root = document.documentElement;
     if (root) {
         root.classList.remove('theme-loading');
         root.classList.toggle('theme-dark', isDark);
+        root.classList.toggle('theme-default', isDefault);
         root.style.backgroundColor = '';
         root.style.colorScheme = '';
+    }
+    if (document.body) {
+        document.body.classList.toggle('theme-dark', isDark);
+        document.body.classList.toggle('theme-default', isDefault);
     }
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
@@ -50,37 +67,71 @@ function syncViewerRootTheme(isDark) {
     }
 }
 
-function initViewerTheme() {
-    const saved = localStorage.getItem('obsidian-theme');
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const isDark = saved ? saved === 'dark' : (prefersDark !== false);
+function applyViewerThemeMode(mode, { persist = true } = {}) {
+    const normalized = normalizeViewerThemeMode(mode);
+    syncViewerRootTheme(normalized);
+    if (persist) {
+        try { localStorage.setItem('obsidian-theme', normalized); } catch (e) {}
+    }
+    updateThemeToggleUI(normalized);
+    if (window._currentSharedRerender) {
+        window._currentSharedRerender();
+    }
+}
 
-    syncViewerRootTheme(isDark);
-    document.body.classList.toggle('theme-dark', isDark);
-    updateThemeToggleUI(isDark);
+function initViewerTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem('obsidian-theme'); } catch (e) {}
+    const mode = normalizeViewerThemeMode(saved);
+
+    syncViewerRootTheme(mode);
+    updateThemeToggleUI(mode);
 
     const toggleBtn = document.getElementById('shared-theme-toggle');
     if (toggleBtn) {
         toggleBtn.onclick = () => {
-            const nowDark = document.body.classList.toggle('theme-dark');
-            syncViewerRootTheme(nowDark);
-            localStorage.setItem('obsidian-theme', nowDark ? 'dark' : 'light');
-            updateThemeToggleUI(nowDark);
-            if (window._currentSharedRerender) {
-                window._currentSharedRerender();
-            }
+            let cur = null;
+            try { cur = localStorage.getItem('obsidian-theme'); } catch (e) {}
+            const currentMode = cur
+                ? normalizeViewerThemeMode(cur)
+                : (document.body.classList.contains('theme-default') ? 'default' : (document.body.classList.contains('theme-dark') ? 'dark' : 'light'));
+            const nextMode = SHARED_THEME_MODES[(SHARED_THEME_MODES.indexOf(currentMode) + 1) % SHARED_THEME_MODES.length];
+            applyViewerThemeMode(nextMode, { persist: true });
         };
+    }
+
+    if (!window._sharedThemeStorageSync) {
+        window._sharedThemeStorageSync = true;
+        window.addEventListener('storage', (e) => {
+            if (e.key !== 'obsidian-theme') return;
+            applyViewerThemeMode(e.newValue, { persist: false });
+        });
     }
 }
 
-function updateThemeToggleUI(isDark) {
+function updateThemeToggleUI(mode) {
+    const normalized = normalizeViewerThemeMode(mode);
+    const nextMode = SHARED_THEME_MODES[(SHARED_THEME_MODES.indexOf(normalized) + 1) % SHARED_THEME_MODES.length];
     const icon = document.getElementById('shared-theme-icon');
     const label = document.getElementById('shared-theme-label');
+    const btn = document.getElementById('shared-theme-toggle');
     if (icon) {
-        icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        icon.textContent = normalized === 'default' ? 'contrast' : (normalized === 'dark' ? 'dark_mode' : 'light_mode');
     }
+    const labels = {
+        default: t('shared_viewer.default_theme', 'Default Theme'),
+        dark: t('shared_viewer.dark_mode', 'Dark Mode'),
+        light: t('shared_viewer.light_mode', 'Light Mode')
+    };
     if (label) {
-        label.textContent = isDark ? t('shared_viewer.light_mode', 'Light Mode') : t('shared_viewer.dark_mode', 'Dark Mode');
+        label.textContent = labels[normalized];
+    }
+    if (btn) {
+        const hint = t('theme.switch_to', 'Theme: {current} — Switch to {next}')
+            .replace('{current}', labels[normalized])
+            .replace('{next}', labels[nextMode]);
+        btn.setAttribute('title', hint);
+        btn.setAttribute('aria-label', hint);
     }
 }
 

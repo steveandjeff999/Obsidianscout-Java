@@ -137,6 +137,12 @@ body.theme-dark .topbar-dropdown-btn.active-category {
     border-color: rgba(20, 184, 166, 0.3) !important;
 }
 
+body.theme-default .topbar-dropdown-btn.active-category {
+    color: var(--accent-3) !important;
+    background: color-mix(in srgb, var(--accent) 24%, transparent) !important;
+    border-color: color-mix(in srgb, var(--accent-2) 40%, transparent) !important;
+}
+
 .topbar-dropdown-arrow {
     font-size: 10px !important;
     opacity: 0.7 !important;
@@ -207,6 +213,11 @@ body.theme-dark .topbar-dropdown-menu .sidebar-link:hover {
 body.theme-dark .topbar-dropdown-menu .sidebar-link.active {
     background: var(--accent) !important;
     color: #09090b !important;
+}
+
+body.theme-default .topbar-dropdown-menu .sidebar-link.active {
+    background: var(--accent) !important;
+    color: var(--on-primary, #ffffff) !important;
 }
 
 /* Account Dropdown */

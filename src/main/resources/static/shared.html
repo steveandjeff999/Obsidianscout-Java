@@ -98,6 +98,22 @@
 </head>
 
 <body data-page="shared">
+    <script>
+        (function() {
+            try {
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                if (saved !== "light") {
+                    document.body.classList.add("theme-dark");
+                    if (saved === "default") {
+                        document.body.classList.add("theme-default");
+                    }
+                }
+            } catch (e) {
+                console.warn("Theme storage access failed:", e);
+            }
+        })();
+    </script>
 
     <div class="shared-view-container">
         <!-- Status / Error Banner -->
@@ -125,9 +141,9 @@
                         <span id="view-title-text">Shared Report</span>
                     </h1>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <button class="btn ghost btn-sm" id="shared-theme-toggle" type="button" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius); font-size: 0.8rem; border: 1px solid var(--border);" title="Toggle Dark / Light Mode">
-                            <span class="material-symbols-outlined" id="shared-theme-icon">dark_mode</span>
-                            <span id="shared-theme-label">Dark Mode</span>
+                        <button class="btn ghost btn-sm" id="shared-theme-toggle" type="button" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius); font-size: 0.8rem; border: 1px solid var(--border);" title="Switch Theme">
+                            <span class="material-symbols-outlined" id="shared-theme-icon">contrast</span>
+                            <span id="shared-theme-label">Default Theme</span>
                         </button>
                         <span class="share-badge" id="view-scope-badge">Public</span>
                         <span class="share-badge" id="view-mode-badge">Live Feed</span>

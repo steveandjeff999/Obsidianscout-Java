@@ -17,9 +17,13 @@
     <script>
         (function() {
             try {
-                const saved = localStorage.getItem("obsidian-theme") || "light";
-                if (saved === "dark") {
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                if (saved !== "light") {
                     document.body.classList.add("theme-dark");
+                    if (saved === "default") {
+                        document.body.classList.add("theme-default");
+                    }
                 }
             } catch (e) {
                 console.warn("Theme storage access failed:", e);
@@ -61,7 +65,7 @@
                             <button id="btn-delete-preset" class="btn danger" style="padding: 10px 18px; font-size: 14px;" type="button">Delete</button>
                         </div>
                     </div>
-                    <div id="active-preset-badge" style="display: inline-block; margin-top: 12px; font-size: 13px; font-weight: bold; color: var(--accent); padding: 4px 10px; border-radius: var(--radius-sm); background: rgba(11, 143, 136, 0.1);">
+                    <div id="active-preset-badge" style="display: inline-block; margin-top: 12px; font-size: 13px; font-weight: bold; color: var(--accent); padding: 4px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 16%, transparent);">
                         Active Preset: <span id="active-preset-name">Default</span>
                     </div>
                 </div>
@@ -76,23 +80,23 @@
                         <div class="form-grid" style="display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 14px;">
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-light-accent">Accent Color</label>
-                                <input id="theme-light-accent" type="color" value="#18181b" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-light-accent" type="color" value="#5b4ec7" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-light-accent2">Secondary Accent</label>
-                                <input id="theme-light-accent2" type="color" value="#27272a" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-light-accent2" type="color" value="#7065a2" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-light-accent3">Tertiary Accent</label>
-                                <input id="theme-light-accent3" type="color" value="#3f3f46" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-light-accent3" type="color" value="#7d71dc" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-light-ink">Text Color</label>
-                                <input id="theme-light-ink" type="color" value="#09090b" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-light-ink" type="color" value="#1b1a17" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-light-muted">Muted Text Color</label>
-                                <input id="theme-light-muted" type="color" value="#71717a" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-light-muted" type="color" value="#6e6b64" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-light-card">Card Surface / Background</label>
@@ -110,18 +114,18 @@
                                 <!-- Solid Color Creator -->
                                 <div id="bg-editor-solid-light" class="bg-editor-section" style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
                                     <span style="font-size: 13px;">Solid Background</span>
-                                    <input id="theme-light-bg-solid" type="color" value="#ffffff" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                    <input id="theme-light-bg-solid" type="color" value="#f5f4f0" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                                 </div>
                                 
                                 <!-- Gradient Color Creator -->
                                 <div id="bg-editor-gradient-light" class="bg-editor-section hidden" style="display: flex; flex-direction: column; gap: 8px;">
                                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                                         <span style="font-size: 13px;">Color 1</span>
-                                        <input id="theme-light-bg-grad1" type="color" value="#ffffff" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                        <input id="theme-light-bg-grad1" type="color" value="#f5f4f0" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                                     </div>
                                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                                         <span style="font-size: 13px;">Color 2</span>
-                                        <input id="theme-light-bg-grad2" type="color" value="#f4f4f5" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                        <input id="theme-light-bg-grad2" type="color" value="#efede7" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                                     </div>
                                     <div style="display: flex; flex-direction: column; gap: 4px;">
                                         <div style="display: flex; justify-content: space-between; font-size: 11px;">
@@ -134,6 +138,7 @@
                                 
                                 <!-- Presets grid -->
                                 <div id="bg-editor-preset-light" class="bg-editor-section hidden" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; padding-top: 4px;">
+                                    <div class="bg-preset-item" data-value="#f5f4f0" style="background: #f5f4f0; width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid #ccc;" title="Default Light"></div>
                                     <div class="bg-preset-item" data-value="#ffffff" style="background: #ffffff; width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid #ccc;" title="Pure White"></div>
                                     <div class="bg-preset-item" data-value="linear-gradient(135deg, #ffffff 0%, #f4f4f5 100%)" style="background: linear-gradient(135deg, #ffffff 0%, #f4f4f5 100%); width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid rgba(0,0,0,0.1);" title="Clean Slate"></div>
                                     <div class="bg-preset-item" data-value="linear-gradient(135deg, #fce38a 0%, #f38181 100%)" style="background: linear-gradient(135deg, #fce38a 0%, #f38181 100%); width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid rgba(255,255,255,0.2);" title="Sunset Glow"></div>
@@ -165,27 +170,27 @@
                         <div class="form-grid" style="display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 14px;">
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-dark-accent">Accent Color</label>
-                                <input id="theme-dark-accent" type="color" value="#ffffff" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-dark-accent" type="color" value="#7065a2" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-dark-accent2">Secondary Accent</label>
-                                <input id="theme-dark-accent2" type="color" value="#f4f4f5" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-dark-accent2" type="color" value="#968cc9" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-dark-accent3">Tertiary Accent</label>
-                                <input id="theme-dark-accent3" type="color" value="#e4e4e7" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-dark-accent3" type="color" value="#b4acdc" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-dark-ink">Text Color</label>
-                                <input id="theme-dark-ink" type="color" value="#ffffff" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-dark-ink" type="color" value="#f2f1f6" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-dark-muted">Muted Text Color</label>
-                                <input id="theme-dark-muted" type="color" value="#a1a1aa" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-dark-muted" type="color" value="#b5b3c2" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                                 <label for="theme-dark-card">Card Surface / Background</label>
-                                <input id="theme-dark-card" type="color" value="#111116" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                <input id="theme-dark-card" type="color" value="#2b2c32" style="width: 55px; height: 35px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                             </div>
                             <div class="field" style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius); background: rgba(0, 0, 0, 0.15); margin-top: 6px;">
                                 <label style="font-weight: bold; font-size: 13px;">Background Creator</label>
@@ -199,18 +204,18 @@
                                 <!-- Solid Color Creator -->
                                 <div id="bg-editor-solid-dark" class="bg-editor-section" style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
                                     <span style="font-size: 13px;">Solid Background</span>
-                                    <input id="theme-dark-bg-solid" type="color" value="#09090b" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                    <input id="theme-dark-bg-solid" type="color" value="#222327" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                                 </div>
                                 
                                 <!-- Gradient Color Creator -->
                                 <div id="bg-editor-gradient-dark" class="bg-editor-section hidden" style="display: flex; flex-direction: column; gap: 8px;">
                                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                                         <span style="font-size: 13px;">Color 1</span>
-                                        <input id="theme-dark-bg-grad1" type="color" value="#09090b" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                        <input id="theme-dark-bg-grad1" type="color" value="#222327" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                                     </div>
                                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                                         <span style="font-size: 13px;">Color 2</span>
-                                        <input id="theme-dark-bg-grad2" type="color" value="#18181b" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
+                                        <input id="theme-dark-bg-grad2" type="color" value="#2b2c32" style="width: 50px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm); cursor: pointer;" />
                                     </div>
                                     <div style="display: flex; flex-direction: column; gap: 4px;">
                                         <div style="display: flex; justify-content: space-between; font-size: 11px;">
@@ -223,6 +228,7 @@
                                 
                                 <!-- Presets grid -->
                                 <div id="bg-editor-preset-dark" class="bg-editor-section hidden" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; padding-top: 4px;">
+                                    <div class="bg-preset-item" data-value="#222327" style="background: #222327; width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid rgba(255,255,255,0.2);" title="Default Dark Grey"></div>
                                     <div class="bg-preset-item" data-value="#09090b" style="background: #09090b; width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid rgba(255,255,255,0.2);" title="True Obsidian"></div>
                                     <div class="bg-preset-item" data-value="linear-gradient(135deg, #09090b 0%, #18181b 100%)" style="background: linear-gradient(135deg, #09090b 0%, #18181b 100%); width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid rgba(255,255,255,0.2);" title="Onyx Depth"></div>
                                     <div class="bg-preset-item" data-value="linear-gradient(135deg, #1f1c2c 0%, #928dab 100%)" style="background: linear-gradient(135deg, #1f1c2c 0%, #928dab 100%); width: 100%; height: 32px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid rgba(255,255,255,0.2);" title="Deep Space"></div>
@@ -260,14 +266,14 @@
                         </div>
 
                         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                            <button type="button" class="tab active" style="background: var(--preview-accent, #0b8f88); color: #fff; border: none; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Active Tab</button>
+                            <button type="button" class="tab active" style="background: var(--preview-accent, #7065a2); color: #fff; border: none; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Active Tab</button>
                             <button type="button" class="tab" style="background: rgba(255,255,255,0.08); color: var(--preview-ink, inherit); border: 1px solid rgba(255,255,255,0.15); padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Inactive Tab</button>
                         </div>
 
                         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-                            <button type="button" class="btn" style="background: var(--preview-accent, #0b8f88); color: var(--preview-on-accent, #fff); border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Primary Button</button>
-                            <button type="button" class="btn secondary" style="background: var(--preview-accent2, #f28b35); color: #fff; border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Secondary Button</button>
-                            <button type="button" class="btn ghost" style="border: 2px solid var(--preview-accent3, #255a9c); color: var(--preview-accent3, #255a9c); background: transparent; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Outline Button</button>
+                            <button type="button" class="btn" style="background: var(--preview-accent, #7065a2); color: var(--preview-on-accent, #fff); border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Primary Button</button>
+                            <button type="button" class="btn secondary" style="background: var(--preview-accent2, #968cc9); color: #fff; border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Secondary Button</button>
+                            <button type="button" class="btn ghost" style="border: 2px solid var(--preview-accent3, #b4acdc); color: var(--preview-accent3, #b4acdc); background: transparent; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Outline Button</button>
                         </div>
 
                         <div>
@@ -277,10 +283,10 @@
                             </p>
                         </div>
 
-                        <div id="theme-preview-card" style="padding: 16px 20px; border-radius: var(--preview-card-radius, 16px); background: var(--preview-card-bg, #111116); border: 1px solid var(--preview-card-border, rgba(255,255,255,0.12)); box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: all 0.25s;">
+                        <div id="theme-preview-card" style="padding: 16px 20px; border-radius: var(--preview-card-radius, 16px); background: var(--preview-card-bg, #2b2c32); border: 1px solid var(--preview-card-border, rgba(255,255,255,0.12)); box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: all 0.25s;">
                             <div style="font-weight: 700; font-size: 14px; color: var(--preview-ink, inherit); display: flex; align-items: center; justify-content: space-between;">
                                 <span>Card Surface Preview</span>
-                                <span style="font-size: 11px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--preview-accent, #0b8f88); color: #fff;">Custom Style</span>
+                                <span style="font-size: 11px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--preview-accent, #7065a2); color: #fff;">Custom Style</span>
                             </div>
                             <p style="margin: 6px 0 0 0; color: var(--preview-muted, inherit); font-size: 13px;">
                                 Cards, metric overviews, and dialog surfaces dynamically adapt to custom themes.

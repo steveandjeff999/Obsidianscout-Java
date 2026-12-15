@@ -1,13 +1,14 @@
 /* ==========================================================================
-   Design tokens. Warm greys in light mode, neutral greys in dark mode, one violet accent.
+   Design tokens. Warm greys in light mode, near-black in dark mode, dark grey + #7065a2 in default mode.
    Corners: --radius for containers, --radius-sm for controls, --radius-pill for
    chips and badges (small, so dots and thin bars stay round). A theme preset's
    corner setting overrides all three (see js/layout/theme.js).
    ========================================================================== */
 
 :root {
-    /* Light unless a dark theme is saved: pages that never run the theme setup must not get dark native controls. */
+    /* Light unless a dark/default theme is active: pages that never run the theme setup stay light. */
     color-scheme: light;
+    accent-color: var(--accent);
     --ink: #1b1a17;
     --muted: #6e6b64;
     --surface: #ffffff;
@@ -67,7 +68,8 @@
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]),
-:root.theme-dark {
+:root.theme-dark,
+:root.theme-default {
     color-scheme: dark;
 }
 
@@ -114,6 +116,51 @@ body.theme-dark {
     --border-color: var(--border);
     --primary-light: #a497f8;
     --secondary-light: #a39bd6;
+}
+
+:root.theme-default,
+body.theme-default {
+    color-scheme: dark;
+    --ink: #f2f1f6;
+    --muted: #b5b3c2;
+    --surface: #2b2c32;
+    --surface-2: #34353d;
+    --surface-3: #3e404a;
+    --accent: #7065a2;
+    --accent-2: #968cc9;
+    --accent-3: #b4acdc;
+    --accent-glow: rgba(112, 101, 162, 0.28);
+    --border: rgba(255, 255, 255, 0.11);
+    --border-subtle: rgba(255, 255, 255, 0.065);
+    --border-focus: #968cc9;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --bg: #222327;
+    --danger: #f47b7b;
+    --danger-surface: rgba(244, 123, 123, 0.14);
+    --success: #49cc98;
+    --warning: #f5b841;
+    --alliance-red: #f25c5c;
+    --alliance-blue: #5a99f8;
+    --alliance-red-surface: rgba(242, 92, 92, 0.16);
+    --alliance-blue-surface: rgba(90, 153, 248, 0.16);
+    --primary: var(--accent);
+    --on-primary: #ffffff;
+    --text-primary: var(--ink);
+    --text-muted: var(--muted);
+    --text: var(--ink);
+    --text-color: var(--ink);
+    --surface-1: var(--surface);
+    --card-bg: var(--surface);
+    --bg-card: var(--surface);
+    --card-hover-bg: var(--surface-2);
+    --card-radius: var(--radius);
+    --surface-glass: var(--surface);
+    --border-glass: var(--border);
+    --border-color: var(--border);
+    --primary-light: #968cc9;
+    --secondary-light: #b4acdc;
 }
 
 /* ==========================================================================

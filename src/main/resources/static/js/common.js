@@ -109,6 +109,17 @@ import {
     applyColorblindSettings,
     openColorblindModal
 } from './layout/theme.js';
+import * as themeModule from './layout/theme.js';
+
+const THEME_MODES = themeModule.THEME_MODES || ["default", "dark", "light"];
+const normalizeThemeMode = themeModule.normalizeThemeMode || ((mode) => (mode === "dark" || mode === "light") ? mode : "default");
+const getThemeMode = themeModule.getThemeMode || (() => normalizeThemeMode(safeGetItem("obsidian-theme")));
+const setThemeMode = themeModule.setThemeMode || ((mode) => {
+    const next = normalizeThemeMode(mode);
+    safeSetItem("obsidian-theme", next);
+    return next;
+});
+const updateThemeToggleButtons = themeModule.updateThemeToggleButtons || (() => {});
 
 import {
     setUserBadge,
@@ -430,6 +441,12 @@ window.Obsidianscout = {
     resetCachesForUser,
     initTheme,
     wireThemeToggle,
+    THEME_MODES,
+    normalizeThemeMode,
+    getThemeMode,
+    setThemeMode,
+    toggleThemeMode,
+    updateThemeToggleButtons,
     applyCustomTheme,
     applyCustomFont,
     getColorblindSettings,
@@ -610,6 +627,12 @@ export {
     resetCachesForUser,
     initTheme,
     wireThemeToggle,
+    THEME_MODES,
+    normalizeThemeMode,
+    getThemeMode,
+    setThemeMode,
+    toggleThemeMode,
+    updateThemeToggleButtons,
     applyCustomTheme,
     applyCustomFont,
     getColorblindSettings,
@@ -1109,6 +1132,8 @@ async function onDOMContentLoaded() {
     const sidebar = document.querySelector(".sidebar");
     if (sidebar) {
         await ensureSidebarAndFooter(sidebar);
+        bindThemeToggleButtons(sidebar);
+        updateThemeToggleButtons();
         initPinnedPages(sidebar);
         injectConnectionWidget(sidebar);
         injectLanguageSelector(sidebar);

@@ -171,9 +171,13 @@
     <script>
         (function() {
             try {
-                const saved = localStorage.getItem("obsidian-theme") || "light";
-                if (saved === "dark") {
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                if (saved !== "light") {
                     document.body.classList.add("theme-dark");
+                    if (saved === "default") {
+                        document.body.classList.add("theme-default");
+                    }
                 }
             } catch (e) {
                 console.warn("Theme storage access failed:", e);

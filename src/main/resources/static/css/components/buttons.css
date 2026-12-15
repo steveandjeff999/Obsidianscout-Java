@@ -55,6 +55,13 @@ body.theme-dark .btn.primary:hover {
     box-shadow: var(--shadow-sm);
 }
 
+body.theme-default .btn:hover,
+body.theme-default .btn.primary:hover {
+    background: color-mix(in oklab, var(--accent) 88%, black);
+    opacity: 1;
+    color: var(--on-primary, #ffffff);
+}
+
 .btn:active,
 .btn.active,
 .btn.primary:active,
@@ -103,6 +110,11 @@ body.theme-dark .btn.ghost:hover {
     box-shadow: none;
 }
 
+body.theme-default .btn.ghost:hover {
+    border-color: var(--accent-2);
+    color: var(--accent-3) !important;
+}
+
 /* ── Secondary Button ─────────────────────────────────────────────── */
 .btn.secondary {
     background: var(--surface-2);
@@ -128,6 +140,11 @@ body.theme-dark .btn.secondary:hover {
     background: var(--surface-3) !important;
     border-color: var(--accent);
     color: var(--accent) !important;
+}
+
+body.theme-default .btn.secondary:hover {
+    border-color: var(--accent-2);
+    color: var(--accent-3) !important;
 }
 
 /* ── Icon Button Helper ───────────────────────────────────────────── */
@@ -334,6 +351,10 @@ body.theme-dark .btn-role-filter.active {
     color: #09090b;
     font-weight: 700;
     border-color: var(--accent);
+}
+
+body.theme-default .btn-role-filter.active {
+    color: var(--on-primary, #ffffff);
 }
 
 .btn-role-filter svg {

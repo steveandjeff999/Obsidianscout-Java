@@ -184,7 +184,7 @@ export function setupTopbarDropdowns(sidebar) {
         footer.appendChild(accountDropdown);
         footer.appendChild(footerActions);
 
-        wireThemeToggle(acctMenu);
+        wireThemeToggle(footer);
         wireLogout();
     }
 

@@ -1,9 +1,45 @@
 /**
  * Layout Theme Module - ObsidianScout
- * Theme initialization, light/dark mode toggling, and dynamic CSS custom property injection.
+ * Theme initialization, Default/Dark/Light mode cycling, and dynamic CSS custom property injection.
  */
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
+
+export const THEME_MODES = ["default", "dark", "light"];
+
+const THEME_ICON_SVG_INNER = {
+    default: '<circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path>',
+    dark: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>',
+    light: '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
+};
+
+export function normalizeThemeMode(mode) {
+    if (mode === "dark" || mode === "light") return mode;
+    return "default";
+}
+
+export function getThemeMode() {
+    return normalizeThemeMode(safeGetItem("obsidian-theme"));
+}
+
+export function getNextThemeMode(current = getThemeMode()) {
+    const normalized = normalizeThemeMode(current);
+    const idx = THEME_MODES.indexOf(normalized);
+    return THEME_MODES[(idx + 1) % THEME_MODES.length];
+}
+
+function translateTheme(key, fallback) {
+    if (typeof window !== "undefined" && window.Obsidianscout && typeof window.Obsidianscout.t === "function") {
+        return window.Obsidianscout.t(key, fallback);
+    }
+    return fallback;
+}
+
+function getThemeDisplayName(mode) {
+    if (mode === "dark") return translateTheme("theme.mode_dark", "Dark");
+    if (mode === "light") return translateTheme("theme.mode_light", "Light");
+    return translateTheme("theme.mode_default", "Default");
+}
 
 function parseHexColor(str) {
     if (!str || typeof str !== 'string') return null;
@@ -57,8 +93,63 @@ function computeCardRadius(radiusStr) {
     return Math.min(24, Math.max(0, num)) + 'px';
 }
 
+const DEFAULT_DARK_VALUES = {
+    accent: new Set(["", "#3ccfc0", "#7065a2"]),
+    accent2: new Set(["", "#f2a353", "#968cc9"]),
+    accent3: new Set(["", "#6aa2ff", "#b4acdc"]),
+    ink: new Set(["", "#f4f2ed", "#f2f1f6"]),
+    muted: new Set(["", "#c3bfb8", "#b5b3c2"]),
+    card: new Set(["", "#111116", "#2b2c32"]),
+    bg: new Set(["", "#222327"])
+};
+
+const DEFAULT_LIGHT_VALUES = {
+    accent: new Set(["", "#0b8f88", "#5b4ec7"]),
+    accent2: new Set(["", "#f28b35", "#7065a2"]),
+    accent3: new Set(["", "#255a9c", "#7d71dc"]),
+    ink: new Set(["", "#1d1a17", "#1b1a17"]),
+    muted: new Set(["", "#5f5b55", "#6e6b64"]),
+    card: new Set(["", "#ffffff"]),
+    bg: new Set(["", "#f6f1e8", "#f5f4f0"])
+};
+
+const SURFACE_PROPS = [
+    '--surface',
+    '--surface-1',
+    '--surface-2',
+    '--surface-3',
+    '--card-bg',
+    '--bg-card',
+    '--card-hover-bg',
+    '--surface-glass',
+    '--border-glass',
+    '--border',
+    '--border-subtle',
+    '--border-color'
+];
+
+function resolveThemeField(value, isDefaultPreset, defaultSet) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (isDefaultPreset && defaultSet.has(trimmed.toLowerCase())) return null;
+    return trimmed;
+}
+
+function resolveThemeRadius(value, isDefaultPreset) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (isDefaultPreset && (trimmed === '4px' || parseInt(trimmed) >= 999)) return null;
+    return trimmed;
+}
+
+function clearSurfaceInlineStyles(target) {
+    SURFACE_PROPS.forEach((prop) => target.style.removeProperty(prop));
+}
+
 export function applyCustomTheme(themeOrSettings) {
-    if (!themeOrSettings) return;
+    if (!themeOrSettings || typeof document === "undefined") return;
     
     let theme = themeOrSettings;
     if (themeOrSettings.theme !== undefined) {
@@ -66,83 +157,52 @@ export function applyCustomTheme(themeOrSettings) {
         safeSetItem("obsidian-custom-theme-config", JSON.stringify(theme));
     }
     
-    const isDark = document.body.classList.contains("theme-dark");
-    console.log("[Theme] Applying custom theme. Mode:", isDark ? "dark" : "light", "Custom theme object:", theme);
     const target = document.body;
     if (!target) return;
-    
-    const isExplicitDefault = (theme.name === "Default" || !theme.name) &&
-        !theme.darkCard && !theme.lightCard &&
-        (!theme.darkBg || theme.darkBg === "#09090b" || theme.darkBg === "#000000" || theme.darkBg === "#0a0c10") &&
-        (!theme.lightBg || theme.lightBg === "#ffffff" || theme.lightBg === "#f8fafc");
+    const isDark = target.classList.contains("theme-dark");
+    const isDefaultPreset = !theme.name || theme.name === "Default";
+    const defaults = isDark ? DEFAULT_DARK_VALUES : DEFAULT_LIGHT_VALUES;
+    console.log("[Theme] Applying custom theme. Mode:", isDark ? "dark" : "light", "Custom theme object:", theme);
 
-    let activeRadius = isDark
-        ? (theme.darkRadius || theme.btnRadius)
-        : (theme.lightRadius || theme.btnRadius);
-    // 999px was the shipped default, so on the Default preset it means "never chose"
-    // and the site's own corners apply. Any other preset keeps the corners it picked.
-    const isDefaultPreset = theme.name === "Default" || !theme.name;
-    if (isDefaultPreset && activeRadius && parseInt(activeRadius) >= 999) activeRadius = null;
-    if (activeRadius) target.style.setProperty('--btn-radius', activeRadius);
-    else target.style.removeProperty('--btn-radius');
-    // Chips and badges follow a preset that picks fully round corners.
-    if (activeRadius && parseInt(activeRadius) >= 999) target.style.setProperty('--radius-pill', '999px');
-    else target.style.removeProperty('--radius-pill');
+    const effectiveRadius = resolveThemeRadius(
+        isDark ? (theme.darkRadius || theme.btnRadius) : (theme.lightRadius || theme.btnRadius),
+        isDefaultPreset
+    );
+    const effectiveCard = resolveThemeField(isDark ? theme.darkCard : theme.lightCard, isDefaultPreset, defaults.card);
+    const effectiveBg = resolveThemeField(isDark ? theme.darkBg : theme.lightBg, isDefaultPreset, defaults.bg);
+    const effectiveAccent = resolveThemeField(isDark ? theme.darkAccent : theme.lightAccent, isDefaultPreset, defaults.accent);
+    const effectiveAccent2 = resolveThemeField(isDark ? theme.darkAccent2 : theme.lightAccent2, isDefaultPreset, defaults.accent2);
+    const effectiveAccent3 = resolveThemeField(isDark ? theme.darkAccent3 : theme.lightAccent3, isDefaultPreset, defaults.accent3);
+    const effectiveInk = resolveThemeField(isDark ? theme.darkInk : theme.lightInk, isDefaultPreset, defaults.ink);
+    const effectiveMuted = resolveThemeField(isDark ? theme.darkMuted : theme.lightMuted, isDefaultPreset, defaults.muted);
 
-    if (isExplicitDefault) {
-        // Cleanly restore default card & surface styles for standard Default preset
+    if (effectiveRadius) {
+        const cardRadius = computeCardRadius(effectiveRadius);
+        const cardPx = parseInt(cardRadius) || 0;
+        target.style.setProperty('--btn-radius', effectiveRadius);
+        target.style.setProperty('--card-radius', cardRadius);
+        target.style.setProperty('--radius', cardPx + 'px');
+        target.style.setProperty('--radius-sm', Math.round(cardPx * 0.6) + 'px');
+        if (parseInt(effectiveRadius) >= 999) target.style.setProperty('--radius-pill', '999px');
+        else target.style.removeProperty('--radius-pill');
+    } else {
+        target.style.removeProperty('--btn-radius');
+        target.style.removeProperty('--radius-pill');
         target.style.removeProperty('--card-radius');
         target.style.removeProperty('--radius');
         target.style.removeProperty('--radius-sm');
-        target.style.removeProperty('--surface');
-        target.style.removeProperty('--surface-1');
-        target.style.removeProperty('--surface-2');
-        target.style.removeProperty('--surface-3');
-        target.style.removeProperty('--card-bg');
-        target.style.removeProperty('--bg-card');
-        target.style.removeProperty('--card-hover-bg');
-        target.style.removeProperty('--surface-glass');
-        target.style.removeProperty('--border-glass');
-        target.style.removeProperty('--border');
-        target.style.removeProperty('--border-subtle');
-        target.style.removeProperty('--border-color');
-        target.style.removeProperty('--primary');
-        target.style.removeProperty('--on-primary');
-        target.style.removeProperty('--accent-glow');
-    } else {
-        // Custom theme active: style cards and surfaces harmoniously
-        const cardRadius = computeCardRadius(activeRadius);
-        target.style.setProperty('--card-radius', cardRadius);
-        // Every container and control reads --radius / --radius-sm, so the
-        // theme's corner choice reaches the whole UI, not just cards.
-        if (activeRadius) {
-            const cardPx = parseInt(cardRadius) || 0;
-            target.style.setProperty('--radius', cardPx + 'px');
-            target.style.setProperty('--radius-sm', Math.round(cardPx * 0.6) + 'px');
-        } else {
-            target.style.removeProperty('--radius');
-            target.style.removeProperty('--radius-sm');
-        }
+    }
 
+    const shouldOverrideSurfaces = Boolean(effectiveCard) || (isDark && Boolean(effectiveBg));
+    if (shouldOverrideSurfaces) {
         if (isDark) {
-            let surfaceColor = null;
-            if (theme.darkCard) {
-                surfaceColor = parseHexColor(theme.darkCard);
-            }
-            if (!surfaceColor) {
-                const bgParsed = parseHexColor(theme.darkBg);
+            let surfaceColor = effectiveCard ? parseHexColor(effectiveCard) : null;
+            if (!surfaceColor && effectiveBg) {
+                const bgParsed = parseHexColor(effectiveBg);
                 if (bgParsed) {
-                    // Elevate dark background by blending with 8% white and subtle accent tint
-                    let elevated = blendRgb(bgParsed, { r: 255, g: 255, b: 255 }, 0.04);
-                    const accParsed = parseHexColor(theme.darkAccent);
-                    if (accParsed) {
-                        // Keep surfaces clean without clashing accent tint
-                    // elevated = blendRgb(elevated, accParsed, 0.02);
-                    }
-                    surfaceColor = elevated;
+                    surfaceColor = blendRgb(bgParsed, { r: 255, g: 255, b: 255 }, 0.04);
                 }
             }
-
             if (surfaceColor) {
                 const surfaceHex = rgbToHex(surfaceColor.r, surfaceColor.g, surfaceColor.b);
                 const surface2 = blendRgb(surfaceColor, { r: 255, g: 255, b: 255 }, 0.06);
@@ -165,17 +225,11 @@ export function applyCustomTheme(themeOrSettings) {
                 target.style.setProperty('--border-subtle', 'rgba(255, 255, 255, 0.07)');
                 target.style.setProperty('--border-color', subtleBorder);
                 target.style.setProperty('--border-glass', subtleBorder);
+            } else {
+                clearSurfaceInlineStyles(target);
             }
         } else {
-            // Light mode custom theme
-            let surfaceColor = null;
-            if (theme.lightCard) {
-                surfaceColor = parseHexColor(theme.lightCard);
-            }
-            if (!surfaceColor) {
-                surfaceColor = { r: 255, g: 255, b: 255 };
-            }
-
+            const surfaceColor = (effectiveCard ? parseHexColor(effectiveCard) : null) || { r: 255, g: 255, b: 255 };
             const surfaceHex = rgbToHex(surfaceColor.r, surfaceColor.g, surfaceColor.b);
             const surface2 = blendRgb(surfaceColor, { r: 15, g: 23, b: 42 }, 0.03);
             const surface2Hex = rgbToHex(surface2.r, surface2.g, surface2.b);
@@ -195,88 +249,48 @@ export function applyCustomTheme(themeOrSettings) {
             target.style.setProperty('--border-color', 'rgba(148, 163, 184, 0.22)');
             target.style.setProperty('--border-glass', 'rgba(255, 255, 255, 0.4)');
         }
+    } else {
+        clearSurfaceInlineStyles(target);
     }
-    
-    if (isDark) {
-        if (theme.darkAccent) {
-            target.style.setProperty('--accent', theme.darkAccent);
-            target.style.setProperty('--primary', theme.darkAccent);
-            target.style.setProperty('--on-primary', getContrastColor(theme.darkAccent));
-            const accParsed = parseHexColor(theme.darkAccent);
-            if (accParsed) {
-                target.style.setProperty('--accent-glow', `rgba(${accParsed.r}, ${accParsed.g}, ${accParsed.b}, 0.35)`);
-            }
-        } else {
-            target.style.removeProperty('--accent');
-            target.style.removeProperty('--primary');
-            target.style.removeProperty('--on-primary');
-            target.style.removeProperty('--accent-glow');
-        }
-        
-        if (theme.darkAccent2) target.style.setProperty('--accent-2', theme.darkAccent2);
-        else target.style.removeProperty('--accent-2');
-        
-        if (theme.darkAccent3) target.style.setProperty('--accent-3', theme.darkAccent3);
-        else target.style.removeProperty('--accent-3');
-        
-        if (theme.darkInk) {
-            target.style.setProperty('--ink', theme.darkInk);
-            target.style.color = theme.darkInk;
-        } else {
-            target.style.removeProperty('--ink');
-            target.style.color = '';
-        }
-        
-        if (theme.darkMuted) target.style.setProperty('--muted', theme.darkMuted);
-        else target.style.removeProperty('--muted');
-        
-        if (theme.darkBg) {
-            target.style.setProperty('--bg', theme.darkBg);
-            document.documentElement.style.setProperty('--bg', theme.darkBg);
-        } else {
-            target.style.removeProperty('--bg');
-            document.documentElement.style.removeProperty('--bg');
+
+    if (effectiveAccent) {
+        target.style.setProperty('--accent', effectiveAccent);
+        target.style.setProperty('--primary', effectiveAccent);
+        target.style.setProperty('--on-primary', getContrastColor(effectiveAccent));
+        const accParsed = parseHexColor(effectiveAccent);
+        if (accParsed) {
+            target.style.setProperty('--accent-glow', `rgba(${accParsed.r}, ${accParsed.g}, ${accParsed.b}, ${isDark ? 0.35 : 0.25})`);
         }
     } else {
-        if (theme.lightAccent) {
-            target.style.setProperty('--accent', theme.lightAccent);
-            target.style.setProperty('--primary', theme.lightAccent);
-            target.style.setProperty('--on-primary', getContrastColor(theme.lightAccent));
-            const accParsed = parseHexColor(theme.lightAccent);
-            if (accParsed) {
-                target.style.setProperty('--accent-glow', `rgba(${accParsed.r}, ${accParsed.g}, ${accParsed.b}, 0.25)`);
-            }
-        } else {
-            target.style.removeProperty('--accent');
-            target.style.removeProperty('--primary');
-            target.style.removeProperty('--on-primary');
-            target.style.removeProperty('--accent-glow');
-        }
-        
-        if (theme.lightAccent2) target.style.setProperty('--accent-2', theme.lightAccent2);
-        else target.style.removeProperty('--accent-2');
-        
-        if (theme.lightAccent3) target.style.setProperty('--accent-3', theme.lightAccent3);
-        else target.style.removeProperty('--accent-3');
-        
-        if (theme.lightInk) {
-            target.style.setProperty('--ink', theme.lightInk);
-            target.style.color = theme.lightInk;
-        } else {
-            target.style.removeProperty('--ink');
-            target.style.color = '';
-        }
-        
-        if (theme.lightMuted) target.style.setProperty('--muted', theme.lightMuted);
-        else target.style.removeProperty('--muted');
-        
-        if (theme.lightBg) {
-            target.style.setProperty('--bg', theme.lightBg);
-            document.documentElement.style.setProperty('--bg', theme.lightBg);
-        } else {
-            target.style.removeProperty('--bg');
-            document.documentElement.style.removeProperty('--bg');
-        }
+        target.style.removeProperty('--accent');
+        target.style.removeProperty('--primary');
+        target.style.removeProperty('--on-primary');
+        target.style.removeProperty('--accent-glow');
+    }
+
+    if (effectiveAccent2) target.style.setProperty('--accent-2', effectiveAccent2);
+    else target.style.removeProperty('--accent-2');
+
+    if (effectiveAccent3) target.style.setProperty('--accent-3', effectiveAccent3);
+    else target.style.removeProperty('--accent-3');
+
+    if (effectiveInk) {
+        target.style.setProperty('--ink', effectiveInk);
+        target.style.color = effectiveInk;
+    } else {
+        target.style.removeProperty('--ink');
+        target.style.color = '';
+    }
+
+    if (effectiveMuted) target.style.setProperty('--muted', effectiveMuted);
+    else target.style.removeProperty('--muted');
+
+    if (effectiveBg) {
+        target.style.setProperty('--bg', effectiveBg);
+        document.documentElement.style.setProperty('--bg', effectiveBg);
+    } else {
+        target.style.removeProperty('--bg');
+        document.documentElement.style.removeProperty('--bg');
     }
 }
 
@@ -434,14 +448,56 @@ export function openColorblindModal() {
     modal.style.display = "flex";
 }
 
-function syncRootTheme(isDark) {
+function syncRootTheme(mode) {
+    if (typeof document === "undefined") return;
+    const normalized = normalizeThemeMode(mode);
+    const isDark = normalized !== "light";
+    const isDefault = normalized === "default";
     const root = document.documentElement;
-    if (!root) return;
-    root.classList.toggle("theme-dark", isDark);
+    if (root) {
+        root.classList.toggle("theme-dark", isDark);
+        root.classList.toggle("theme-default", isDefault);
+    }
+    if (document.body) {
+        document.body.classList.toggle("theme-dark", isDark);
+        document.body.classList.toggle("theme-default", isDefault);
+    }
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
         meta.content = isDark ? "dark" : "light";
     }
+}
+
+export function updateThemeToggleButtons(mode = getThemeMode(), root = (typeof document !== "undefined" ? document : null)) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    const current = normalizeThemeMode(mode);
+    const next = getNextThemeMode(current);
+    const themeWord = translateTheme("theme.label", "Theme");
+    const currentLabel = getThemeDisplayName(current);
+    const nextLabel = getThemeDisplayName(next);
+    const buttonText = `${themeWord}: ${currentLabel}`;
+    const hintText = translateTheme("theme.switch_to", "Theme: {current} — Switch to {next}")
+        .replace("{current}", currentLabel)
+        .replace("{next}", nextLabel);
+    const iconMarkup = THEME_ICON_SVG_INNER[current] || THEME_ICON_SVG_INNER.default;
+
+    root.querySelectorAll("[data-action='toggle-theme']").forEach((button) => {
+        button.dataset.themeMode = current;
+        button.setAttribute("title", hintText);
+        button.setAttribute("aria-label", hintText);
+        const svg = button.querySelector("svg");
+        if (svg) {
+            svg.innerHTML = iconMarkup;
+        }
+        const span = button.querySelector("span");
+        if (span) {
+            if (span.textContent !== buttonText) span.textContent = buttonText;
+            return;
+        }
+        if (!svg && !button.classList.contains("btn-theme-toggle") && !button.classList.contains("theme-toggle-btn")) {
+            if (button.textContent !== buttonText) button.textContent = buttonText;
+        }
+    });
 }
 
 function applyStoredCustomTheme() {
@@ -461,45 +517,60 @@ function applyStoredCustomTheme() {
     }
 }
 
+export function setThemeMode(mode, { persist = true } = {}) {
+    const nextMode = normalizeThemeMode(mode);
+    if (typeof document !== "undefined") {
+        const root = document.documentElement;
+        if (root) {
+            root.classList.remove("theme-loading");
+            root.style.backgroundColor = "";
+            root.style.colorScheme = "";
+            root.style.removeProperty("--bg");
+        }
+    }
+    syncRootTheme(nextMode);
+    if (persist) {
+        safeSetItem("obsidian-theme", nextMode);
+    }
+    applyStoredCustomTheme();
+    updateThemeToggleButtons(nextMode);
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("obsidian:theme-changed", {
+            detail: { mode: nextMode, isDark: nextMode !== "light", isDefault: nextMode === "default" }
+        }));
+    }
+    return nextMode;
+}
+
 export function initTheme() {
-    const saved = safeGetItem("obsidian-theme") || "light";
-    const isDark = saved === "dark";
-    syncRootTheme(isDark);
-    document.body.classList.toggle("theme-dark", isDark);
-    console.log("[Theme] Initialized theme:", saved, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
+    const mode = getThemeMode();
+    syncRootTheme(mode);
+    if (typeof document !== "undefined" && document.body) {
+        console.log("[Theme] Initialized theme:", mode, "| body classList:", Array.from(document.body.classList).join(" "));
+    }
     applyColorblindSettings();
     applyCustomFont();
     applyStoredCustomTheme();
+    updateThemeToggleButtons(mode);
 
-    if (!window._obsidianThemeStorageSync) {
+    if (typeof window !== "undefined" && !window._obsidianThemeStorageSync) {
         window._obsidianThemeStorageSync = true;
         window.addEventListener("storage", (e) => {
             if (e.key !== "obsidian-theme") return;
-            const nextDark = (e.newValue || "light") === "dark";
-            syncRootTheme(nextDark);
-            document.body.classList.toggle("theme-dark", nextDark);
-            applyStoredCustomTheme();
+            setThemeMode(normalizeThemeMode(e.newValue), { persist: false });
         });
     }
 }
 
 export function toggleThemeMode() {
-    console.log("[Theme] Toggle theme button clicked! Current theme-dark before toggle:", document.body.classList.contains("theme-dark"));
-    const isDark = document.body.classList.toggle("theme-dark");
-    const root = document.documentElement;
-    if (root) {
-        root.classList.remove("theme-loading");
-        root.style.backgroundColor = "";
-        root.style.colorScheme = "";
-    }
-    syncRootTheme(isDark);
-    const newThemeStr = isDark ? "dark" : "light";
-    safeSetItem("obsidian-theme", newThemeStr);
-    console.log("[Theme] Toggled theme to:", newThemeStr, "| body classList has theme-dark:", document.body.classList.contains("theme-dark"));
-    applyStoredCustomTheme();
+    const current = getThemeMode();
+    const next = getNextThemeMode(current);
+    console.log("[Theme] Toggle theme button clicked! Switching", current, "->", next);
+    return setThemeMode(next, { persist: true });
 }
 
-export function bindThemeToggleButtons(root = document) {
+export function bindThemeToggleButtons(root = (typeof document !== "undefined" ? document : null)) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
     root.querySelectorAll("[data-action='toggle-theme']").forEach((button) => {
         if (button.dataset.themeToggleBound === "true") return;
         button.dataset.themeToggleBound = "true";
@@ -508,14 +579,14 @@ export function bindThemeToggleButtons(root = document) {
             e.stopPropagation();
             toggleThemeMode();
         });
-
     });
+    updateThemeToggleButtons(getThemeMode(), root);
 }
 
-export function wireThemeToggle(root = document) {
+export function wireThemeToggle(root = (typeof document !== "undefined" ? document : null)) {
     bindThemeToggleButtons(root);
 
-    if (window._themeToggleDelegated) return;
+    if (typeof window === "undefined" || typeof document === "undefined" || window._themeToggleDelegated) return;
     window._themeToggleDelegated = true;
     console.log("[Theme] Registered global click handler for [data-action='toggle-theme']");
 

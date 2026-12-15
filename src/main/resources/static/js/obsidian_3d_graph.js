@@ -79,17 +79,18 @@
         const dark = customTheme && typeof customTheme.dark === "boolean"
             ? customTheme.dark
             : (typeof document !== "undefined" && document.body && document.body.classList.contains("theme-dark"));
+        const isDefault = dark && typeof document !== "undefined" && document.body && document.body.classList.contains("theme-default");
         return Object.assign({
             dark,
-            bg: dark ? "#0f1419" : "#ffffff",
+            bg: isDefault ? "#222327" : (dark ? "#0f1419" : "#ffffff"),
             text: dark ? "#e7edf3" : "#1d1a17",
             muted: dark ? "rgba(231, 237, 243, 0.70)" : "rgba(29, 26, 23, 0.65)",
             grid: dark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.11)",
             axis: dark ? "rgba(255, 255, 255, 0.45)" : "rgba(0, 0, 0, 0.42)",
             plane: dark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.025)",
-            labelBg: dark ? "rgba(15, 20, 25, 0.78)" : "rgba(255, 255, 255, 0.84)",
+            labelBg: isDefault ? "rgba(34, 35, 39, 0.85)" : (dark ? "rgba(15, 20, 25, 0.78)" : "rgba(255, 255, 255, 0.84)"),
             labelBorder: dark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)",
-            tooltipBg: dark ? "rgba(18, 24, 32, 0.95)" : "rgba(255, 255, 255, 0.97)",
+            tooltipBg: isDefault ? "rgba(43, 44, 50, 0.96)" : (dark ? "rgba(18, 24, 32, 0.95)" : "rgba(255, 255, 255, 0.97)"),
             tooltipBorder: dark ? "rgba(255, 255, 255, 0.2)" : "rgba(0, 0, 0, 0.16)",
             palette: DEFAULT_PALETTE
         }, customTheme || {});

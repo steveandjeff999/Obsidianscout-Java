@@ -129,19 +129,19 @@
             Obsidianscout.setButtonLoading(testBtn, true, "Dispatching alert...");
             if (statusMsg) {
                 statusMsg.style.display = "block";
-                statusMsg.style.color = "#cbd5e1";
+                statusMsg.className = "cm-status-msg info";
                 statusMsg.textContent = "Dispatching test node down alert (FCM & Email)...";
             }
             try {
                 const res = await apiRequest("/api/admin/cluster/notifications/test", { method: "POST" });
                 if (statusMsg) {
-                    statusMsg.style.color = res.success ? "#4ade80" : "#f87171";
+                    statusMsg.className = `cm-status-msg ${res.success ? "ok" : "err"}`;
                     statusMsg.textContent = res.message;
                 }
                 showToastMsg(res.message, res.success ? "success" : "error");
             } catch (err) {
                 if (statusMsg) {
-                    statusMsg.style.color = "#f87171";
+                    statusMsg.className = "cm-status-msg err";
                     statusMsg.textContent = "Failed to dispatch test alert: " + err.message;
                 }
                 showToastMsg("Failed to dispatch test alert: " + err.message, "error");
@@ -168,12 +168,10 @@
                 if (badge) {
                     if (isEnabled) {
                         badge.textContent = "Active";
-                        badge.style.background = "rgba(239, 68, 68, 0.2)";
-                        badge.style.color = "#f87171";
+                        badge.className = "cm-pill danger";
                     } else {
                         badge.textContent = "Disabled";
-                        badge.style.background = "rgba(100, 116, 139, 0.2)";
-                        badge.style.color = "#94a3b8";
+                        badge.className = "cm-pill muted";
                     }
                 }
                 if (info && recipients) {
@@ -212,12 +210,10 @@
                 if (badge) {
                     if (enabled) {
                         badge.textContent = "Active";
-                        badge.style.background = "rgba(239, 68, 68, 0.2)";
-                        badge.style.color = "#f87171";
+                        badge.className = "cm-pill danger";
                     } else {
                         badge.textContent = "Disabled";
-                        badge.style.background = "rgba(100, 116, 139, 0.2)";
-                        badge.style.color = "#94a3b8";
+                        badge.className = "cm-pill muted";
                     }
                 }
                 showToastMsg(res.message || (enabled ? "Cluster error alerting enabled" : "Cluster error alerting disabled"), "success");
@@ -231,19 +227,19 @@
             Obsidianscout.setButtonLoading(testBtn, true, "Sending test alert...");
             if (statusMsg) {
                 statusMsg.style.display = "block";
-                statusMsg.style.color = "#cbd5e1";
+                statusMsg.className = "cm-status-msg info";
                 statusMsg.textContent = "Sending test server code error alert to mailing list...";
             }
             try {
                 const res = await apiRequest("/api/admin/cluster/error-alerts/test", { method: "POST" });
                 if (statusMsg) {
-                    statusMsg.style.color = res.success ? "#4ade80" : "#f87171";
+                    statusMsg.className = `cm-status-msg ${res.success ? "ok" : "err"}`;
                     statusMsg.textContent = res.message;
                 }
                 showToastMsg(res.message, res.success ? "success" : "error");
             } catch (err) {
                 if (statusMsg) {
-                    statusMsg.style.color = "#f87171";
+                    statusMsg.className = "cm-status-msg err";
                     statusMsg.textContent = "Failed to send test alert: " + err.message;
                 }
                 showToastMsg("Failed to send test alert: " + err.message, "error");
@@ -268,19 +264,13 @@
             if (pill) {
                 if (!status.enabled) {
                     pill.textContent = "Disabled";
-                    pill.style.background = "rgba(100, 116, 139, 0.2)";
-                    pill.style.color = "#94a3b8";
-                    pill.style.border = "1px solid rgba(100, 116, 139, 0.3)";
+                    pill.className = "cm-pill muted";
                 } else if (status.isForwardingActive) {
                     pill.textContent = `Forwarding Active -> ${status.bestNodeIp}`;
-                    pill.style.background = "rgba(16, 185, 129, 0.2)";
-                    pill.style.color = "#34d399";
-                    pill.style.border = "1px solid rgba(16, 185, 129, 0.4)";
+                    pill.className = "cm-pill ok";
                 } else {
                     pill.textContent = "Active (Serving Locally)";
-                    pill.style.background = "rgba(59, 130, 246, 0.2)";
-                    pill.style.color = "#60a5fa";
-                    pill.style.border = "1px solid rgba(59, 130, 246, 0.4)";
+                    pill.className = "cm-pill accent";
                 }
             }
 
@@ -293,46 +283,46 @@
 
                 let peersHtml = "";
                 if (peers.length === 0) {
-                    peersHtml = `<div style="color: #94a3b8; font-size: 12px;">No active remote peer nodes discovered on the cluster.</div>`;
+                    peersHtml = `<div style="color: var(--muted); font-size: 12.5px;">No active remote peer nodes discovered on the cluster.</div>`;
                 } else {
-                    peersHtml = peers.map(p => {
+                    peersHtml = `<div class="cm-peer-list">` + peers.map(p => {
                         const scorePct = (p.score * 100).toFixed(1);
                         const isWinner = (p.ip === status.bestNodeIp);
-                        const winnerBadge = isWinner ? `<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-size: 10px; margin-left: 4px;">Top Route</span>` : "";
+                        const winnerBadge = isWinner ? `<span class="cm-pill ok">Top Route</span>` : "";
                         return `
-                            <div style="background: rgba(0, 0, 0, 0.2); padding: 8px 10px; border-radius: var(--radius-sm); margin-bottom: 6px; border: 1px solid ${isWinner ? 'rgba(16, 185, 129, 0.4)' : 'rgba(255, 255, 255, 0.05)'};">
-                                <div style="display: flex; justify-content: space-between; align-items: center;">
-                                    <span style="font-family: monospace; font-weight: 600; font-size: 13px; color: ${isWinner ? '#34d399' : '#f1f5f9'};">${escapeHtml(p.ip)}${winnerBadge}</span>
-                                    <span style="font-size: 12px; font-weight: 700; color: #38bdf8;">${scorePct}%</span>
+                            <div class="cm-peer-row ${isWinner ? "is-winner" : ""}">
+                                <div class="cm-peer-head">
+                                    <span class="cm-peer-ip">${escapeHtml(p.ip)}${winnerBadge}</span>
+                                    <span class="cm-peer-score">${scorePct}%</span>
                                 </div>
-                                <div style="font-size: 11px; color: #94a3b8; margin-top: 2px; display: flex; gap: 10px;">
+                                <div class="cm-peer-meta">
                                     <span>Latency: <strong>${p.latencyMs}ms</strong></span>
                                     <span>Free Heap: <strong>${p.availableHeapMb}MB</strong></span>
                                     <span>CPU: <strong>${Math.round((p.cpuLoad || 0) * 100)}%</strong></span>
                                 </div>
                             </div>
                         `;
-                    }).join("");
+                    }).join("") + `</div>`;
                 }
 
                 container.innerHTML = `
-                    <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); padding: 12px;">
-                        <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 600;">Forwarded Requests</div>
-                        <div style="font-size: 22px; font-weight: 700; color: #34d399; margin-top: 4px;">${status.forwardedCount || 0}</div>
-                        <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Check every ${status.probeIntervalSeconds}s</div>
+                    <div class="cm-stat">
+                        <div class="cm-stat-label">Forwarded Requests</div>
+                        <div class="cm-stat-value" style="color: var(--success);">${status.forwardedCount || 0}</div>
+                        <div class="cm-stat-detail">Check every ${status.probeIntervalSeconds}s</div>
                     </div>
-                    <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); padding: 12px;">
-                        <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 600;">Selected Target</div>
-                        <div style="font-size: 15px; font-weight: 700; font-family: monospace; color: #60a5fa; margin-top: 6px;">${escapeHtml(status.bestNodeIp || "local")}</div>
-                        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Local Preference Margin: +${status.localPreferenceMargin}</div>
+                    <div class="cm-stat">
+                        <div class="cm-stat-label">Selected Target</div>
+                        <div class="cm-stat-value cm-mono" style="font-size: 16px; color: var(--accent); margin-top: 8px;">${escapeHtml(status.bestNodeIp || "local")}</div>
+                        <div class="cm-stat-detail">Local Preference Margin: +${status.localPreferenceMargin}</div>
                     </div>
-                    <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); padding: 12px;">
-                        <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 600;">Local Node Capacity</div>
-                        <div style="font-size: 18px; font-weight: 700; color: #38bdf8; margin-top: 4px;">Score: ${localScore}%</div>
-                        <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${localHeap} (CPU: ${localCpu})</div>
+                    <div class="cm-stat">
+                        <div class="cm-stat-label">Local Node Capacity</div>
+                        <div class="cm-stat-value" style="color: var(--ink);">Score: ${localScore}%</div>
+                        <div class="cm-stat-detail">${localHeap} (CPU: ${localCpu})</div>
                     </div>
-                    <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); padding: 12px; grid-column: 1 / -1;">
-                        <div style="font-size: 12px; text-transform: uppercase; color: #94a3b8; font-weight: 600; margin-bottom: 8px;">Network Peer Load & Latency Ranking</div>
+                    <div class="cm-stat cm-stat-wide">
+                        <div class="cm-stat-label">Network Peer Load &amp; Latency Ranking</div>
                         ${peersHtml}
                     </div>
                 `;
@@ -353,26 +343,22 @@
             if (activityList) {
                 const history = (status.activityHistory || []).slice().reverse();
                 if (history.length === 0) {
-                    activityList.innerHTML = `<div style="color: #64748b; text-align: center; padding: 16px;">No load balancing activity recorded yet in the last 30 minutes.</div>`;
+                    activityList.innerHTML = `<div class="cm-activity-empty">No load balancing activity recorded yet in the last 30 minutes.</div>`;
                 } else {
                     activityList.innerHTML = history.map(item => {
                         const timeStr = new Date(item.timestampEpochMs).toLocaleTimeString();
                         const isFwd = item.isForwarded;
-                        const badgeColor = isFwd ? '#34d399' : '#60a5fa';
-                        const badgeBg = isFwd ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)';
-                        const badgeBorder = isFwd ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.3)';
-                        const badgeText = isFwd ? `Forwarded -> ${escapeHtml(item.targetIp)}` : 'Served Locally';
+                        const pillClass = isFwd ? "ok" : "accent";
+                        const badgeText = isFwd ? `Forwarded -> ${escapeHtml(item.targetIp)}` : "Served Locally";
 
                         return `
-                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); gap: 10px; flex-wrap: wrap;">
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <span style="color: #64748b; font-size: 11px;">[${timeStr}]</span>
-                                    <span style="background: ${badgeBg}; color: ${badgeColor}; border: 1px solid ${badgeBorder}; padding: 2px 6px; border-radius: var(--radius-sm); font-size: 11px; font-weight: 600;">
-                                        ${badgeText}
-                                    </span>
-                                    <span style="color: #cbd5e1; font-size: 11px;">${escapeHtml(item.note || "")}</span>
+                            <div class="cm-activity-row">
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="color: var(--muted); font-size: 11px;">[${timeStr}]</span>
+                                    <span class="cm-pill ${pillClass}">${badgeText}</span>
+                                    <span style="color: var(--ink); font-size: 12px;">${escapeHtml(item.note || "")}</span>
                                 </div>
-                                <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 10px;">
+                                <div style="font-size: 11.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap;">
                                     <span>+${item.requestsForwarded} fwd / +${item.requestsServedLocally} loc</span>
                                     <span>Free Heap: ${item.localHeapFreeMb}MB</span>
                                     <span>CPU: ${item.localCpuPercent}%</span>
@@ -403,9 +389,7 @@
             const status = await apiRequest("/api/admin/cluster/stress/status");
             if (status.isRunning && status.remainingSeconds > 0) {
                 pill.textContent = `Overload Active (${status.remainingSeconds}s remaining)`;
-                pill.style.background = "rgba(239, 68, 68, 0.25)";
-                pill.style.color = "#f87171";
-                pill.style.border = "1px solid rgba(239, 68, 68, 0.5)";
+                pill.className = "cm-pill danger";
                 if (startBtn) startBtn.classList.add("hidden");
                 if (stopBtn) stopBtn.classList.remove("hidden");
 
@@ -416,9 +400,7 @@
                 }
             } else {
                 pill.textContent = "Idle";
-                pill.style.background = "rgba(100, 116, 139, 0.2)";
-                pill.style.color = "#94a3b8";
-                pill.style.border = "1px solid rgba(100, 116, 139, 0.3)";
+                pill.className = "cm-pill muted";
                 if (startBtn) startBtn.classList.remove("hidden");
                 if (stopBtn) stopBtn.classList.add("hidden");
 
@@ -734,7 +716,7 @@
         const t = (key, fallback) => (window.Obsidianscout && typeof Obsidianscout.t === "function") ? Obsidianscout.t(key, fallback) : fallback;
 
         if (nodes.length === 0) {
-            container.innerHTML = `<div style="color: var(--text-muted); padding: 12px;">${t("cluster.no_servers", "No cluster servers discovered.")}</div>`;
+            container.innerHTML = `<div style="color: var(--muted); padding: 12px;">${t("cluster.no_servers", "No cluster servers discovered.")}</div>`;
             return;
         }
 
@@ -742,21 +724,21 @@
         nodes.forEach(node => {
             const isSelected = (node.ip === selectedNodeIp);
             const statusClass = (node.status || "offline").toLowerCase();
-            const badgeClass = node.isLocal ? "local" : "remote";
+            const badgeClass = node.isLocal ? "accent" : "muted";
             const badgeText = node.isLocal ? t("cluster.badge_local", "Local Node") : t("cluster.badge_remote", "Remote Node");
             const versionStr = node.serverVersion ? (node.serverVersion.startsWith("v") ? node.serverVersion : `v${node.serverVersion}`) : "vUnknown";
 
             const rawMode = (node.executionMode || "Unknown").trim();
             let modeBadgeHtml = "";
             if (rawMode.toLowerCase() === "native") {
-                modeBadgeHtml = `<span class="node-badge" style="background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4);" title="Execution Mode: GraalVM Native Binary Executable">⚡ Native</span>`;
+                modeBadgeHtml = `<span class="cm-pill accent" title="Execution Mode: GraalVM Native Binary Executable"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">bolt</span> Native</span>`;
             } else if (rawMode.toLowerCase() === "jar") {
-                modeBadgeHtml = `<span class="node-badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);" title="Execution Mode: JVM Fat-JAR">☕ Jar</span>`;
+                modeBadgeHtml = `<span class="cm-pill warn" title="Execution Mode: JVM Fat-JAR"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">deployed_code</span> Jar</span>`;
             } else {
-                modeBadgeHtml = `<span class="node-badge" style="background: rgba(156, 163, 175, 0.2); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.4);">${escapeHtml(rawMode)}</span>`;
+                modeBadgeHtml = `<span class="cm-pill muted">${escapeHtml(rawMode)}</span>`;
             }
 
-            const modeLabelColor = rawMode.toLowerCase() === "native" ? "#c084fc" : (rawMode.toLowerCase() === "jar" ? "#fbbf24" : "#9ca3af");
+            const modeLabelColor = rawMode.toLowerCase() === "native" ? "var(--accent)" : (rawMode.toLowerCase() === "jar" ? "var(--warning)" : "var(--muted)");
 
             const isOffline = statusClass === "offline";
             let uptimeStr = "Offline";
@@ -772,9 +754,9 @@
 
             let uptimeBadgeHtml = "";
             if (isOffline) {
-                uptimeBadgeHtml = `<span class="node-badge offline" title="Uptime: Offline"><i class="fa-regular fa-clock"></i> Offline</span>`;
+                uptimeBadgeHtml = `<span class="cm-pill danger" title="Uptime: Offline"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">schedule</span> Offline</span>`;
             } else {
-                uptimeBadgeHtml = `<span class="node-badge uptime" title="Uptime: ${escapeHtml(uptimeStr)}"><i class="fa-regular fa-clock"></i> ${escapeHtml(uptimeStr)}</span>`;
+                uptimeBadgeHtml = `<span class="cm-pill ok" title="Uptime: ${escapeHtml(uptimeStr)}"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">schedule</span> ${escapeHtml(uptimeStr)}</span>`;
             }
 
             const cfBadgeHtml = isOffline ? "" : cloudflaredBadge(node);
@@ -786,23 +768,23 @@
                         <div>
                             <div class="server-ip-title">
                                 ${escapeHtml(node.ip)}
-                                <span class="node-badge ${badgeClass}">${badgeText}</span>
-                                <span class="node-badge" style="background: rgba(59, 130, 246, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">${escapeHtml(versionStr)}</span>
+                                <span class="cm-pill ${badgeClass}">${badgeText}</span>
+                                <span class="cm-pill accent">${escapeHtml(versionStr)}</span>
                                 ${modeBadgeHtml}
                                 ${uptimeBadgeHtml}
                                 ${cfBadgeHtml}
                             </div>
-                            <div style="font-size: 12px; color: var(--text-muted, #94a3b8); margin-top: 2px;">
-                                Server Version: <strong style="color: #38bdf8;">${escapeHtml(versionStr)}</strong> | Mode: <strong style="color: ${modeLabelColor};">${escapeHtml(rawMode)}</strong> | Uptime: <strong style="color: ${isOffline ? '#f87171' : '#34d399'};">${escapeHtml(uptimeStr)}</strong> | App Port: <strong>${node.appPort}</strong> | Cockroach DB Port: <strong>${node.dbPort}</strong> | Role: ${escapeHtml(node.role || "Gateway")}
+                            <div class="server-meta">
+                                Server Version: <strong>${escapeHtml(versionStr)}</strong> | Mode: <strong style="color: ${modeLabelColor};">${escapeHtml(rawMode)}</strong> | Uptime: <strong style="color: ${isOffline ? "var(--danger)" : "var(--success)"};">${escapeHtml(uptimeStr)}</strong> | App Port: <strong>${node.appPort}</strong> | Cockroach DB Port: <strong>${node.dbPort}</strong> | Role: ${escapeHtml(node.role || "Gateway")}
                             </div>
                         </div>
                     </div>
                     <div class="server-actions-col">
-                        <button class="btn-action logs btn-server-logs" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined">search</span> View Logs</button>
-                        <button class="btn-action config btn-server-config" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined">settings</span> Edit app-config.json</button>
-                        <button class="btn-action config btn-server-cloudflared" data-ip="${escapeHtml(node.ip)}" type="button" ${isOffline ? "disabled" : ""}><span class="material-symbols-outlined">cloud_sync</span> Update Tunnel</button>
-                        <button class="btn-action reinstall btn-server-reinstall" data-ip="${escapeHtml(node.ip)}" type="button"><i class="fa-solid fa-rotate"></i> Force Reinstall</button>
-                        <button class="btn-action reboot btn-server-reboot" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined">warning</span> Reboot</button>
+                        <button class="btn secondary cm-btn-sm btn-server-logs" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined" aria-hidden="true">search</span> View Logs</button>
+                        <button class="btn secondary cm-btn-sm btn-server-config" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined" aria-hidden="true">settings</span> Edit app-config.json</button>
+                        <button class="btn secondary cm-btn-sm btn-server-cloudflared" data-ip="${escapeHtml(node.ip)}" type="button" ${isOffline ? "disabled" : ""}><span class="material-symbols-outlined" aria-hidden="true">cloud_sync</span> Update Tunnel</button>
+                        <button class="btn secondary cm-btn-sm cm-btn-warn btn-server-reinstall" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined" aria-hidden="true">refresh</span> Force Reinstall</button>
+                        <button class="btn secondary cm-btn-sm cm-btn-danger btn-server-reboot" data-ip="${escapeHtml(node.ip)}" type="button"><span class="material-symbols-outlined" aria-hidden="true">warning</span> Reboot</button>
                     </div>
                 </div>
             `;
@@ -915,7 +897,7 @@
             console.error("[ClusterManagement] Log fetch failed:", e);
             const terminal = document.getElementById("log-terminal");
             if (!isBackgroundAutoRefresh && terminal) {
-                terminal.innerHTML = `<div style="color: #ef4444; padding: 20px;">Failed to fetch logs: ${escapeHtml(e.message || "Network timeout")}</div>`;
+                terminal.innerHTML = `<div style="color: #f07171; padding: 20px;">Failed to fetch logs: ${escapeHtml(e.message || "Network timeout")}</div>`;
             }
         }
     }
@@ -925,7 +907,7 @@
         if (!terminal) return;
 
         if (logs.length === 0) {
-            terminal.innerHTML = `<div style="color: #64748b; text-align: center; padding-top: 40px;">No log entries found.</div>`;
+            terminal.innerHTML = `<div style="color: #9b9ba6; text-align: center; padding-top: 40px;">No log entries found.</div>`;
             return;
         }
 
@@ -961,7 +943,7 @@
         const errEl = document.getElementById("modal-config-error");
 
         if (subtitle) {
-            subtitle.innerHTML = `Editing <strong>config/app-config.json</strong> for target server node: <strong style="font-family: monospace; color: #c084fc;">${escapeHtml(targetIp)}</strong>`;
+            subtitle.innerHTML = `Editing <strong>config/app-config.json</strong> for target server node: <strong class="cm-mono" style="color: var(--accent);">${escapeHtml(targetIp)}</strong>`;
         }
 
         if (errEl) errEl.style.display = "none";
@@ -1049,7 +1031,7 @@
             }
         } else {
             if (modalText) {
-                modalText.innerHTML = `Are you sure you want to reboot server node <strong style="font-family: monospace; color: #ef4444;">${escapeHtml(pendingActionTargetIp)}</strong>?<br><br>This will terminate the node process and initiate a server reboot sequence.`;
+                modalText.innerHTML = `Are you sure you want to reboot server node <strong class="cm-mono" style="color: var(--danger);">${escapeHtml(pendingActionTargetIp)}</strong>?<br><br>This will terminate the node process and initiate a server reboot sequence.`;
             }
         }
 
@@ -1092,7 +1074,7 @@
             }
         } else {
             if (modalText) {
-                modalText.innerHTML = `Are you sure you want to force reinstall/update server node <strong style="font-family: monospace; color: #f59e0b;">${escapeHtml(pendingActionTargetIp)}</strong>?<br><br>This will trigger binary verification, re-download CockroachDB binaries if corrupted, and pull release updates on this node.`;
+                modalText.innerHTML = `Are you sure you want to force reinstall/update server node <strong class="cm-mono" style="color: var(--warning);">${escapeHtml(pendingActionTargetIp)}</strong>?<br><br>This will trigger binary verification, re-download CockroachDB binaries if corrupted, and pull release updates on this node.`;
             }
         }
 
@@ -1148,30 +1130,30 @@
         const state = node.cloudflaredUpgradeState || "";
         const ver = node.cloudflaredVersion;
         const target = recommendedCloudflaredVersion;
-        let label, title, style;
+        let label, title, pillClass;
         if (isCloudflaredUpgradeBusy(state)) {
             label = state;
             title = "cloudflared upgrade in progress";
-            style = "background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35);";
+            pillClass = "accent";
         } else if (state.startsWith("Rolled back") || state.startsWith("Upgrade failed")) {
             label = `Tunnel ${ver || "?"} (last upgrade failed)`;
             title = state;
-            style = "background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35);";
+            pillClass = "danger";
         } else if (!ver) {
             label = "Tunnel: not installed";
             title = "cloudflared is not installed on this server";
-            style = "background: rgba(156, 163, 175, 0.2); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.4);";
+            pillClass = "muted";
         } else if (target && compareCfVersions(ver, target) < 0) {
             label = `Tunnel ${ver} (update: ${target})`;
             title = `cloudflared ${ver} is installed; ${target} is the recommended release`;
-            style = "background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);";
+            pillClass = "warn";
         } else {
             label = `Tunnel ${ver}`;
             title = target ? "cloudflared is on or past the recommended release" : `cloudflared ${ver}`;
-            style = "background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);";
+            pillClass = "ok";
         }
         const lastResult = (!isCloudflaredUpgradeBusy(state) && state && title !== state) ? ` Last upgrade: ${state}` : "";
-        return `<span class="node-badge" style="${style}" title="${escapeHtml(title + "." + lastResult)}"><span class="material-symbols-outlined" style="font-size: 14px; vertical-align: -2px;">cloud</span> ${escapeHtml(label)}</span>`;
+        return `<span class="cm-pill ${pillClass}" title="${escapeHtml(title + "." + lastResult)}"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">cloud</span> ${escapeHtml(label)}</span>`;
     }
 
     // The rollout runs on whichever server started it, so show whichever server reports one (a running one first).
@@ -1186,7 +1168,7 @@
         }
         el.classList.remove("hidden");
         el.textContent = `Tunnel rollout: ${state}`;
-        el.style.color = isCloudflaredRolloutBusy(state) ? "#38bdf8" : (state.startsWith("Finished") ? "#34d399" : "#f87171");
+        el.style.color = isCloudflaredRolloutBusy(state) ? "var(--accent)" : (state.startsWith("Finished") ? "var(--success)" : "var(--danger)");
     }
 
     // While an upgrade or rollout is running, refresh the server list every 10s so the page moves on its own.
@@ -1280,7 +1262,7 @@
         let allEnabled = true;
 
         if (nodes.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="padding: 16px; text-align: center; color: #64748b;">No cluster nodes found.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" style="padding: 16px; text-align: center; color: var(--muted);">No cluster nodes found.</td></tr>`;
             return;
         }
 
@@ -1289,59 +1271,50 @@
             if (!node.enabled) allEnabled = false;
 
             const tr = document.createElement("tr");
-            tr.style.borderBottom = "1px solid rgba(255, 255, 255, 0.06)";
 
             // 1. Server Node IP
             const nodeTd = document.createElement("td");
-            nodeTd.style.padding = "10px";
             nodeTd.innerHTML = `
-                <div style="font-family: monospace; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 6px;">
+                <div class="cm-mono" style="font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     ${escapeHtml(node.nodeIp)}
-                    <span class="node-badge ${node.isLocal ? "local" : "remote"}">${node.isLocal ? "Local" : "Remote"}</span>
+                    <span class="cm-pill ${node.isLocal ? "accent" : "muted"}">${node.isLocal ? "Local" : "Remote"}</span>
                 </div>
             `;
 
             // 2. Status Badge
             const statusTd = document.createElement("td");
-            statusTd.style.padding = "10px";
-            let statusColor = "#94a3b8";
-            let statusBg = "rgba(148, 163, 184, 0.15)";
+            let statusClass = "muted";
             if (node.isActiveServingReads) {
-                statusColor = "#f59e0b";
-                statusBg = "rgba(245, 158, 11, 0.2)";
+                statusClass = "warn";
             } else if (node.enabled && node.isAvailable) {
-                statusColor = "#10b981";
-                statusBg = "rgba(16, 185, 129, 0.2)";
+                statusClass = "ok";
             }
-            statusTd.innerHTML = `<span class="badge" style="background: ${statusBg}; color: ${statusColor}; font-size: 11px;">${escapeHtml(node.status)}</span>`;
+            statusTd.innerHTML = `<span class="cm-pill ${statusClass}">${escapeHtml(node.status)}</span>`;
 
             // 3. Snapshot DB Size
             const sizeTd = document.createElement("td");
-            sizeTd.style.padding = "10px";
-            sizeTd.style.fontFamily = "monospace";
-            sizeTd.style.color = node.databaseSizeBytes > 0 ? "#e2e8f0" : "#64748b";
+            sizeTd.className = "cm-mono";
+            sizeTd.style.color = node.databaseSizeBytes > 0 ? "var(--ink)" : "var(--muted)";
             sizeTd.textContent = formatBytes(node.databaseSizeBytes);
 
             // 4. Available Disk Space
             const diskTd = document.createElement("td");
-            diskTd.style.padding = "10px";
             if (node.totalDiskSpaceBytes > 0) {
                 const freeFormatted = formatBytes(node.freeDiskSpaceBytes);
                 const totalFormatted = formatBytes(node.totalDiskSpaceBytes);
                 const percentFree = Math.round((node.freeDiskSpaceBytes / node.totalDiskSpaceBytes) * 100);
                 diskTd.innerHTML = `
-                    <div style="font-size: 12px; color: #cbd5e1;">${freeFormatted} free / ${totalFormatted}</div>
-                    <div style="font-size: 11px; color: ${percentFree < 15 ? "#ef4444" : "#94a3b8"};">${percentFree}% disk available</div>
+                    <div style="font-size: 12.5px; color: var(--ink);">${freeFormatted} free / ${totalFormatted}</div>
+                    <div style="font-size: 11.5px; color: ${percentFree < 15 ? "var(--danger)" : "var(--muted)"};">${percentFree}% disk available</div>
                 `;
             } else {
-                diskTd.innerHTML = `<span style="color: #64748b;">Unknown</span>`;
+                diskTd.innerHTML = `<span style="color: var(--muted);">Unknown</span>`;
             }
 
             // 5. Last Synced
             const syncTd = document.createElement("td");
-            syncTd.style.padding = "10px";
-            syncTd.style.fontSize = "12px";
-            syncTd.style.color = "#94a3b8";
+            syncTd.style.fontSize = "12.5px";
+            syncTd.style.color = "var(--muted)";
             if (node.lastSyncTimestamp) {
                 try {
                     const date = new Date(node.lastSyncTimestamp);
@@ -1355,22 +1328,16 @@
 
             // 6. Actions
             const actionsTd = document.createElement("td");
-            actionsTd.style.padding = "10px";
             actionsTd.style.textAlign = "right";
 
             const toggleLabel = document.createElement("label");
-            toggleLabel.style.display = "inline-flex";
-            toggleLabel.style.alignItems = "center";
-            toggleLabel.style.gap = "6px";
+            toggleLabel.className = "cm-check";
             toggleLabel.style.marginRight = "10px";
-            toggleLabel.style.fontSize = "12px";
-            toggleLabel.style.cursor = "pointer";
-            toggleLabel.style.color = "#cbd5e1";
+            toggleLabel.style.fontSize = "12.5px";
 
             const toggleInput = document.createElement("input");
             toggleInput.type = "checkbox";
             toggleInput.checked = !!node.enabled;
-            toggleInput.style.cursor = "pointer";
             toggleInput.addEventListener("change", async () => {
                 const wantEnabled = toggleInput.checked;
                 await toggleQuorumFallbackOnNode(node.nodeIp, wantEnabled);
@@ -1380,30 +1347,27 @@
             toggleLabel.appendChild(document.createTextNode(node.enabled ? "Enabled" : "Disabled"));
 
             const configBtn = document.createElement("button");
-            configBtn.className = "btn-action config";
-            configBtn.style.padding = "4px 8px";
-            configBtn.style.fontSize = "11px";
+            configBtn.type = "button";
+            configBtn.className = "btn secondary cm-btn-sm";
             configBtn.style.marginRight = "6px";
-            configBtn.innerHTML = '<span class="material-symbols-outlined">settings</span> Configure';
+            configBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">settings</span> Configure';
             configBtn.addEventListener("click", () => {
                 openConfigureQuorumFallbackModal(node);
             });
 
             const inspectBtn = document.createElement("button");
-            inspectBtn.className = "btn-action logs";
-            inspectBtn.style.padding = "4px 8px";
-            inspectBtn.style.fontSize = "11px";
+            inspectBtn.type = "button";
+            inspectBtn.className = "btn secondary cm-btn-sm";
             inspectBtn.style.marginRight = "6px";
-            inspectBtn.innerHTML = '<span class="material-symbols-outlined">search</span> Inspect DB';
+            inspectBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">search</span> Inspect DB';
             inspectBtn.disabled = !node.enabled && node.databaseSizeBytes === 0;
             inspectBtn.addEventListener("click", () => {
                 openInspectQuorumFallbackModal(node.nodeIp);
             });
 
             const syncBtn = document.createElement("button");
-            syncBtn.className = "btn-action logs";
-            syncBtn.style.padding = "4px 8px";
-            syncBtn.style.fontSize = "11px";
+            syncBtn.type = "button";
+            syncBtn.className = "btn ghost cm-btn-sm";
             syncBtn.style.marginRight = "6px";
             syncBtn.textContent = "Sync Now";
             syncBtn.disabled = !node.enabled;
@@ -1412,9 +1376,8 @@
             });
 
             const purgeBtn = document.createElement("button");
-            purgeBtn.className = "btn-action reinstall";
-            purgeBtn.style.padding = "4px 8px";
-            purgeBtn.style.fontSize = "11px";
+            purgeBtn.type = "button";
+            purgeBtn.className = "btn secondary cm-btn-sm cm-btn-warn";
             purgeBtn.textContent = "Purge Storage";
             purgeBtn.addEventListener("click", async () => {
                 if (confirm(`Purge local fallback SQLite database on node ${node.nodeIp} to reclaim storage space?`)) {
@@ -1440,16 +1403,13 @@
 
         if (globalPill) {
             if (anyActive) {
-                globalPill.style.background = "rgba(239, 68, 68, 0.2)";
-                globalPill.style.color = "#f87171";
-                globalPill.innerHTML = '<span class="material-symbols-outlined">warning</span> Active (Quorum Lost / Offline Reads)';
+                globalPill.className = "cm-pill danger";
+                globalPill.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">warning</span> Active (Quorum Lost / Offline Reads)';
             } else if (allEnabled) {
-                globalPill.style.background = "rgba(16, 185, 129, 0.2)";
-                globalPill.style.color = "#34d399";
+                globalPill.className = "cm-pill ok";
                 globalPill.textContent = "Active Mirroring (All Nodes Ready)";
             } else {
-                globalPill.style.background = "rgba(245, 158, 11, 0.2)";
-                globalPill.style.color = "#fbbf24";
+                globalPill.className = "cm-pill warn";
                 globalPill.textContent = "Partial Mirroring";
             }
         }
@@ -1622,14 +1582,14 @@
         if (!modal || !modalBody) return;
 
         if (nodePill) nodePill.textContent = `Node: ${nodeIp}`;
-        modalBody.innerHTML = `<div style="text-align: center; color: #94a3b8; padding: 40px;"><div style="font-size: 24px; margin-bottom: 8px;">⏳</div>Loading remote SQLite snapshot for <strong>${escapeHtml(nodeIp)}</strong>...</div>`;
+        modalBody.innerHTML = `<div style="text-align: center; color: var(--muted); padding: 40px;"><div style="margin-bottom: 8px;"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 28px;">hourglass_empty</span></div>Loading remote SQLite snapshot for <strong>${escapeHtml(nodeIp)}</strong>...</div>`;
         modal.classList.add("show");
 
         try {
             const data = await apiRequest(`/api/admin/cluster/quorum-fallback/inspect?targetIp=${encodeURIComponent(nodeIp)}`);
             renderInspectData(data, modalBody);
         } catch (err) {
-            modalBody.innerHTML = `<div style="color: #f87171; padding: 20px; text-align: center;">Failed to inspect fallback database on ${escapeHtml(nodeIp)}: ${escapeHtml(err.message)}</div>`;
+            modalBody.innerHTML = `<div style="color: var(--danger); padding: 20px; text-align: center;">Failed to inspect fallback database on ${escapeHtml(nodeIp)}: ${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -1645,89 +1605,89 @@
         let eventsHtml = "";
         if (activeEvents.length > 0) {
             eventsHtml = `
-                <div style="overflow-x: auto; margin-top: 8px;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <div class="table-scroll" style="margin-top: 8px; max-height: 280px;">
+                    <table class="table" style="font-size: 12.5px;">
                         <thead>
-                            <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); color: #94a3b8; text-align: left;">
-                                <th style="padding: 6px 8px;">Event Key</th>
-                                <th style="padding: 6px 8px;">Name</th>
-                                <th style="padding: 6px 8px;">Dates</th>
-                                <th style="padding: 6px 8px; text-align: center;">Matches</th>
-                                <th style="padding: 6px 8px; text-align: center;">Teams</th>
-                                <th style="padding: 6px 8px; text-align: center;">Match Scouting</th>
-                                <th style="padding: 6px 8px; text-align: center;">Pit Scouting</th>
-                                <th style="padding: 6px 8px; text-align: center;">Qual Notes</th>
+                            <tr>
+                                <th>Event Key</th>
+                                <th>Name</th>
+                                <th>Dates</th>
+                                <th style="text-align: center;">Matches</th>
+                                <th style="text-align: center;">Teams</th>
+                                <th style="text-align: center;">Match Scouting</th>
+                                <th style="text-align: center;">Pit Scouting</th>
+                                <th style="text-align: center;">Qual Notes</th>
                             </tr>
                         </thead>
                         <tbody>
                             ${activeEvents.map(ev => `
-                                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
-                                    <td style="padding: 6px 8px; font-weight: 600; color: #fbbf24;">${escapeHtml(ev.eventKey)}</td>
-                                    <td style="padding: 6px 8px; color: #f1f5f9;">${escapeHtml(ev.name)}</td>
-                                    <td style="padding: 6px 8px; color: #94a3b8;">${escapeHtml(ev.startDate || '')} ${ev.endDate ? '→ ' + escapeHtml(ev.endDate) : ''}</td>
-                                    <td style="padding: 6px 8px; text-align: center; color: #38bdf8;">${ev.matchCount}</td>
-                                    <td style="padding: 6px 8px; text-align: center; color: #38bdf8;">${ev.teamCount}</td>
-                                    <td style="padding: 6px 8px; text-align: center; color: #34d399; font-weight: 600;">${ev.matchScoutingCount}</td>
-                                    <td style="padding: 6px 8px; text-align: center; color: #34d399;">${ev.pitScoutingCount}</td>
-                                    <td style="padding: 6px 8px; text-align: center; color: #34d399;">${ev.qualScoutingCount}</td>
+                                <tr>
+                                    <td class="cm-mono" style="font-weight: 600; color: var(--warning);">${escapeHtml(ev.eventKey)}</td>
+                                    <td>${escapeHtml(ev.name)}</td>
+                                    <td style="color: var(--muted);">${escapeHtml(ev.startDate || "")} ${ev.endDate ? "→ " + escapeHtml(ev.endDate) : ""}</td>
+                                    <td style="text-align: center; color: var(--accent); font-variant-numeric: tabular-nums;">${ev.matchCount}</td>
+                                    <td style="text-align: center; color: var(--accent); font-variant-numeric: tabular-nums;">${ev.teamCount}</td>
+                                    <td style="text-align: center; color: var(--success); font-weight: 600; font-variant-numeric: tabular-nums;">${ev.matchScoutingCount}</td>
+                                    <td style="text-align: center; color: var(--success); font-variant-numeric: tabular-nums;">${ev.pitScoutingCount}</td>
+                                    <td style="text-align: center; color: var(--success); font-variant-numeric: tabular-nums;">${ev.qualScoutingCount}</td>
                                 </tr>
-                            `).join('')}
+                            `).join("")}
                         </tbody>
                     </table>
                 </div>
             `;
         } else {
-            eventsHtml = `<div style="color: #64748b; font-size: 13px; padding: 12px 0;">No active events within ±1 week are currently stored in this snapshot.</div>`;
+            eventsHtml = `<div style="color: var(--muted); font-size: 13px; padding: 12px 0;">No active events within ±1 week are currently stored in this snapshot.</div>`;
         }
 
         const tableEntries = Object.entries(tableCounts).sort(([a], [b]) => a.localeCompare(b));
         const tablesGridHtml = tableEntries.map(([tbl, count]) => `
-            <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-sm); padding: 8px 12px; display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-size: 12px; color: #cbd5e1; font-family: monospace;">${escapeHtml(tbl)}</span>
-                <span style="font-size: 12px; font-weight: 700; color: ${count > 0 ? '#38bdf8' : '#64748b'};">${count.toLocaleString()}</span>
+            <div class="cm-inspect-table-item">
+                <span class="cm-inspect-table-name">${escapeHtml(tbl)}</span>
+                <span class="cm-inspect-table-count ${count > 0 ? "" : "is-zero"}">${count.toLocaleString()}</span>
             </div>
-        `).join('');
+        `).join("");
 
         container.innerHTML = `
             <!-- Top Status Grid -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px;">
-                <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.2); border-radius: var(--radius); padding: 12px;">
-                    <div style="font-size: 11px; color: #fbbf24; text-transform: uppercase; font-weight: 700;">Mirror Status</div>
-                    <div style="font-size: 15px; font-weight: 700; color: #fef3c7; margin-top: 4px;">${escapeHtml(data.status)}</div>
+            <div class="cm-stats" style="margin-top: 0; margin-bottom: 16px;">
+                <div class="cm-stat">
+                    <div class="cm-stat-label">Mirror Status</div>
+                    <div class="cm-stat-value" style="font-size: 16px; color: var(--warning);">${escapeHtml(data.status)}</div>
                 </div>
-                <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: var(--radius); padding: 12px;">
-                    <div style="font-size: 11px; color: #38bdf8; text-transform: uppercase; font-weight: 700;">Snapshot File Size</div>
-                    <div style="font-size: 15px; font-weight: 700; color: #f0f9ff; margin-top: 4px;">${formatBytes(data.databaseSizeBytes)}</div>
+                <div class="cm-stat">
+                    <div class="cm-stat-label">Snapshot File Size</div>
+                    <div class="cm-stat-value" style="font-size: 16px;">${formatBytes(data.databaseSizeBytes)}</div>
                 </div>
-                <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: var(--radius); padding: 12px;">
-                    <div style="font-size: 11px; color: #34d399; text-transform: uppercase; font-weight: 700;">Available Free Disk</div>
-                    <div style="font-size: 15px; font-weight: 700; color: #ecfdf5; margin-top: 4px;">${formatBytes(data.freeDiskSpaceBytes)} / ${formatBytes(data.totalDiskSpaceBytes)}</div>
+                <div class="cm-stat">
+                    <div class="cm-stat-label">Available Free Disk</div>
+                    <div class="cm-stat-value" style="font-size: 16px; color: var(--success);">${formatBytes(data.freeDiskSpaceBytes)} / ${formatBytes(data.totalDiskSpaceBytes)}</div>
                 </div>
-                <div style="background: rgba(168, 85, 247, 0.08); border: 1px solid rgba(168, 85, 247, 0.2); border-radius: var(--radius); padding: 12px;">
-                    <div style="font-size: 11px; color: #c084fc; text-transform: uppercase; font-weight: 700;">Last Synced</div>
-                    <div style="font-size: 13px; font-weight: 600; color: #faf5ff; margin-top: 4px;">${data.lastSyncTimestamp ? new Date(data.lastSyncTimestamp).toLocaleString() : 'Never'}</div>
+                <div class="cm-stat">
+                    <div class="cm-stat-label">Last Synced</div>
+                    <div class="cm-stat-value" style="font-size: 14px;">${data.lastSyncTimestamp ? new Date(data.lastSyncTimestamp).toLocaleString() : "Never"}</div>
                 </div>
             </div>
 
             <!-- Mirrored Events (±1 Week Window) -->
-            <div style="margin-bottom: 20px; background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); padding: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <h3 style="font-size: 14px; color: #fbbf24; margin: 0;"><span class="material-symbols-outlined">calendar_today</span> Mirrored Events (±1 Week Competition Window)</h3>
-                    <span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; font-size: 11px;">${activeEvents.length} events</span>
+            <div class="cm-subpanel">
+                <div class="cm-subpanel-head">
+                    <h3 style="font-size: 14px; margin: 0; display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined" aria-hidden="true">calendar_today</span> Mirrored Events (±1 Week Competition Window)</h3>
+                    <span class="cm-pill warn">${activeEvents.length} events</span>
                 </div>
-                <p style="font-size: 12px; color: #94a3b8; margin: 0 0 10px 0;">
+                <p style="font-size: 12.5px; color: var(--muted); margin: 0 0 10px 0;">
                     All API event data, match schedules, team rosters, and competition scouting entries within ±7 days of today are fully mirrored.
                 </p>
                 ${eventsHtml}
             </div>
 
             <!-- Mirrored Database Tables & Row Counts -->
-            <div style="background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); padding: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <h3 style="font-size: 14px; color: #38bdf8; margin: 0;"><i class="fa-solid fa-database"></i> SQLite Table Records Breakdown</h3>
-                    <span class="badge" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; font-size: 11px;">${tableEntries.length} tables</span>
+            <div class="cm-subpanel">
+                <div class="cm-subpanel-head">
+                    <h3 style="font-size: 14px; margin: 0; display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined" aria-hidden="true">database</span> SQLite Table Records Breakdown</h3>
+                    <span class="cm-pill accent">${tableEntries.length} tables</span>
                 </div>
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 10px;">
+                <div class="cm-inspect-grid">
                     ${tablesGridHtml}
                 </div>
             </div>
@@ -1831,12 +1791,10 @@
         if (autoBackupBadge) {
             if (status.enabled) {
                 autoBackupBadge.textContent = "Daily Active (02:54 UTC)";
-                autoBackupBadge.style.background = "rgba(16, 185, 129, 0.2)";
-                autoBackupBadge.style.color = "var(--success)";
+                autoBackupBadge.className = "cm-pill ok";
             } else {
                 autoBackupBadge.textContent = "Auto-Backup Disabled";
-                autoBackupBadge.style.background = "rgba(100, 116, 139, 0.2)";
-                autoBackupBadge.style.color = "var(--muted)";
+                autoBackupBadge.className = "cm-pill muted";
             }
         }
 
@@ -1862,7 +1820,7 @@
                 const tr = document.createElement("tr");
 
                 const tdName = document.createElement("td");
-                tdName.innerHTML = `<strong style="font-family: monospace; color: var(--ink);">${escapeHtml(s.fileName)}</strong>`;
+                tdName.innerHTML = `<strong class="cm-mono" style="color: var(--ink);">${escapeHtml(s.fileName)}</strong>`;
 
                 const tdCreated = document.createElement("td");
                 let createdDisplay = s.createdAtUtc;
@@ -1881,9 +1839,9 @@
 
                 const tdTrigger = document.createElement("td");
                 if (s.isAutoBackup) {
-                    tdTrigger.innerHTML = `<span class="badge" style="background: rgba(59, 130, 246, 0.15); color: var(--accent);">Auto (02:54 UTC)</span>`;
+                    tdTrigger.innerHTML = `<span class="cm-pill accent">Auto (02:54 UTC)</span>`;
                 } else {
-                    tdTrigger.innerHTML = `<span class="badge ghost">Manual</span>`;
+                    tdTrigger.innerHTML = `<span class="cm-pill muted">Manual</span>`;
                 }
 
                 const tdActions = document.createElement("td");
@@ -1892,21 +1850,18 @@
                 // Download link
                 const btnDownload = document.createElement("a");
                 btnDownload.href = `/api/admin/snapshots/download/${encodeURIComponent(s.fileName)}`;
-                btnDownload.className = "btn ghost";
-                btnDownload.style.padding = "4px 8px";
-                btnDownload.style.fontSize = "12px";
+                btnDownload.className = "btn ghost cm-btn-sm";
                 btnDownload.style.marginRight = "6px";
-                btnDownload.textContent = "⬇️ Download";
+                btnDownload.style.textDecoration = "none";
+                btnDownload.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">download</span> Download';
                 btnDownload.download = s.fileName;
 
                 // Restore button
                 const btnRestore = document.createElement("button");
                 btnRestore.type = "button";
-                btnRestore.className = "btn danger";
-                btnRestore.style.padding = "4px 8px";
-                btnRestore.style.fontSize = "12px";
+                btnRestore.className = "btn danger cm-btn-sm";
                 btnRestore.style.marginRight = "6px";
-                btnRestore.innerHTML = '<i class="fa-solid fa-rotate"></i> Restore';
+                btnRestore.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">restore</span> Restore';
                 btnRestore.addEventListener("click", () => {
                     openRestoreModal("named", s.fileName);
                 });
@@ -1914,11 +1869,9 @@
                 // Delete button
                 const btnDelete = document.createElement("button");
                 btnDelete.type = "button";
-                btnDelete.className = "btn ghost";
-                btnDelete.style.padding = "4px 8px";
-                btnDelete.style.fontSize = "12px";
+                btnDelete.className = "btn ghost cm-btn-sm";
                 btnDelete.style.color = "var(--danger)";
-                btnDelete.innerHTML = '<span class="material-symbols-outlined">delete</span>';
+                btnDelete.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">delete</span>';
                 btnDelete.title = "Delete Snapshot";
                 btnDelete.addEventListener("click", async () => {
                     if (confirm(`Delete snapshot file "${s.fileName}"?`)) {
@@ -2004,13 +1957,12 @@
             const tr = document.createElement("tr");
 
             const tdNode = document.createElement("td");
-            tdNode.innerHTML = `<strong>${escapeHtml(n.nodeIp)}</strong> ${n.isLocal ? '<span class="badge ghost" style="font-size: 10px; margin-left: 4px;">Local</span>' : ''}`;
+            tdNode.innerHTML = `<strong class="cm-mono">${escapeHtml(n.nodeIp)}</strong> ${n.isLocal ? '<span class="cm-pill accent" style="margin-left: 4px;">Local</span>' : ""}`;
 
             const tdDaily = document.createElement("td");
             const toggle = document.createElement("input");
             toggle.type = "checkbox";
             toggle.checked = !!n.enabled;
-            toggle.style.cursor = "pointer";
             toggle.addEventListener("change", async () => {
                 const wantEnabled = toggle.checked;
                 try {
@@ -2027,10 +1979,8 @@
                 }
             });
             const label = document.createElement("label");
-            label.style.display = "inline-flex";
-            label.style.alignItems = "center";
-            label.style.gap = "6px";
-            label.style.cursor = "pointer";
+            label.className = "cm-check";
+            label.style.fontSize = "13px";
             label.appendChild(toggle);
             label.appendChild(document.createTextNode(n.enabled ? "02:54 UTC" : "Disabled"));
             tdDaily.appendChild(label);
@@ -2042,7 +1992,7 @@
             retentionBadge.style.gap = "4px";
             retentionBadge.style.cursor = "pointer";
             retentionBadge.title = `Click to edit retention for ${n.nodeIp}`;
-            retentionBadge.innerHTML = `<span>${n.retentionDays || 30} days</span> <span style="font-size: 10px; opacity: 0.7;"><i class="fa-solid fa-pen"></i></span>`;
+            retentionBadge.innerHTML = `<span>${n.retentionDays || 30} days</span> <span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px; color: var(--muted);">edit</span>`;
             retentionBadge.addEventListener("click", () => {
                 openNodeBackupConfigModal(n);
             });
@@ -2094,11 +2044,9 @@
 
             const btnNodeConfig = document.createElement("button");
             btnNodeConfig.type = "button";
-            btnNodeConfig.className = "btn-action config";
-            btnNodeConfig.style.padding = "4px 8px";
-            btnNodeConfig.style.fontSize = "11px";
+            btnNodeConfig.className = "btn secondary cm-btn-sm";
             btnNodeConfig.style.marginRight = "6px";
-            btnNodeConfig.innerHTML = '<span class="material-symbols-outlined">settings</span> Configure';
+            btnNodeConfig.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">settings</span> Configure';
             btnNodeConfig.title = `Configure auto-backup & retention for ${n.nodeIp}`;
             btnNodeConfig.addEventListener("click", () => {
                 openNodeBackupConfigModal(n);
@@ -2106,10 +2054,8 @@
 
             const btnNodeSnap = document.createElement("button");
             btnNodeSnap.type = "button";
-            btnNodeSnap.className = "btn secondary";
-            btnNodeSnap.style.padding = "4px 8px";
-            btnNodeSnap.style.fontSize = "11px";
-            btnNodeSnap.innerHTML = '<i class="fa-solid fa-camera"></i> Snapshot';
+            btnNodeSnap.className = "btn secondary cm-btn-sm";
+            btnNodeSnap.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">photo_camera</span> Snapshot';
             btnNodeSnap.addEventListener("click", async () => {
                 if (window.Obsidianscout && typeof Obsidianscout.setButtonLoading === "function") {
                     Obsidianscout.setButtonLoading(btnNodeSnap, true, "Saving...");

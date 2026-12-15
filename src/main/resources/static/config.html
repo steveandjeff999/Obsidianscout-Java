@@ -24,9 +24,13 @@
     <script>
         (function() {
             try {
-                const saved = localStorage.getItem("obsidian-theme") || "light";
-                if (saved === "dark") {
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                if (saved !== "light") {
                     document.body.classList.add("theme-dark");
+                    if (saved === "default") {
+                        document.body.classList.add("theme-default");
+                    }
                 }
             } catch (e) {
                 console.warn("Theme storage access failed:", e);
@@ -274,6 +278,24 @@
                         </select>
 
                         <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.non_scouting_tools_hint">Shows drive-team tools that aren't part of scouting, such as the Match Checklist for pre-match and on-the-field checks and the Battery Tracker.</p>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="personal-theme-mode"><span data-i18n="config.theme_mode">Color Theme</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Choose between Default (dark grey with purple accent), Dark, or Light mode for this device." data-i18n-title="config.theme_mode_tip">info</span></label>
+
+                        <select id="personal-theme-mode">
+
+                            <option value="default" data-i18n="theme.mode_default_option">Default (Dark Grey &amp; Purple)</option>
+
+                            <option value="dark" data-i18n="theme.mode_dark_option">Dark Mode</option>
+
+                            <option value="light" data-i18n="theme.mode_light_option">Light Mode</option>
+
+                        </select>
+
+                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.theme_mode_hint">Choose the appearance for this device. New users start on the Default dark-grey theme.</p>
 
                     </div>
 

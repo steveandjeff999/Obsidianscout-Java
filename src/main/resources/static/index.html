@@ -826,6 +826,15 @@
             color: var(--muted);
         }
 
+        body.theme-default .lp-eyebrow,
+        body.theme-default .lp-steps li::before,
+        body.theme-default .lp-list-head a,
+        body.theme-default .role-detail-box li::marker,
+        body.theme-default .footer-badge,
+        body.theme-default .footer-btn-releases {
+            color: var(--accent-3);
+        }
+
         /* Comprehensive Mobile Responsiveness */
         @media (max-width: 860px) {
             .site-header {
@@ -903,16 +912,18 @@
         }
     </style>
 </head>
-<body data-page="landing" class="theme-dark">
+<body data-page="landing" class="theme-dark theme-default">
     <script>
         (function() {
             try {
-                const saved = localStorage.getItem("obsidian-theme") || "dark";
-                if (saved === "dark") {
-                    document.body.classList.add("theme-dark");
-                } else if (saved === "light") {
-                    document.body.classList.remove("theme-dark");
-                }
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                const isDark = saved !== "light";
+                const isDefault = saved === "default";
+                document.documentElement.classList.toggle("theme-dark", isDark);
+                document.documentElement.classList.toggle("theme-default", isDefault);
+                document.body.classList.toggle("theme-dark", isDark);
+                document.body.classList.toggle("theme-default", isDefault);
             } catch (e) {
                 console.warn("Theme storage access failed:", e);
             }
@@ -932,17 +943,10 @@
             <a href="/docs" class="nav-link" data-priority="4">Docs</a>
         </nav>
         <div class="header-actions" id="header-actions">
-            <button class="btn-theme-toggle" id="header-theme-btn" data-action="toggle-theme" type="button" aria-label="Toggle Theme">
+            <button class="btn-theme-toggle" id="header-theme-btn" data-action="toggle-theme" type="button" aria-label="Theme: Default — Switch to Dark">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path>
                 </svg>
             </button>
             <a href="/login" class="btn-signin" id="header-signin-btn">Sign In</a>
@@ -967,17 +971,10 @@
             <a href="/docs" class="drawer-link">Docs</a>
             <button class="drawer-link" id="drawer-theme-btn" data-action="toggle-theme" type="button" style="background: none; border: none; width: 100%; text-align: left; cursor: pointer;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path>
                 </svg>
-                <span>Toggle Light / Dark Mode</span>
+                <span>Theme: Default</span>
             </button>
             <div class="drawer-divider"></div>
             <a href="/login" class="drawer-link" id="drawer-signin-link">Sign In</a>
@@ -1312,20 +1309,71 @@
             }
 
             // Theme toggle buttons (Header and Drawer)
+            const THEME_MODES = ["default", "dark", "light"];
+            const THEME_LABELS = { default: "Default", dark: "Dark", light: "Light" };
+            const THEME_SVGS = {
+                default: '<circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path>',
+                dark: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>',
+                light: '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
+            };
+            const normalizeLandingTheme = (m) => (m === "dark" || m === "light") ? m : "default";
+            const getLandingTheme = () => {
+                try {
+                    const saved = localStorage.getItem("obsidian-theme");
+                    if (saved) return normalizeLandingTheme(saved);
+                } catch (err) {}
+                if (document.body.classList.contains("theme-default")) return "default";
+                return document.body.classList.contains("theme-dark") ? "dark" : "light";
+            };
+            const applyLandingTheme = (mode, persist = true) => {
+                const next = normalizeLandingTheme(mode);
+                const isDark = next !== "light";
+                const isDefault = next === "default";
+                const root = document.documentElement;
+                if (root) {
+                    root.classList.remove("theme-loading");
+                    root.classList.toggle("theme-dark", isDark);
+                    root.classList.toggle("theme-default", isDefault);
+                    root.style.backgroundColor = "";
+                    root.style.colorScheme = "";
+                }
+                document.body.classList.toggle("theme-dark", isDark);
+                document.body.classList.toggle("theme-default", isDefault);
+                const meta = document.querySelector('meta[name="color-scheme"]');
+                if (meta) meta.content = isDark ? "dark" : "light";
+                if (persist) {
+                    try { localStorage.setItem("obsidian-theme", next); } catch (err) {}
+                }
+                const nextAfter = THEME_MODES[(THEME_MODES.indexOf(next) + 1) % THEME_MODES.length];
+                const hint = `Theme: ${THEME_LABELS[next]} — Switch to ${THEME_LABELS[nextAfter]}`;
+                document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
+                    btn.dataset.themeMode = next;
+                    btn.setAttribute("title", hint);
+                    btn.setAttribute("aria-label", hint);
+                    const svg = btn.querySelector("svg");
+                    if (svg) svg.innerHTML = THEME_SVGS[next];
+                    const span = btn.querySelector("span");
+                    if (span) span.textContent = `Theme: ${THEME_LABELS[next]}`;
+                });
+            };
+
+            applyLandingTheme(getLandingTheme(), false);
+
             const themeButtons = document.querySelectorAll('[data-action="toggle-theme"]');
             themeButtons.forEach(btn => {
                 btn.addEventListener("click", (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    const isDark = document.body.classList.contains("theme-dark");
-                    if (isDark) {
-                        document.body.classList.remove("theme-dark");
-                        try { localStorage.setItem("obsidian-theme", "light"); } catch(err) {}
-                    } else {
-                        document.body.classList.add("theme-dark");
-                        try { localStorage.setItem("obsidian-theme", "dark"); } catch(err) {}
-                    }
+                    const cur = getLandingTheme();
+                    const next = THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length];
+                    applyLandingTheme(next, true);
                 });
+            });
+
+            window.addEventListener("storage", (e) => {
+                if (e.key === "obsidian-theme") {
+                    applyLandingTheme(e.newValue, false);
+                }
             });
 
             // Role Explorer

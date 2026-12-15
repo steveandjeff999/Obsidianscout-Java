@@ -3,63 +3,368 @@
 <head>
     <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
-    <link class="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ObsidianScout | Server Management</title>
     <link rel="stylesheet" href="/css/app.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/brands.min.css" />
     <link rel="manifest" href="/manifest.json" />
     <style>
-        .cluster-section-card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 24px;
-            margin-bottom: 24px;
-            box-shadow: var(--shadow);
-            transition: border-color var(--transition-fast);
+        .cm-section {
+            margin-top: 20px;
         }
 
+        .cm-section-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px 16px;
+        }
+
+        .cm-section-head h2 {
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cm-title-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .cm-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn.cm-btn-sm {
+            padding: 6px 12px;
+            font-size: 12.5px;
+            gap: 6px;
+        }
+
+        .btn.secondary.cm-btn-warn {
+            color: var(--warning);
+            border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
+        }
+        .btn.secondary.cm-btn-warn:hover {
+            border-color: var(--warning);
+            color: var(--warning);
+        }
+
+        .btn.secondary.cm-btn-danger {
+            color: var(--danger);
+            border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+        }
+        .btn.secondary.cm-btn-danger:hover {
+            border-color: var(--danger);
+            color: var(--danger);
+        }
+
+        .cm-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--ink);
+            cursor: pointer;
+            text-transform: none;
+            letter-spacing: 0;
+            user-select: none;
+        }
+
+        .cm-check input[type="checkbox"] {
+            width: 17px;
+            height: 17px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .cm-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 9px;
+            border-radius: var(--radius-pill);
+            font-size: 11.5px;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .cm-pill.ok {
+            background: color-mix(in srgb, var(--success) 12%, transparent);
+            border-color: color-mix(in srgb, var(--success) 30%, transparent);
+            color: var(--success);
+        }
+
+        .cm-pill.warn {
+            background: color-mix(in srgb, var(--warning) 12%, transparent);
+            border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+            color: var(--warning);
+        }
+
+        .cm-pill.danger {
+            background: color-mix(in srgb, var(--danger) 12%, transparent);
+            border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+            color: var(--danger);
+        }
+
+        .cm-pill.accent {
+            background: color-mix(in srgb, var(--accent) 12%, transparent);
+            border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+            color: var(--accent);
+        }
+
+        .cm-pill.muted {
+            background: var(--surface-2);
+            border-color: var(--border);
+            color: var(--muted);
+        }
+
+        .cm-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .cm-stat {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            min-width: 0;
+        }
+
+        .cm-stat-wide {
+            grid-column: 1 / -1;
+        }
+
+        .cm-stat-label,
+        .cm-stat-detail {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .cm-stat-value {
+            font-size: 22px;
+            font-weight: 600;
+            color: var(--ink);
+            margin: 4px 0;
+            font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere;
+        }
+
+        .cm-peer-list {
+            display: grid;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .cm-peer-row {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+        }
+
+        .cm-peer-row.is-winner {
+            border-color: var(--success);
+        }
+
+        .cm-peer-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .cm-peer-ip {
+            font-family: var(--font-mono);
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--ink);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .cm-peer-row.is-winner .cm-peer-ip {
+            color: var(--success);
+        }
+
+        .cm-peer-score {
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--accent);
+        }
+
+        .cm-peer-meta {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .cm-subpanel {
+            margin-top: 16px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px 16px;
+        }
+
+        .cm-subpanel.cm-subpanel-danger {
+            border-left: 3px solid var(--danger);
+        }
+
+        .cm-subpanel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+
+        .cm-subpanel-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--ink);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .cm-activity-list {
+            max-height: 220px;
+            overflow-y: auto;
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+
+        .cm-activity-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 7px 4px;
+            border-bottom: 1px solid var(--border-subtle);
+            gap: 10px;
+            flex-wrap: wrap;
+            color: var(--ink);
+        }
+
+        .cm-activity-row:last-child {
+            border-bottom: none;
+        }
+
+        .cm-activity-empty {
+            color: var(--muted);
+            text-align: center;
+            padding: 16px;
+            font-family: var(--font-sans);
+            font-size: 13px;
+        }
+
+        .cm-status-msg {
+            margin-top: 10px;
+            font-size: 13px;
+            color: var(--muted);
+            display: none;
+        }
+        .cm-status-msg.info { color: var(--muted); }
+        .cm-status-msg.ok { color: var(--success); }
+        .cm-status-msg.err { color: var(--danger); }
+
+        .cm-split {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+
+        .cm-subhead {
+            margin: 20px 0 8px;
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        .cm-mono {
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Discovered cluster server rows */
         .server-item {
             background: var(--surface-2);
             border: 1px solid var(--border);
             border-radius: var(--radius-sm);
-            padding: 16px;
-            margin-bottom: 12px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 16px;
+            gap: 12px 16px;
             transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+        }
+
+        .server-item:last-child {
+            margin-bottom: 0;
         }
 
         .server-item:hover {
             border-color: var(--accent);
-            background: var(--surface-3);
         }
 
         .server-item.active-selected {
             border-color: var(--accent);
-            box-shadow: 0 0 0 2px var(--accent-glow);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
         }
 
         .server-info-col {
             display: flex;
             align-items: center;
             gap: 12px;
+            min-width: 0;
         }
 
         .server-ip-title {
-            font-size: 16px;
-            font-weight: 700;
-            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: var(--font-mono);
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 8px;
             color: var(--ink);
+        }
+
+        .server-meta {
+            font-size: 12.5px;
+            color: var(--muted);
+            margin-top: 4px;
+            line-height: 1.45;
+        }
+
+        .server-meta strong {
+            color: var(--ink);
+            font-weight: 600;
         }
 
         .status-dot {
@@ -67,65 +372,17 @@
             height: 10px;
             border-radius: 50%;
             display: inline-block;
+            flex-shrink: 0;
         }
 
         .status-dot.online {
             background: var(--success);
-            box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent);
         }
 
         .status-dot.offline {
             background: var(--danger);
-            box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
-        }
-
-        .node-badge {
-            font-size: 11px;
-            padding: 2px 8px;
-            border-radius: var(--radius);
-            text-transform: uppercase;
-            font-weight: 600;
-        }
-
-        .node-badge.local {
-            background: rgba(37, 99, 235, 0.12);
-            color: var(--accent);
-            border: 1px solid rgba(37, 99, 235, 0.25);
-        }
-        body.theme-dark .node-badge.local {
-            background: rgba(59, 130, 246, 0.2);
-            color: #60a5fa;
-            border-color: rgba(59, 130, 246, 0.3);
-        }
-
-        .node-badge.remote {
-            background: var(--surface-3);
-            color: var(--muted);
-            border: 1px solid var(--border);
-        }
-
-        .node-badge.uptime {
-            background: rgba(16, 185, 129, 0.12);
-            color: var(--success);
-            border: 1px solid rgba(16, 185, 129, 0.25);
-            text-transform: none;
-        }
-        body.theme-dark .node-badge.uptime {
-            background: rgba(16, 185, 129, 0.2);
-            color: #34d399;
-            border-color: rgba(16, 185, 129, 0.3);
-        }
-
-        .node-badge.offline {
-            background: rgba(239, 68, 68, 0.12);
-            color: var(--danger);
-            border: 1px solid rgba(239, 68, 68, 0.25);
-            text-transform: none;
-        }
-        body.theme-dark .node-badge.offline {
-            background: rgba(239, 68, 68, 0.2);
-            color: #f87171;
-            border-color: rgba(239, 68, 68, 0.3);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 20%, transparent);
         }
 
         .server-actions-col {
@@ -135,150 +392,89 @@
             flex-wrap: wrap;
         }
 
-        .btn-action {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            padding: 6px 12px;
-            border-radius: var(--radius-sm);
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            border: 1px solid transparent;
-            transition: all var(--transition-fast);
-            user-select: none;
-            text-decoration: none;
-        }
-
-        .btn-action:hover {
-            transform: translateY(-1px);
-        }
-
-        .btn-action.logs {
-            background: rgba(37, 99, 235, 0.1);
-            color: #1d4ed8;
-            border-color: rgba(37, 99, 235, 0.25);
-        }
-        body.theme-dark .btn-action.logs {
-            background: rgba(59, 130, 246, 0.15);
-            color: #60a5fa;
-            border-color: rgba(59, 130, 246, 0.3);
-        }
-        .btn-action.logs:hover {
-            background: rgba(37, 99, 235, 0.2);
-        }
-        body.theme-dark .btn-action.logs:hover {
-            background: rgba(59, 130, 246, 0.28);
-        }
-
-        .btn-action.config {
-            background: rgba(124, 58, 237, 0.1);
-            color: #7c3aed;
-            border-color: rgba(124, 58, 237, 0.25);
-        }
-        body.theme-dark .btn-action.config {
-            background: rgba(168, 85, 247, 0.15);
-            color: #c084fc;
-            border-color: rgba(168, 85, 247, 0.3);
-        }
-        .btn-action.config:hover {
-            background: rgba(124, 58, 237, 0.2);
-        }
-        body.theme-dark .btn-action.config:hover {
-            background: rgba(168, 85, 247, 0.28);
-        }
-
-        .btn-action.reinstall {
-            background: rgba(245, 158, 11, 0.12);
-            color: #b45309;
-            border-color: rgba(245, 158, 11, 0.3);
-        }
-        body.theme-dark .btn-action.reinstall {
-            background: rgba(245, 158, 11, 0.15);
-            color: #fbbf24;
-            border-color: rgba(245, 158, 11, 0.3);
-        }
-        .btn-action.reinstall:hover {
-            background: rgba(245, 158, 11, 0.22);
-        }
-        body.theme-dark .btn-action.reinstall:hover {
-            background: rgba(245, 158, 11, 0.28);
-        }
-
-        .btn-action.reboot {
-            background: rgba(239, 68, 68, 0.1);
-            color: #dc2626;
-            border-color: rgba(239, 68, 68, 0.25);
-        }
-        body.theme-dark .btn-action.reboot {
-            background: rgba(239, 68, 68, 0.15);
-            color: #f87171;
-            border-color: rgba(239, 68, 68, 0.3);
-        }
-        .btn-action.reboot:hover {
-            background: rgba(239, 68, 68, 0.2);
-        }
-        body.theme-dark .btn-action.reboot:hover {
-            background: rgba(239, 68, 68, 0.28);
-        }
-
-        .btn-action.success {
-            background: rgba(16, 185, 129, 0.1);
-            color: #059669;
-            border-color: rgba(16, 185, 129, 0.25);
-        }
-        body.theme-dark .btn-action.success {
-            background: rgba(16, 185, 129, 0.15);
-            color: #34d399;
-            border-color: rgba(16, 185, 129, 0.3);
-        }
-        .btn-action.success:hover {
-            background: rgba(16, 185, 129, 0.2);
-        }
-        body.theme-dark .btn-action.success:hover {
-            background: rgba(16, 185, 129, 0.28);
-        }
-
-        /* Modernized Log Console */
+        /* Log Console (intentionally dark terminal surface) */
         .log-console-card {
-            background: #0f172a;
-            border: 1px solid #1e293b;
+            color-scheme: dark;
+            background: #111115;
+            border: 1px solid var(--border);
             border-radius: var(--radius);
             overflow: hidden;
-            box-shadow: var(--shadow);
-            margin-top: 24px;
+            margin-top: 20px;
+            color: #ececf1;
         }
 
         .log-console-header {
-            background: #1e293b;
-            padding: 14px 20px;
+            background: #18181d;
+            padding: 14px 18px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 12px;
-            border-bottom: 1px solid #334155;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.09);
         }
 
         .log-console-title {
-            color: #f8fafc;
+            color: #ececf1;
             font-size: 15px;
             font-weight: 600;
             display: flex;
             align-items: center;
             gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .log-console-header .cm-pill {
+            background: rgba(255, 255, 255, 0.07);
+            border-color: rgba(255, 255, 255, 0.12);
+            color: #c7c7d1;
+        }
+
+        .log-console-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .log-console-controls input[type="text"],
+        .log-console-controls select {
+            background: #111115;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #ececf1;
+            padding: 6px 10px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            width: auto;
+            box-shadow: none;
+        }
+
+        .log-console-controls input[type="text"]:focus,
+        .log-console-controls select:focus {
+            background: #111115;
+            border-color: var(--accent);
+        }
+
+        .log-console-controls label {
+            color: #c7c7d1;
+            font-size: 12.5px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            text-transform: none;
+            letter-spacing: 0;
         }
 
         .log-terminal {
             height: 440px;
             overflow-y: auto;
-            padding: 16px 20px;
-            font-family: 'Consolas', 'Courier New', monospace;
+            padding: 14px 18px;
+            font-family: var(--font-mono);
             font-size: 12px;
             line-height: 1.6;
-            color: #e2e8f0;
-            background: #090d16;
+            color: #ececf1;
+            background: #111115;
             white-space: pre-wrap;
             word-break: break-word;
         }
@@ -287,99 +483,134 @@
             display: flex;
             gap: 10px;
             padding: 3px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
         }
 
-        .log-time { color: #64748b; flex-shrink: 0; }
-        .log-level { font-weight: bold; flex-shrink: 0; width: 50px; }
-        .log-level.INFO { color: #38bdf8; }
-        .log-level.WARN { color: #fbbf24; }
-        .log-level.ERROR { color: #f87171; }
+        .log-time { color: #9b9ba6; flex-shrink: 0; }
+        .log-level { font-weight: 700; flex-shrink: 0; width: 50px; }
+        .log-level.INFO { color: #60a5fa; }
+        .log-level.WARN { color: #f2b23a; }
+        .log-level.ERROR { color: #f07171; }
 
-        /* Themed Feature Card Variations */
-        .feature-card-purple {
-            background: rgba(124, 58, 237, 0.04);
-            border: 1px solid rgba(124, 58, 237, 0.2);
-            border-radius: var(--radius);
-            padding: 20px;
-        }
-        body.theme-dark .feature-card-purple {
-            background: rgba(168, 85, 247, 0.07);
-            border-color: rgba(168, 85, 247, 0.25);
-        }
-
-        .feature-card-blue {
-            background: rgba(37, 99, 235, 0.04);
-            border: 1px solid rgba(37, 99, 235, 0.2);
-            border-radius: var(--radius);
-            padding: 20px;
-        }
-        body.theme-dark .feature-card-blue {
-            background: rgba(59, 130, 246, 0.07);
-            border-color: rgba(59, 130, 246, 0.25);
-        }
-
-        .feature-card-red {
-            background: rgba(239, 68, 68, 0.04);
-            border: 1px solid rgba(239, 68, 68, 0.2);
-            border-radius: var(--radius);
-            padding: 20px;
-        }
-        body.theme-dark .feature-card-red {
-            background: rgba(239, 68, 68, 0.07);
-            border-color: rgba(239, 68, 68, 0.25);
-        }
-
-        .feature-card-green {
-            background: rgba(16, 185, 129, 0.04);
-            border: 1px solid rgba(16, 185, 129, 0.2);
-            border-radius: var(--radius);
-            padding: 20px;
-        }
-        body.theme-dark .feature-card-green {
-            background: rgba(16, 185, 129, 0.07);
-            border-color: rgba(16, 185, 129, 0.25);
-        }
-
-        .feature-card-amber {
-            background: rgba(245, 158, 11, 0.04);
-            border: 1px solid rgba(245, 158, 11, 0.22);
-            border-radius: var(--radius);
-            padding: 20px;
-        }
-        body.theme-dark .feature-card-amber {
-            background: rgba(245, 158, 11, 0.07);
-            border-color: rgba(245, 158, 11, 0.28);
-        }
-
-        /* Modern Import / Restore Dropzone */
+        /* Dropzone */
         .import-dropzone {
-            border: 2px dashed var(--border);
+            border: 1.5px dashed var(--border);
             border-radius: var(--radius-sm);
-            background: var(--surface-2);
+            background: var(--surface);
+            padding: 16px;
+            min-height: 80px;
             text-align: center;
             cursor: pointer;
-            transition: all var(--transition-fast);
+            transition: border-color var(--transition-fast), background-color var(--transition-fast);
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 6px;
         }
+
         .import-dropzone:hover,
         .import-dropzone.dragover {
             border-color: var(--accent);
             background: var(--surface-3);
         }
+
         .import-icon {
-            font-size: 24px;
+            color: var(--warning);
+            display: inline-flex;
         }
+
         .import-text {
             color: var(--muted);
             font-size: 13px;
         }
-        .input-hidden {
-            display: none;
+
+        /* Code editor in app-config modal */
+        .cm-code-editor {
+            width: 100%;
+            height: 60vh;
+            min-height: 360px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.5;
+            tab-size: 4;
+            white-space: pre;
+            overflow: auto;
+            overflow-wrap: normal;
+            background: #fffdf8;
+            color: var(--ink);
+            border: 1px solid var(--border);
+            padding: 14px;
+            border-radius: var(--radius-sm);
+            resize: vertical;
+            box-sizing: border-box;
+        }
+
+        body.theme-dark .cm-code-editor {
+            background: #17191c;
+            color: var(--ink);
+            border-color: var(--border);
+        }
+
+        /* Modal helpers */
+        .cm-modal-section {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            margin-bottom: 16px;
+        }
+
+        .cm-modal-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 12px;
+        }
+
+        .cm-inspect-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .cm-inspect-table-item {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cm-inspect-table-name {
+            font-size: 12px;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            overflow-wrap: anywhere;
+        }
+
+        .cm-inspect-table-count {
+            font-size: 12px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--accent);
+        }
+
+        .cm-inspect-table-count.is-zero {
+            color: var(--muted);
+        }
+
+        .cm-danger-note {
+            margin-bottom: 14px;
+            background: var(--danger-surface);
+            border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-size: 13px;
+            color: var(--ink);
         }
     </style>
 </head>
@@ -387,19 +618,21 @@
     <script>
         (function() {
             try {
-                const saved = localStorage.getItem("obsidian-theme") || "light";
-                if (saved === "dark") {
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                if (saved !== "light") {
                     document.body.classList.add("theme-dark");
+                    if (saved === "default") {
+                        document.body.classList.add("theme-default");
+                    }
                 }
             } catch (e) {
                 console.warn("Theme storage access failed:", e);
             }
         })();
     </script>
-    <div class="orb orb-3"></div>
 
     <div class="app-shell">
-        <!-- Sidebar Navigation -->
         <aside class="sidebar"></aside>
 
         <main class="main-content">
@@ -408,147 +641,151 @@
                 <p class="notice" data-i18n="cluster.locked_notice">You need server admin or superadmin privileges to access cluster server management.</p>
             </div>
 
-            <div id="admin-panel" class="card">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px;">
-                    <div>
-                        <h1 style="margin: 0;" data-i18n="cluster.title">Server & Cluster Management</h1>
-                        <p class="notice" style="margin-top: 4px; margin-bottom: 0;" data-i18n="cluster.notice">Monitor servers on the CockroachDB cluster and edit individual node configurations.</p>
+            <div id="admin-panel">
+                <div class="card">
+                    <div class="cm-section-head">
+                        <div>
+                            <h1 data-i18n="cluster.title">Server &amp; Cluster Management</h1>
+                            <p class="notice" data-i18n="cluster.notice">Monitor servers on the CockroachDB cluster and edit individual node configurations.</p>
+                        </div>
+                        <div class="cm-actions">
+                            <button id="btn-refresh-nodes" class="btn secondary" type="button" data-i18n="cluster.btn_refresh">Refresh Server List</button>
+                        </div>
                     </div>
-                    <button id="btn-refresh-nodes" class="btn" type="button" data-i18n="cluster.btn_refresh">Refresh Server List</button>
                 </div>
 
-                <!-- Cluster-Wide Action Header Card -->
-                <div class="feature-card-purple mb-24">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                <!-- Cluster-Wide Action Card -->
+                <div class="card cm-section">
+                    <div class="cm-section-head">
                         <div>
-                            <h3 style="margin: 0; font-size: 16px; color: var(--accent-3);"><span class="material-symbols-outlined">public</span> <span data-i18n="cluster.wide_actions_title">Cluster-Wide Actions (All Servers)</span></h3>
-                            <p class="notice" style="margin-top: 4px; margin-bottom: 0;" data-i18n="cluster.wide_actions_notice">Perform maintenance or force updates across every node in the CockroachDB cluster at once.</p>
-                            <p id="cloudflared-rollout-status" class="notice hidden" style="margin-top: 6px; margin-bottom: 0; font-weight: 600;"></p>
+                            <h2><span class="material-symbols-outlined" aria-hidden="true">public</span> <span data-i18n="cluster.wide_actions_title">Cluster-Wide Actions (All Servers)</span></h2>
+                            <p class="notice mt-6" data-i18n="cluster.wide_actions_notice">Perform maintenance or force updates across every node in the CockroachDB cluster at once.</p>
+                            <p id="cloudflared-rollout-status" class="notice hidden mt-6" style="font-weight: 600;"></p>
                         </div>
-                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                            <button id="btn-cluster-logs" class="btn-action logs" type="button" style="padding: 8px 14px;" data-i18n="cluster.btn_view_logs">View All Cluster Logs</button>
-                            <button id="btn-cluster-keys" class="btn-action config" type="button" style="padding: 8px 14px;" data-i18n="cluster.btn_regen_keys">Regenerate Cluster Keys</button>
-                            <button id="btn-cluster-cloudflared" class="btn-action config" type="button" style="padding: 8px 14px;" data-i18n="cluster.btn_update_tunnel_all">Update Tunnel on All</button>
-                            <button id="btn-cluster-reinstall" class="btn-action reinstall" type="button" style="padding: 8px 14px;" data-i18n="cluster.btn_force_reinstall">Force Reinstall All</button>
-                            <button id="btn-cluster-reboot" class="btn-action reboot" type="button" style="padding: 8px 14px;" data-i18n="cluster.btn_reboot_all">Reboot Entire Cluster</button>
+                        <div class="cm-actions">
+                            <button id="btn-cluster-logs" class="btn secondary cm-btn-sm" type="button" data-i18n="cluster.btn_view_logs">View All Cluster Logs</button>
+                            <button id="btn-cluster-keys" class="btn secondary cm-btn-sm" type="button" data-i18n="cluster.btn_regen_keys">Regenerate Cluster Keys</button>
+                            <button id="btn-cluster-cloudflared" class="btn secondary cm-btn-sm" type="button" data-i18n="cluster.btn_update_tunnel_all">Update Tunnel on All</button>
+                            <button id="btn-cluster-reinstall" class="btn secondary cm-btn-sm cm-btn-warn" type="button" data-i18n="cluster.btn_force_reinstall">Force Reinstall All</button>
+                            <button id="btn-cluster-reboot" class="btn secondary cm-btn-sm cm-btn-danger" type="button" data-i18n="cluster.btn_reboot_all">Reboot Entire Cluster</button>
                         </div>
                     </div>
                 </div>
 
                 <!-- Node Health Alerts & Enrollment Card (Superadmin only) -->
-                <div id="node-alerts-card" class="feature-card-blue mb-24 hidden">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                <div id="node-alerts-card" class="card cm-section hidden">
+                    <div class="cm-section-head">
                         <div>
-                            <h3 style="margin: 0; font-size: 16px; color: var(--accent);"><span class="material-symbols-outlined">notifications</span> Cluster Node Down Notifications</h3>
-                            <p class="notice" style="margin-top: 4px; margin-bottom: 0;">Receive instant FCM Push and Email alerts if any node in the CockroachDB / App cluster goes offline.</p>
+                            <h2><span class="material-symbols-outlined" aria-hidden="true">notifications</span> Cluster Node Down Notifications</h2>
+                            <p class="notice mt-6">Receive instant FCM Push and Email alerts if any node in the CockroachDB / App cluster goes offline.</p>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-                            <label style="color: var(--ink); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                                <input type="checkbox" id="node-alerts-enroll-toggle" style="width: 18px; height: 18px; cursor: pointer;" />
+                        <div class="cm-actions">
+                            <label class="cm-check">
+                                <input type="checkbox" id="node-alerts-enroll-toggle" />
                                 <span>Enroll in Node Health Alerts</span>
                             </label>
-                            <button id="btn-test-node-alert" class="btn-action logs" type="button" style="padding: 8px 14px;">Send Test Alert</button>
+                            <button id="btn-test-node-alert" class="btn secondary cm-btn-sm" type="button">Send Test Alert</button>
                         </div>
                     </div>
-                    <div id="node-alerts-status-msg" style="margin-top: 10px; font-size: 13px; color: var(--muted); display: none;"></div>
+                    <div id="node-alerts-status-msg" class="cm-status-msg"></div>
                 </div>
 
                 <!-- Server Code Error Email Notifications Card (Superadmin only) -->
-                <div id="server-error-alerts-card" class="feature-card-red mb-24 hidden">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                <div id="server-error-alerts-card" class="card cm-section hidden">
+                    <div class="cm-section-head">
                         <div>
-                            <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="margin: 0; font-size: 16px; color: var(--danger);">Server Code Error Email Notifications</h3>
-                                <span id="error-alerts-status-badge" class="badge" style="background: rgba(100, 116, 139, 0.3); color: var(--muted); font-size: 11px;">Checking...</span>
+                            <div class="cm-title-row">
+                                <h2>Server Code Error Email Notifications</h2>
+                                <span id="error-alerts-status-badge" class="cm-pill muted">Checking...</span>
                             </div>
-                            <p class="notice" style="margin-top: 4px; margin-bottom: 0;">
+                            <p class="notice mt-6">
                                 When enabled in the database, all cluster servers will read this setting and email enrolled superadmins on the mailing list about unexpected server code exceptions (excluding network and API sync errors).
                             </p>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-                            <label style="color: var(--ink); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                                <input type="checkbox" id="server-error-alerts-toggle" style="width: 18px; height: 18px; cursor: pointer;" />
+                        <div class="cm-actions">
+                            <label class="cm-check">
+                                <input type="checkbox" id="server-error-alerts-toggle" />
                                 <span>Email Superadmins on Code Errors</span>
                             </label>
-                            <button id="btn-test-error-alert" class="btn-action logs" type="button" style="padding: 8px 14px;">Send Test Alert</button>
-                            <a href="/load-profiler" class="btn-action config" style="padding: 8px 14px;">
+                            <button id="btn-test-error-alert" class="btn secondary cm-btn-sm" type="button">Send Test Alert</button>
+                            <a href="/load-profiler" class="btn ghost cm-btn-sm" style="text-decoration: none;">
                                 <span class="material-symbols-outlined" aria-hidden="true">monitoring</span> Load Profiler
                             </a>
-                            <a href="/redis-status" class="btn-action config" style="padding: 8px 14px;">
+                            <a href="/redis-status" class="btn ghost cm-btn-sm" style="text-decoration: none;">
                                 <span class="material-symbols-outlined" aria-hidden="true">memory</span> Redis Cache
                             </a>
-                            <a href="/blob-storage" class="btn-action config" style="padding: 8px 14px;">
+                            <a href="/blob-storage" class="btn ghost cm-btn-sm" style="text-decoration: none;">
                                 <span class="material-symbols-outlined" aria-hidden="true">photo_library</span> Blob Storage
                             </a>
-                            <a href="/error-reports" class="btn-action config" style="padding: 8px 14px;">
+                            <a href="/error-reports" class="btn ghost cm-btn-sm" style="text-decoration: none;">
                                 <span>View Error Reports</span>
                             </a>
                         </div>
                     </div>
-                    <div id="server-error-alerts-info" style="margin-top: 12px; font-size: 13px; color: var(--muted); display: none;">
+                    <div id="server-error-alerts-info" class="cm-status-msg info">
                         <span id="server-error-alerts-recipients">Recipients: Loading...</span>
                     </div>
-                    <div id="server-error-alerts-status-msg" style="margin-top: 10px; font-size: 13px; color: var(--muted); display: none;"></div>
+                    <div id="server-error-alerts-status-msg" class="cm-status-msg"></div>
                 </div>
 
                 <!-- Load Balancer & Capacity-Aware Request Forwarding Card (Superadmin only) -->
-                <div id="load-balancer-card" class="feature-card-green mb-24 hidden">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 12px;">
+                <div id="load-balancer-card" class="card cm-section hidden">
+                    <div class="cm-section-head">
                         <div>
-                            <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="margin: 0; font-size: 16px; color: var(--success);"><span class="material-symbols-outlined">bolt</span> Peer Request Forwarding &amp; Load Balancer</h3>
-                                <span id="lb-status-pill" class="badge" style="background: rgba(100, 116, 139, 0.3); color: var(--muted); font-size: 11px;">Checking...</span>
+                            <div class="cm-title-row">
+                                <h2><span class="material-symbols-outlined" aria-hidden="true">bolt</span> Peer Request Forwarding &amp; Load Balancer</h2>
+                                <span id="lb-status-pill" class="cm-pill muted">Checking...</span>
                             </div>
-                            <p class="notice" style="margin-top: 4px; margin-bottom: 0;">
+                            <p class="notice mt-6">
                                 Automatically routes incoming requests to the best available server node across the network based on heap availability, CPU load, and network latency.
                             </p>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                            <label style="color: var(--ink); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                                <input type="checkbox" id="lb-enable-toggle" style="width: 18px; height: 18px; cursor: pointer;" />
+                        <div class="cm-actions">
+                            <label class="cm-check">
+                                <input type="checkbox" id="lb-enable-toggle" />
                                 <span>Enable Load Balancing</span>
                             </label>
-                            <button id="btn-lb-configure" class="btn-action config" type="button" style="padding: 8px 14px;">Configure Settings</button>
-                            <button id="btn-lb-refresh" class="btn-action logs" type="button" style="padding: 8px 14px;">Refresh Status</button>
+                            <button id="btn-lb-configure" class="btn secondary cm-btn-sm" type="button">Configure Settings</button>
+                            <button id="btn-lb-refresh" class="btn ghost cm-btn-sm" type="button">Refresh Status</button>
                         </div>
                     </div>
 
                     <!-- Live Load Balancer Metrics Grid -->
-                    <div id="lb-metrics-container" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 10px;">
+                    <div id="lb-metrics-container" class="cm-stats">
                         <!-- Dynamically populated stats: Forwarded Count, Best Route, Local Score, Peer Scores -->
                     </div>
 
                     <!-- 30-Minute Activity Timeline & Statistics -->
-                    <div id="lb-activity-card" class="card soft" style="margin-top: 14px; background: var(--surface-2); padding: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="font-size: 13px; font-weight: 700; color: var(--ink);"><span class="material-symbols-outlined">bar_chart</span> Last ~30 Min Activity &amp; Load Offloading History</span>
-                                <span id="lb-30m-summary-pill" class="badge" style="background: rgba(16, 185, 129, 0.2); color: var(--success); font-size: 11px;">0 forwarded</span>
+                    <div id="lb-activity-card" class="cm-subpanel">
+                        <div class="cm-subpanel-head">
+                            <div class="cm-title-row">
+                                <span class="cm-subpanel-title"><span class="material-symbols-outlined" aria-hidden="true">bar_chart</span> Last ~30 Min Activity &amp; Load Offloading History</span>
+                                <span id="lb-30m-summary-pill" class="cm-pill ok">0 forwarded</span>
                             </div>
-                            <span style="font-size: 11px; color: var(--muted);">Rolling 30-minute window</span>
+                            <span style="font-size: 12px; color: var(--muted);">Rolling 30-minute window</span>
                         </div>
-                        <div id="lb-activity-list" style="max-height: 220px; overflow-y: auto; font-family: 'Consolas', 'Courier New', monospace; font-size: 12px;">
-                            <div style="color: var(--muted); text-align: center; padding: 16px;">No load balancing activity recorded yet in the last 30 minutes.</div>
+                        <div id="lb-activity-list" class="cm-activity-list">
+                            <div class="cm-activity-empty">No load balancing activity recorded yet in the last 30 minutes.</div>
                         </div>
                     </div>
 
                     <!-- Overload Simulation Testing Section (Superadmin Only) -->
-                    <div id="lb-stress-card" class="card soft" style="margin-top: 14px; background: var(--danger-surface); border: 1px solid rgba(239, 68, 68, 0.25); padding: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div id="lb-stress-card" class="cm-subpanel cm-subpanel-danger">
+                        <div class="cm-section-head" style="align-items: center;">
                             <div>
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <span style="font-size: 13px; font-weight: 700; color: var(--danger);"><span class="material-symbols-outlined">local_fire_department</span> Overload Simulation &amp; Load Balancer Verification</span>
-                                    <span id="lb-stress-status-pill" class="badge" style="background: rgba(100, 116, 139, 0.2); color: var(--muted); font-size: 11px;">Idle</span>
+                                <div class="cm-title-row">
+                                    <span class="cm-subpanel-title" style="color: var(--danger);"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span> Overload Simulation &amp; Load Balancer Verification</span>
+                                    <span id="lb-stress-status-pill" class="cm-pill muted">Idle</span>
                                 </div>
-                                <div style="font-size: 12px; color: var(--muted); margin-top: 2px;">
-                                    Simulates high CPU & memory utilization on this server to verify automatic traffic offloading to cluster peers. Automatically stops after 60s max.
+                                <div style="font-size: 12.5px; color: var(--muted); margin-top: 4px;">
+                                    Simulates high CPU &amp; memory utilization on this server to verify automatic traffic offloading to cluster peers. Automatically stops after 60s max.
                                 </div>
                             </div>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <button id="btn-lb-stress-start" class="btn danger" type="button" style="padding: 6px 14px; font-size: 12px;">
+                            <div class="cm-actions">
+                                <button id="btn-lb-stress-start" class="btn danger cm-btn-sm" type="button">
                                     Simulate Overload (60s)
                                 </button>
-                                <button id="btn-lb-stress-stop" class="btn secondary hidden" type="button" style="padding: 6px 14px; font-size: 12px;">
+                                <button id="btn-lb-stress-stop" class="btn secondary cm-btn-sm hidden" type="button">
                                     Stop Overload
                                 </button>
                             </div>
@@ -557,25 +794,25 @@
                 </div>
 
                 <!-- Local Quorum Fallback Mirror Manager Card (Superadmin only) -->
-                <div id="quorum-fallback-card" class="feature-card-amber mb-24 hidden">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 12px;">
+                <div id="quorum-fallback-card" class="card cm-section hidden">
+                    <div class="cm-section-head">
                         <div>
-                            <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="margin: 0; font-size: 16px; color: var(--warning);"><span class="material-symbols-outlined">shield</span> Local Quorum Loss Fallback Mirror Manager</h3>
-                                <span id="qf-global-status-pill" class="badge" style="background: rgba(245, 158, 11, 0.2); color: var(--warning); font-size: 11px;">Active Mirroring</span>
+                            <div class="cm-title-row">
+                                <h2><span class="material-symbols-outlined" aria-hidden="true">shield</span> Local Quorum Loss Fallback Mirror Manager</h2>
+                                <span id="qf-global-status-pill" class="cm-pill warn">Active Mirroring</span>
                             </div>
-                            <p class="notice" style="margin-top: 4px; margin-bottom: 0;">
+                            <p class="notice mt-6">
                                 Continually mirrors critical data (Users, scouting data from the last 7 days, settings, and secrets) into local SQLite storage. If CockroachDB cluster quorum is lost, servers automatically serve real-time reads from this local snapshot. Storage can be enabled/disabled per server.
                             </p>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <button id="btn-qf-refresh" class="btn-action logs" type="button" style="padding: 8px 14px;">Refresh Fallback Status</button>
+                        <div class="cm-actions">
+                            <button id="btn-qf-refresh" class="btn secondary cm-btn-sm" type="button">Refresh Fallback Status</button>
                         </div>
                     </div>
 
                     <!-- Quorum Fallback Server Nodes Table -->
-                    <div style="overflow-x: auto; margin-top: 12px;">
-                        <table class="table" style="font-size: 13px;">
+                    <div class="table-scroll mt-16">
+                        <table class="table">
                             <thead>
                                 <tr>
                                     <th>Server Node</th>
@@ -596,70 +833,68 @@
                 </div>
 
                 <!-- Superadmin Automated SQLite Backups & Entire Database Recovery -->
-                <div id="auto-backup-section" class="feature-card-amber mb-24 hidden">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+                <div id="auto-backup-section" class="card cm-section hidden">
+                    <div class="cm-section-head">
                         <div>
-                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                <h2 style="margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; color: var(--warning);">
-                                    <span class="material-symbols-outlined">shield</span> Database Snapshots &amp; System Recovery
-                                </h2>
-                                <span id="auto-backup-badge" class="badge" style="background: rgba(100, 116, 139, 0.2); color: var(--muted); font-size: 11px;">Loading...</span>
-                                <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 11px; font-weight: 700;">SUPERADMIN</span>
+                            <div class="cm-title-row">
+                                <h2><span class="material-symbols-outlined" aria-hidden="true">shield</span> Database Snapshots &amp; System Recovery</h2>
+                                <span id="auto-backup-badge" class="cm-pill muted">Loading...</span>
+                                <span class="cm-pill danger">SUPERADMIN</span>
                             </div>
-                            <p class="notice" style="margin-top: 8px; margin-bottom: 0;">
+                            <p class="notice mt-6">
                                 Creates an exact point-in-time snapshot of the entire database stored locally as standalone SQLite files.
                                 Runs automatically at <strong>02:54 UTC daily</strong> when enabled per server node, with configurable automatic deletion of old snapshots.
                                 If the database is ever corrupted or damaged, you can restore all 30 tables directly from any snapshot file.
                             </p>
                         </div>
-                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                            <button id="btn-create-manual-snapshot" class="btn secondary" type="button" style="font-size: 13px; padding: 6px 14px;">
-                                <span class="material-symbols-outlined">photo_camera</span> Create Snapshot Now
+                        <div class="cm-actions">
+                            <button id="btn-create-manual-snapshot" class="btn secondary cm-btn-sm" type="button">
+                                <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span> Create Snapshot Now
                             </button>
-                            <button id="btn-refresh-snapshots" class="btn ghost" type="button" style="font-size: 13px; padding: 6px 14px;">
-                                <span class="material-symbols-outlined">refresh</span> Refresh
+                            <button id="btn-refresh-snapshots" class="btn ghost cm-btn-sm" type="button">
+                                <span class="material-symbols-outlined" aria-hidden="true">refresh</span> Refresh
                             </button>
                         </div>
                     </div>
 
                     <!-- Configuration Controls -->
-                    <div class="split mt-20" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
-                        <div class="card soft" style="background: var(--surface);">
-                            <h4 style="margin-top: 0; margin-bottom: 12px; font-size: 15px;">Auto-Backup Settings (This Server)</h4>
+                    <div class="cm-split">
+                        <div class="card soft">
+                            <h3 style="margin-top: 0; margin-bottom: 12px; font-size: 15px;">Auto-Backup Settings (This Server)</h3>
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px;">
                                 <div>
-                                    <label for="chk-auto-backup-enabled" style="font-weight: 600; display: block; font-size: 14px; cursor: pointer;">Enable Daily Auto-Backup</label>
-                                    <small class="text-muted" style="font-size: 12px;">Trigger daily full snapshot at 02:54 UTC on this node.</small>
+                                    <label for="chk-auto-backup-enabled" style="font-weight: 600; display: block; font-size: 14px; color: var(--ink); cursor: pointer;">Enable Daily Auto-Backup</label>
+                                    <small style="font-size: 12px; color: var(--muted);">Trigger daily full snapshot at 02:54 UTC on this node.</small>
                                 </div>
-                                <input type="checkbox" id="chk-auto-backup-enabled" style="width: 20px; height: 20px; cursor: pointer;" />
+                                <input type="checkbox" id="chk-auto-backup-enabled" style="width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;" />
                             </div>
 
                             <div class="field">
-                                <label for="input-retention-days" style="font-size: 13px;">Auto-Deletion Retention (Days)</label>
-                                <input type="number" id="input-retention-days" class="input-wide" min="1" max="3650" value="30" style="padding: 8px 12px;" />
-                                <small class="text-muted" style="display: block; margin-top: 4px; font-size: 11.5px;">Snapshots older than this number of days will be deleted automatically.</small>
+                                <label for="input-retention-days">Auto-Deletion Retention (Days)</label>
+                                <input type="number" id="input-retention-days" min="1" max="3650" value="30" />
+                                <small style="display: block; font-size: 12px; color: var(--muted);">Snapshots older than this number of days will be deleted automatically.</small>
                             </div>
 
                             <div class="mt-16" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                                <span id="snapshot-schedule-info" style="font-size: 12px; color: var(--muted);">Next run: --</span>
-                                <button id="btn-save-backup-config" class="btn" type="button" style="padding: 6px 14px; font-size: 13px;">Save Settings</button>
+                                <span id="snapshot-schedule-info" style="font-size: 12.5px; color: var(--muted);">Next run: --</span>
+                                <button id="btn-save-backup-config" class="btn cm-btn-sm" type="button">Save Settings</button>
                             </div>
                         </div>
 
                         <!-- Restore from Upload Card -->
-                        <div class="card soft" style="background: var(--surface);">
-                            <h4 style="margin-top: 0; margin-bottom: 8px; font-size: 15px; color: var(--danger);">Emergency Restore from File</h4>
-                            <p class="notice" style="margin-bottom: 14px; font-size: 12px;">
+                        <div class="card soft">
+                            <h3 style="margin-top: 0; margin-bottom: 8px; font-size: 15px; color: var(--danger);">Emergency Restore from File</h3>
+                            <p class="notice" style="margin-bottom: 14px; font-size: 13px;">
                                 Upload any valid ObsidianScout <code>.db</code> snapshot file to restore the entire database.
                             </p>
-                            <div class="import-dropzone" id="restore-drop-zone" style="padding: 16px; min-height: 80px;">
-                                <span class="import-icon"><span class="material-symbols-outlined">warning</span></span>
+                            <div class="import-dropzone" id="restore-drop-zone">
+                                <span class="import-icon"><span class="material-symbols-outlined" aria-hidden="true">warning</span></span>
                                 <span class="import-text">Drop .db snapshot file to restore or click to browse</span>
                                 <input type="file" id="restore-file-input" class="input-hidden" accept=".db,.sqlite,.sqlite3" />
                             </div>
-                            <div id="restore-file-info" class="mt-8 font-medium hidden" style="color: var(--accent); font-size: 12px;"></div>
+                            <div id="restore-file-info" class="mt-8 hidden" style="color: var(--accent); font-size: 12.5px; font-weight: 500;"></div>
                             <div class="mt-12" style="text-align: right;">
-                                <button id="btn-execute-upload-restore" class="btn danger" type="button" disabled style="padding: 6px 16px; font-size: 13px;">
+                                <button id="btn-execute-upload-restore" class="btn danger cm-btn-sm" type="button" disabled>
                                     Restore Database from File
                                 </button>
                             </div>
@@ -667,33 +902,31 @@
                     </div>
 
                     <!-- Available Snapshots Table -->
-                    <div class="mt-24">
-                        <h4 style="margin-top: 0; margin-bottom: 8px; font-size: 15px;">Stored Database Snapshots (Local Server)</h4>
-                        <div style="overflow-x: auto;">
-                            <table class="table" style="font-size: 13px;">
-                                <thead>
-                                    <tr>
-                                        <th>Snapshot File</th>
-                                        <th>Created At (UTC)</th>
-                                        <th>Size</th>
-                                        <th>Trigger</th>
-                                        <th style="text-align: right;">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="snapshots-table-body">
-                                    <tr>
-                                        <td colspan="5" style="text-align: center; color: var(--muted); padding: 16px;">Loading snapshots...</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                    <h3 class="cm-subhead">Stored Database Snapshots (Local Server)</h3>
+                    <div class="table-scroll">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Snapshot File</th>
+                                    <th>Created At (UTC)</th>
+                                    <th>Size</th>
+                                    <th>Trigger</th>
+                                    <th style="text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="snapshots-table-body">
+                                <tr>
+                                    <td colspan="5" style="text-align: center; color: var(--muted); padding: 16px;">Loading snapshots...</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
 
                     <!-- Cluster Nodes Auto-Backup Status Table -->
-                    <div class="mt-24" id="cluster-backup-nodes-container">
-                        <h4 style="margin-top: 0; margin-bottom: 8px; font-size: 15px;">Cluster Nodes Backup Status (Per-Server)</h4>
-                        <div style="overflow-x: auto;">
-                            <table class="table" style="font-size: 13px;">
+                    <div id="cluster-backup-nodes-container">
+                        <h3 class="cm-subhead">Cluster Nodes Backup Status (Per-Server)</h3>
+                        <div class="table-scroll">
+                            <table class="table">
                                 <thead>
                                     <tr>
                                         <th>Node IP / Host</th>
@@ -715,9 +948,9 @@
                     </div>
                 </div>
 
-                <!-- Server List Table -->
-                <div class="cluster-section-card">
-                    <h2 style="font-size: 17px; margin-top: 0; margin-bottom: 16px;" data-i18n="cluster.servers_title">Discovered Cluster Servers</h2>
+                <!-- Server List Card -->
+                <div class="card cm-section">
+                    <h2 style="margin-top: 0; margin-bottom: 16px;" data-i18n="cluster.servers_title">Discovered Cluster Servers</h2>
                     <div id="server-list-container">
                         <div style="color: var(--muted); padding: 10px;" data-i18n="cluster.loading_servers">Loading cluster servers...</div>
                     </div>
@@ -727,62 +960,62 @@
                 <div class="log-console-card">
                     <div class="log-console-header">
                         <div class="log-console-title">
-                            <span><span class="material-symbols-outlined">desktop_windows</span></span>
+                            <span class="material-symbols-outlined" aria-hidden="true">desktop_windows</span>
                             <span id="selected-node-title" data-i18n="cluster.logs_title">Server Log Console</span>
-                            <span id="log-count-badge" class="badge" style="margin-left: 8px; font-size: 11px;">0 entries</span>
+                            <span id="log-count-badge" class="cm-pill">0 entries</span>
                         </div>
-                        <div class="log-console-controls" style="display: flex; gap: 10px; align-items: center;">
-                            <input type="text" id="log-search" style="background: #090d16; border: 1px solid #334155; color: white; padding: 6px 12px; border-radius: var(--radius-sm); font-size: 13px;" data-i18n-placeholder="cluster.filter_placeholder" placeholder="Filter logs..." />
-                            <select id="log-limit-select" style="background: #090d16; border: 1px solid #334155; color: white; padding: 6px 12px; border-radius: var(--radius-sm); font-size: 13px;">
+                        <div class="log-console-controls">
+                            <input type="text" id="log-search" data-i18n-placeholder="cluster.filter_placeholder" placeholder="Filter logs..." />
+                            <select id="log-limit-select">
                                 <option value="200" data-i18n="cluster.last_200">Last 200 lines</option>
                                 <option value="500" selected data-i18n="cluster.last_500">Last 500 lines</option>
                                 <option value="1000" data-i18n="cluster.last_1000">Last 1,000 lines (Max)</option>
                             </select>
-                            <label style="color: #cbd5e1; font-size: 12px; display: flex; align-items: center; gap: 4px; cursor: pointer;">
+                            <label>
                                 <input type="checkbox" id="auto-refresh-toggle" checked /> <span data-i18n="cluster.auto_refresh">Auto-refresh</span>
                             </label>
-                            <button id="btn-fetch-logs" class="btn small" type="button" data-i18n="cluster.btn_refresh_logs">Refresh Logs</button>
+                            <button id="btn-fetch-logs" class="btn cm-btn-sm" type="button" data-i18n="cluster.btn_refresh_logs">Refresh Logs</button>
                         </div>
                     </div>
                     <div id="log-terminal" class="log-terminal">
-                        <div style="color: #64748b; text-align: center; padding-top: 40px;" data-i18n="cluster.log_placeholder">Select a server or cluster action to view live logs...</div>
+                        <div style="color: #9b9ba6; text-align: center; padding-top: 40px;" data-i18n="cluster.log_placeholder">Select a server or cluster action to view live logs...</div>
                     </div>
                 </div>
             </div>
         </main>
     </div>
 
-    <!-- Edit app-config.json Modal — Uses app.css native modal system (.modal-backdrop + .show) -->
+    <!-- Edit app-config.json Modal -->
     <div id="app-config-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 1000px; width: 94%;">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--accent-3);"><span class="material-symbols-outlined">settings</span> <span data-i18n="cluster.modal_config_title">Edit app-config.json</span></h2>
+                <h2 class="modal-title"><span class="material-symbols-outlined" aria-hidden="true">settings</span> <span data-i18n="cluster.modal_config_title">Edit app-config.json</span></h2>
                 <button type="button" class="modal-close" id="modal-config-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div style="padding: 20px;">
-                <p id="modal-config-subtitle" style="margin: 0 0 12px 0; font-size: 13px; color: var(--muted);" data-i18n="cluster.modal_config_subtitle">
+            <div class="modal-body">
+                <p id="modal-config-subtitle" class="notice" style="margin: 0 0 12px 0;" data-i18n="cluster.modal_config_subtitle">
                     Editing <strong>config/app-config.json</strong> for target server node.
                 </p>
                 <div style="margin-bottom: 12px;">
-                    <textarea id="app-config-editor" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" style="width: 100%; height: 60vh; min-height: 380px; font-family: 'Consolas', 'Courier New', monospace; font-size: 13px; line-height: 1.5; tab-size: 4; white-space: pre; overflow: auto; overflow-wrap: normal; background: #090d16; color: #38bdf8; border: 1px solid #334155; padding: 14px; border-radius: var(--radius); resize: vertical; box-sizing: border-box;"></textarea>
+                    <textarea id="app-config-editor" class="cm-code-editor" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea>
                 </div>
-                <p id="modal-config-error" style="color: var(--danger); font-size: 12px; margin: 0; display: none;"></p>
+                <p id="modal-config-error" style="color: var(--danger); font-size: 12.5px; margin: 0; display: none;"></p>
             </div>
             <div class="modal-footer">
                 <button id="modal-config-cancel" class="btn ghost" type="button" data-i18n="btn.cancel">Cancel</button>
-                <button id="modal-config-save" class="btn secondary" style="background: var(--accent-3); color: white;" type="button" data-i18n="cluster.modal_config_save">Save App Config</button>
+                <button id="modal-config-save" class="btn" type="button" data-i18n="cluster.modal_config_save">Save App Config</button>
             </div>
         </div>
     </div>
 
-    <!-- Reboot Modal — Uses app.css native modal system (.modal-backdrop + .show) -->
+    <!-- Reboot Modal -->
     <div id="reboot-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--danger);"><span class="material-symbols-outlined">warning</span> <span data-i18n="cluster.modal_reboot_title">Confirm Server Reboot</span></h2>
+                <h2 class="modal-title" style="color: var(--danger);"><span class="material-symbols-outlined" aria-hidden="true">warning</span> <span data-i18n="cluster.modal_reboot_title">Confirm Server Reboot</span></h2>
                 <button type="button" class="modal-close" id="modal-reboot-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div style="padding: 20px;">
+            <div class="modal-body">
                 <p id="modal-reboot-text" style="margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink);" data-i18n="cluster.modal_reboot_text">
                     Are you sure you want to reboot?
                 </p>
@@ -794,21 +1027,21 @@
         </div>
     </div>
 
-    <!-- Force Reinstall Modal — Uses app.css native modal system (.modal-backdrop + .show) -->
+    <!-- Force Reinstall Modal -->
     <div id="reinstall-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--warning);"><span class="material-symbols-outlined">refresh</span> <span data-i18n="cluster.modal_reinstall_title">Confirm Force Reinstall / Update</span></h2>
+                <h2 class="modal-title" style="color: var(--warning);"><span class="material-symbols-outlined" aria-hidden="true">refresh</span> <span data-i18n="cluster.modal_reinstall_title">Confirm Force Reinstall / Update</span></h2>
                 <button type="button" class="modal-close" id="modal-reinstall-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div style="padding: 20px;">
+            <div class="modal-body">
                 <p id="modal-reinstall-text" style="margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink);" data-i18n="cluster.modal_reinstall_text">
                     Are you sure you want to force reinstall/update?
                 </p>
             </div>
             <div class="modal-footer">
                 <button id="modal-reinstall-cancel" class="btn ghost" type="button" data-i18n="btn.cancel">Cancel</button>
-                <button id="modal-reinstall-confirm" class="btn secondary" style="background: var(--warning); color: white;" type="button" data-i18n="cluster.modal_reinstall_confirm">Force Reinstall</button>
+                <button id="modal-reinstall-confirm" class="btn" type="button" data-i18n="cluster.modal_reinstall_confirm">Force Reinstall</button>
             </div>
         </div>
     </div>
@@ -817,17 +1050,17 @@
     <div id="cloudflared-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container">
             <div class="modal-header">
-                <h2 class="modal-title"><span class="material-symbols-outlined">cloud_sync</span> <span data-i18n="cluster.modal_tunnel_title">Update Cloudflare Tunnel</span></h2>
+                <h2 class="modal-title"><span class="material-symbols-outlined" aria-hidden="true">cloud_sync</span> <span data-i18n="cluster.modal_tunnel_title">Update Cloudflare Tunnel</span></h2>
                 <button type="button" class="modal-close" id="modal-cloudflared-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div style="padding: 20px;">
+            <div class="modal-body">
                 <p id="modal-cloudflared-text" style="margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink);">
                     Install this cloudflared version?
                 </p>
-                <div class="field" style="margin-top: 16px;">
+                <div class="field mt-16">
                     <label for="modal-cloudflared-version" data-i18n="cluster.tunnel_version">cloudflared version</label>
                     <input id="modal-cloudflared-version" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2025.10.1" />
-                    <p id="modal-cloudflared-hint" class="notice mt-4" style="margin-top: 4px;"></p>
+                    <p id="modal-cloudflared-hint" class="notice mt-6" style="font-size: 12.5px;"></p>
                 </div>
             </div>
             <div class="modal-footer">
@@ -841,44 +1074,44 @@
     <div id="load-balancer-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 600px; width: 90%;">
             <div class="modal-header">
-                <h2 class="modal-title" style="color: var(--success);"><span class="material-symbols-outlined">settings</span> Configure Cluster Load Balancer</h2>
+                <h2 class="modal-title"><span class="material-symbols-outlined" aria-hidden="true">settings</span> Configure Cluster Load Balancer</h2>
                 <button type="button" class="modal-close" id="modal-lb-cancel-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div style="padding: 20px;">
-                <p style="margin: 0 0 16px 0; font-size: 13px; color: var(--muted);">
+            <div class="modal-body">
+                <p class="notice" style="margin: 0 0 16px 0; font-size: 13px;">
                     Settings are stored in CockroachDB and shared by every server node across the cluster.
                 </p>
-                <div style="display: flex; flex-direction: column; gap: 14px;">
-                    <div>
-                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Local Preference Margin (Tie Breaker)</label>
-                        <input type="number" id="lb-input-margin" step="0.01" min="0" max="1" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
-                        <small style="color: var(--muted); font-size: 11px;">Peers must beat local score by at least this margin (e.g. 0.10) to trigger a remote forward.</small>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="lb-input-margin">Local Preference Margin (Tie Breaker)</label>
+                        <input type="number" id="lb-input-margin" step="0.01" min="0" max="1" />
+                        <small style="color: var(--muted); font-size: 12px;">Peers must beat local score by at least this margin (e.g. 0.10) to trigger a remote forward.</small>
                     </div>
-                    <div>
-                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Max Expected Latency Ceiling (ms)</label>
-                        <input type="number" id="lb-input-latency" step="1" min="10" max="5000" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
-                        <small style="color: var(--muted); font-size: 11px;">Latency normalization ceiling for score calculation (default: 150ms).</small>
+                    <div class="field">
+                        <label for="lb-input-latency">Max Expected Latency Ceiling (ms)</label>
+                        <input type="number" id="lb-input-latency" step="1" min="10" max="5000" />
+                        <small style="color: var(--muted); font-size: 12px;">Latency normalization ceiling for score calculation (default: 150ms).</small>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                        <div>
-                            <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Probe Interval (s)</label>
-                            <input type="number" id="lb-input-probe" step="1" min="5" max="300" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
+                    <div class="cm-modal-grid-2">
+                        <div class="field">
+                            <label for="lb-input-probe">Probe Interval (s)</label>
+                            <input type="number" id="lb-input-probe" step="1" min="5" max="300" />
                         </div>
-                        <div>
-                            <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Forward Timeout (s)</label>
-                            <input type="number" id="lb-input-timeout" step="1" min="5" max="120" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
+                        <div class="field">
+                            <label for="lb-input-timeout">Forward Timeout (s)</label>
+                            <input type="number" id="lb-input-timeout" step="1" min="5" max="120" />
                         </div>
                     </div>
-                    <div>
-                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Excluded Path Prefixes (comma-separated)</label>
-                        <input type="text" id="lb-input-excluded" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
-                        <small style="color: var(--muted); font-size: 11px;">Path prefixes that should never be forwarded (e.g. /api/admin, /api/cluster, /cluster-management).</small>
+                    <div class="field">
+                        <label for="lb-input-excluded">Excluded Path Prefixes (comma-separated)</label>
+                        <input type="text" id="lb-input-excluded" />
+                        <small style="color: var(--muted); font-size: 12px;">Path prefixes that should never be forwarded (e.g. /api/admin, /api/cluster, /cluster-management).</small>
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
                 <button id="modal-lb-cancel" class="btn ghost" type="button">Cancel</button>
-                <button id="modal-lb-save" class="btn secondary" style="background: var(--success); color: white;" type="button">Save Cluster Settings</button>
+                <button id="modal-lb-save" class="btn" type="button">Save Cluster Settings</button>
             </div>
         </div>
     </div>
@@ -887,13 +1120,13 @@
     <div id="quorum-inspect-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 900px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
             <div class="modal-header">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <h2 class="modal-title" style="color: var(--warning); font-size: 16px;"><span class="material-symbols-outlined" style="">search</span> Fallback SQLite Database Inspector</h2>
-                    <span id="inspect-node-pill" class="badge" style="background: rgba(100, 116, 139, 0.3); color: var(--muted); font-size: 11px;">Node: -</span>
+                <div class="cm-title-row">
+                    <h2 class="modal-title"><span class="material-symbols-outlined" aria-hidden="true">search</span> Fallback SQLite Database Inspector</h2>
+                    <span id="inspect-node-pill" class="cm-pill muted">Node: -</span>
                 </div>
                 <button type="button" class="modal-close" id="modal-inspect-close-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div id="inspect-modal-body" style="padding: 20px; overflow-y: auto; flex: 1;">
+            <div id="inspect-modal-body" class="modal-body" style="overflow-y: auto; flex: 1;">
                 <div style="text-align: center; color: var(--muted); padding: 30px;">Loading database contents...</div>
             </div>
             <div class="modal-footer">
@@ -906,105 +1139,105 @@
     <div id="quorum-config-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 650px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
             <div class="modal-header">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <h2 class="modal-title" style="color: var(--warning); font-size: 16px;"><span class="material-symbols-outlined">settings</span> Customize Fallback Mirror Cache</h2>
-                    <span id="qf-config-node-pill" class="badge" style="background: rgba(245, 158, 11, 0.2); color: var(--warning); font-size: 11px;">Node: -</span>
+                <div class="cm-title-row">
+                    <h2 class="modal-title"><span class="material-symbols-outlined" aria-hidden="true">settings</span> Customize Fallback Mirror Cache</h2>
+                    <span id="qf-config-node-pill" class="cm-pill warn">Node: -</span>
                 </div>
                 <button type="button" class="modal-close" id="modal-qf-config-close-x" aria-label="Close">&#x2715;</button>
             </div>
-            <div style="padding: 20px; overflow-y: auto; flex: 1;">
-                <p style="margin: 0 0 16px 0; font-size: 13px; color: var(--muted);">
+            <div class="modal-body" style="overflow-y: auto; flex: 1;">
+                <p class="notice" style="margin: 0 0 16px 0; font-size: 13px;">
                     Customize what datasets and event ranges this specific server node stores locally in SQLite for quorum loss fallback.
                 </p>
 
                 <!-- Mode Selection -->
-                <div style="background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 16px;">
-                    <div style="font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 10px;">Cache Mode</div>
+                <div class="cm-modal-section">
+                    <div style="font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 10px;">Cache Mode</div>
                     <div style="display: flex; flex-direction: column; gap: 10px;">
-                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: var(--ink); font-size: 13px;">
-                            <input type="radio" name="qf-mode" id="qf-mode-everything" value="everything" style="margin-top: 3px; cursor: pointer;" />
+                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: var(--ink); font-size: 13px; text-transform: none; letter-spacing: 0;">
+                            <input type="radio" name="qf-mode" id="qf-mode-everything" value="everything" style="margin-top: 3px; accent-color: var(--accent); cursor: pointer;" />
                             <div>
-                                <span style="font-weight: 700; color: var(--success);"><span class="material-symbols-outlined">public</span> Mirror Everything (Full Replica)</span>
-                                <div style="font-size: 11px; color: var(--muted);">Caches all historical competition data, all match/pit/qualitative scouting entries, all teams/matches, users, chat, and configs without date cutoffs. Best for high-storage servers.</div>
+                                <span style="font-weight: 600; color: var(--success);"><span class="material-symbols-outlined" aria-hidden="true">public</span> Mirror Everything (Full Replica)</span>
+                                <div style="font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px;">Caches all historical competition data, all match/pit/qualitative scouting entries, all teams/matches, users, chat, and configs without date cutoffs. Best for high-storage servers.</div>
                             </div>
                         </label>
-                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: var(--ink); font-size: 13px;">
-                            <input type="radio" name="qf-mode" id="qf-mode-selective" value="selective" checked style="margin-top: 3px; cursor: pointer;" />
+                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: var(--ink); font-size: 13px; text-transform: none; letter-spacing: 0;">
+                            <input type="radio" name="qf-mode" id="qf-mode-selective" value="selective" checked style="margin-top: 3px; accent-color: var(--accent); cursor: pointer;" />
                             <div>
-                                <span style="font-weight: 700; color: var(--warning);"><span class="material-symbols-outlined">tune</span> Customized Selective Cache</span>
-                                <div style="font-size: 11px; color: var(--muted);">Selectively choose specific data categories and time retention windows to conserve disk space.</div>
+                                <span style="font-weight: 600; color: var(--warning);"><span class="material-symbols-outlined" aria-hidden="true">tune</span> Customized Selective Cache</span>
+                                <div style="font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px;">Selectively choose specific data categories and time retention windows to conserve disk space.</div>
                             </div>
                         </label>
                     </div>
                 </div>
 
                 <!-- Selective Categories (Enabled when selective mode is active) -->
-                <div id="qf-selective-options" style="background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 16px;">
-                    <div style="font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 10px;">Included Data Categories</div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                <div id="qf-selective-options" class="cm-modal-section">
+                    <div style="font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 10px;">Included Data Categories</div>
+                    <div class="cm-modal-grid-2">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-users" checked />
-                            <span>Users & Active Sessions</span>
+                            <span>Users &amp; Active Sessions</span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: default;">
+                        <label class="cm-check" style="font-size: 12.5px; cursor: default;">
                             <input type="checkbox" id="qf-chk-configs" checked disabled />
-                            <span style="color: var(--success); font-weight: 600;">Game, Pit & Qual Form Configs <small style="color: var(--muted);">(Always)</small></span>
+                            <span style="color: var(--success); font-weight: 600;">Game, Pit &amp; Qual Form Configs <small style="color: var(--muted);">(Always)</small></span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-scouting" checked />
                             <span>Scouting Submissions</span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-api-data" checked />
-                            <span>API Schedule & Teams</span>
+                            <span>API Schedule &amp; Teams</span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-analytics" checked />
                             <span>Custom Analytics Page Reports</span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-alliances" checked />
-                            <span>Alliances & Selections</span>
+                            <span>Alliances &amp; Selections</span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-chat" checked />
-                            <span>Chat Groups & History</span>
+                            <span>Chat Groups &amp; History</span>
                         </label>
-                        <label style="display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12px; cursor: pointer;">
+                        <label class="cm-check" style="font-size: 12.5px;">
                             <input type="checkbox" id="qf-chk-secrets" checked />
-                            <span>FCM & Notification Secrets</span>
+                            <span>FCM &amp; Notification Secrets</span>
                         </label>
                     </div>
 
                     <!-- Retention Window Dropdown -->
-                    <div style="margin-top: 14px;">
-                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Competition Event & Scouting Window</label>
-                        <select id="qf-select-retention" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm); font-size: 13px;">
+                    <div class="field mt-16">
+                        <label for="qf-select-retention">Competition Event &amp; Scouting Window</label>
+                        <select id="qf-select-retention">
                             <option value="7">±7 Days (1 Week Window - Recommended)</option>
                             <option value="14">±14 Days (2 Weeks Window)</option>
                             <option value="30">±30 Days (1 Month Window)</option>
                             <option value="90">±90 Days (Quarter Season)</option>
                             <option value="365">±365 Days (Full Year)</option>
                         </select>
-                        <small style="color: var(--muted); font-size: 11px;">Mirrors all event schedules, team rosters, and scouting entries occurring within this window of today.</small>
+                        <small style="color: var(--muted); font-size: 12px;">Mirrors all event schedules, team rosters, and scouting entries occurring within this window of today.</small>
                     </div>
                 </div>
 
                 <!-- Sync Interval & Advanced -->
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                    <div>
-                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">Sync Interval (seconds)</label>
-                        <input type="number" id="qf-input-interval" min="5" max="3600" step="1" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
+                <div class="cm-modal-grid-2">
+                    <div class="field">
+                        <label for="qf-input-interval">Sync Interval (seconds)</label>
+                        <input type="number" id="qf-input-interval" min="5" max="3600" step="1" />
                     </div>
-                    <div>
-                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--ink);">SQLite File Path</label>
-                        <input type="text" id="qf-input-sqlite-file" style="width: 100%; box-sizing: border-box; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
+                    <div class="field">
+                        <label for="qf-input-sqlite-file">SQLite File Path</label>
+                        <input type="text" id="qf-input-sqlite-file" />
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
                 <button id="modal-qf-config-cancel" class="btn ghost" type="button">Cancel</button>
-                <button id="modal-qf-config-save" class="btn secondary" style="background: var(--warning); color: white;" type="button">Save Node Configuration</button>
+                <button id="modal-qf-config-save" class="btn" type="button">Save Node Configuration</button>
             </div>
         </div>
     </div>
@@ -1013,20 +1246,20 @@
     <div id="node-backup-config-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 480px;">
             <div class="modal-header">
-                <h3 class="modal-title" style="display: flex; align-items: center; gap: 8px; font-size: 17px;">
-                    <span class="material-symbols-outlined">settings</span> Configure Node Auto-Backup
-                </h3>
+                <h2 class="modal-title">
+                    <span class="material-symbols-outlined" aria-hidden="true">settings</span> Configure Node Auto-Backup
+                </h2>
                 <button id="modal-node-backup-cancel-x" class="modal-close" type="button" aria-label="Close">&times;</button>
             </div>
-            <div class="modal-body" style="padding: 0 4px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
-                    <span id="node-backup-target-pill" class="badge" style="background: rgba(59, 130, 246, 0.15); color: var(--accent); font-family: monospace; font-size: 12px; font-weight: 700;">Node: --</span>
+            <div class="modal-body">
+                <div style="margin-bottom: 16px;">
+                    <span id="node-backup-target-pill" class="cm-pill accent cm-mono">Node: --</span>
                 </div>
 
                 <div style="margin-bottom: 18px;">
-                    <label style="display: flex; align-items: center; justify-content: space-between; font-weight: 600; cursor: pointer;">
+                    <label class="cm-check" style="display: flex; justify-content: space-between; font-weight: 600;">
                         <span>Daily Auto-Backup (02:54 UTC)</span>
-                        <input type="checkbox" id="modal-node-backup-enabled" style="width: 18px; height: 18px; cursor: pointer;" />
+                        <input type="checkbox" id="modal-node-backup-enabled" />
                     </label>
                     <small style="color: var(--muted); display: block; margin-top: 4px; font-size: 12px;">
                         When enabled, creates a local SQLite point-in-time snapshot on this specific node every day at 02:54 UTC.
@@ -1034,16 +1267,16 @@
                 </div>
 
                 <div class="field">
-                    <label for="modal-node-backup-retention" style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 4px; color: var(--ink);">
+                    <label for="modal-node-backup-retention">
                         Auto-Deletion Retention (Days)
                     </label>
-                    <input type="number" id="modal-node-backup-retention" class="input-wide" min="1" max="3650" value="30" style="padding: 8px 12px; width: 100%; box-sizing: border-box; background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: var(--radius-sm);" />
-                    <small style="color: var(--muted); display: block; margin-top: 4px; font-size: 11.5px;">
+                    <input type="number" id="modal-node-backup-retention" min="1" max="3650" value="30" />
+                    <small style="color: var(--muted); display: block; font-size: 12px;">
                         Database snapshots on this node older than this number of days will be deleted automatically during daily backup runs.
                     </small>
                 </div>
             </div>
-            <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div class="modal-footer">
                 <button id="modal-node-backup-cancel" class="btn ghost" type="button">Cancel</button>
                 <button id="modal-node-backup-save" class="btn" type="button">Save Node Settings</button>
             </div>
@@ -1054,26 +1287,26 @@
     <div id="restore-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="border: 2px solid var(--danger); max-width: 500px;">
             <div class="modal-header">
-                <h3 class="modal-title" style="color: var(--danger); display: flex; align-items: center; gap: 8px; font-size: 18px;">
-                    <span class="material-symbols-outlined">warning</span> Confirm Full Database Restoration
-                </h3>
+                <h2 class="modal-title" style="color: var(--danger);">
+                    <span class="material-symbols-outlined" aria-hidden="true">warning</span> Confirm Full Database Restoration
+                </h2>
                 <button id="btn-close-restore-modal" class="modal-close" type="button" aria-label="Close">&times;</button>
             </div>
-            <div class="modal-body" style="font-size: 13.5px; line-height: 1.5; padding: 0 4px;">
+            <div class="modal-body" style="font-size: 13.5px; line-height: 1.5;">
                 <p style="color: var(--danger); font-weight: 600; margin-top: 0;">
                     WARNING: This operation will completely replace the current contents of all 30 database tables with the records from the selected snapshot.
                 </p>
-                <div class="notice" style="margin-bottom: 16px; background: var(--danger-surface); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-sm); padding: 10px 14px;">
-                    <div>Target snapshot: <strong id="restore-target-snapshot-name" style="font-family: monospace; color: var(--ink);">--</strong></div>
+                <div class="cm-danger-note">
+                    <div>Target snapshot: <strong id="restore-target-snapshot-name" class="cm-mono">--</strong></div>
                 </div>
                 <p style="color: var(--ink);">
                     To verify this action, type <strong style="color: var(--danger); user-select: all;">RESTORE DATABASE</strong> into the box below:
                 </p>
                 <div class="field mt-12">
-                    <input type="text" id="input-restore-confirm-text" class="input-wide" placeholder="Type RESTORE DATABASE here" style="border: 1px solid var(--danger); padding: 8px 12px; font-weight: 600; width: 100%; box-sizing: border-box;" autocomplete="off" />
+                    <input type="text" id="input-restore-confirm-text" placeholder="Type RESTORE DATABASE here" style="border-color: var(--danger); font-weight: 600;" autocomplete="off" />
                 </div>
             </div>
-            <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px;">
+            <div class="modal-footer">
                 <button id="btn-cancel-restore" class="btn ghost" type="button">Cancel</button>
                 <button id="btn-confirm-execute-restore" class="btn danger" type="button" disabled>
                     Yes, Restore Database

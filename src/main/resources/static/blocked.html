@@ -92,7 +92,9 @@
     <script>
         (function() {
             try {
-                if ((localStorage.getItem("obsidian-theme") || "light") === "dark") document.body.classList.add("theme-dark");
+                const raw = localStorage.getItem("obsidian-theme");
+                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                if (saved !== "light") { document.body.classList.add("theme-dark"); if (saved === "default") document.body.classList.add("theme-default"); }
             } catch (e) { /* storage unavailable */ }
         })();
     </script>

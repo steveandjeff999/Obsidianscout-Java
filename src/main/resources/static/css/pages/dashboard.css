@@ -393,6 +393,17 @@
     background: var(--surface);
 }
 
+body.theme-default .dashboard-badge.badge-program,
+body.theme-default .dashboard-kpi-card:hover .dashboard-kpi-icon,
+body.theme-default .dashboard-kpi-arrow,
+body.theme-default .event-link-pill:hover {
+    color: var(--accent-3);
+}
+
+body.theme-default .event-link-pill:hover {
+    border-color: var(--accent-2);
+}
+
 /* ── Upcoming Matches Widget ────────────────────────────────────── */
 .dash-matches-container {
     display: flex;
@@ -647,6 +658,10 @@ body.cb-patterns .dash-alliance-group.blue {
 
 body.theme-dark .dash-tile-icon {
     background: var(--surface-3);
+}
+
+body.theme-default .dash-tile-icon {
+    color: var(--accent-3);
 }
 
 .dash-tile-title {

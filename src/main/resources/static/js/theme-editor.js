@@ -56,6 +56,54 @@ document.addEventListener("DOMContentLoaded", async () => {
             previewBox.style.filter = val === "off" ? "" : `url(#cb-sim-${val})`;
         });
     }
+    const NEW_DEFAULT_COLORS = {
+        light: {
+            accent: "#5b4ec7",
+            accent2: "#7065a2",
+            accent3: "#7d71dc",
+            ink: "#1b1a17",
+            muted: "#6e6b64",
+            card: "#ffffff",
+            bg: "#f5f4f0"
+        },
+        dark: {
+            accent: "#7065a2",
+            accent2: "#968cc9",
+            accent3: "#b4acdc",
+            ink: "#f2f1f6",
+            muted: "#b5b3c2",
+            card: "#2b2c32",
+            bg: "#222327"
+        }
+    };
+
+    const LEGACY_DEFAULT_DARK = {
+        accent: new Set(["", "#3ccfc0", "#7065a2"]),
+        accent2: new Set(["", "#f2a353", "#968cc9"]),
+        accent3: new Set(["", "#6aa2ff", "#b4acdc"]),
+        ink: new Set(["", "#f4f2ed", "#f2f1f6"]),
+        muted: new Set(["", "#c3bfb8", "#b5b3c2"]),
+        card: new Set(["", "#111116", "#2b2c32"]),
+        bg: new Set(["", "#222327"])
+    };
+
+    const LEGACY_DEFAULT_LIGHT = {
+        accent: new Set(["", "#0b8f88", "#5b4ec7"]),
+        accent2: new Set(["", "#f28b35", "#7065a2"]),
+        accent3: new Set(["", "#255a9c", "#7d71dc"]),
+        ink: new Set(["", "#1d1a17", "#1b1a17"]),
+        muted: new Set(["", "#5f5b55", "#6e6b64"]),
+        card: new Set(["", "#ffffff"]),
+        bg: new Set(["", "#f6f1e8", "#f5f4f0"])
+    };
+
+    function displayColorForForm(value, isDefaultPreset, legacySet, fallback) {
+        if (!value || !String(value).trim()) return fallback;
+        const trimmed = String(value).trim();
+        if (isDefaultPreset && legacySet.has(trimmed.toLowerCase())) return fallback;
+        return trimmed;
+    }
+
     let loadedSettings = {};
     let themes = [];
     let activeThemeName = "";
@@ -74,23 +122,23 @@ document.addEventListener("DOMContentLoaded", async () => {
             const legacyTheme = loadedSettings.theme || {};
             themes.push({
                 name: "Default",
-                lightAccent: legacyTheme.lightAccent || "#18181b",
-                lightAccent2: legacyTheme.lightAccent2 || "#27272a",
-                lightAccent3: legacyTheme.lightAccent3 || "#3f3f46",
-                lightInk: legacyTheme.lightInk || "#09090b",
-                lightMuted: legacyTheme.lightMuted || "#71717a",
-                lightBg: legacyTheme.lightBg || "#ffffff",
+                lightAccent: legacyTheme.lightAccent || "#5b4ec7",
+                lightAccent2: legacyTheme.lightAccent2 || "#7065a2",
+                lightAccent3: legacyTheme.lightAccent3 || "#7d71dc",
+                lightInk: legacyTheme.lightInk || "#1b1a17",
+                lightMuted: legacyTheme.lightMuted || "#6e6b64",
+                lightBg: legacyTheme.lightBg || "#f5f4f0",
                 lightRadius: legacyTheme.lightRadius || legacyTheme.btnRadius || "4px",
-                darkAccent: legacyTheme.darkAccent || "#3b82f6",
-                darkAccent2: legacyTheme.darkAccent2 || "#38bdf8",
-                darkAccent3: legacyTheme.darkAccent3 || "#a855f7",
-                darkInk: legacyTheme.darkInk || "#f8fafc",
-                darkMuted: legacyTheme.darkMuted || "#94a3b8",
-                darkBg: legacyTheme.darkBg || "#09090b",
+                darkAccent: legacyTheme.darkAccent || "#7065a2",
+                darkAccent2: legacyTheme.darkAccent2 || "#968cc9",
+                darkAccent3: legacyTheme.darkAccent3 || "#b4acdc",
+                darkInk: legacyTheme.darkInk || "#f2f1f6",
+                darkMuted: legacyTheme.darkMuted || "#b5b3c2",
+                darkBg: legacyTheme.darkBg || "#222327",
                 darkRadius: legacyTheme.darkRadius || legacyTheme.btnRadius || "4px",
                 btnRadius: legacyTheme.darkRadius || legacyTheme.btnRadius || "4px",
                 lightCard: legacyTheme.lightCard || "#ffffff",
-                darkCard: legacyTheme.darkCard || "#111116"
+                darkCard: legacyTheme.darkCard || "#2b2c32"
             });
             activeThemeName = "Default";
         }
@@ -156,7 +204,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (bgValue.startsWith("#") && (bgValue.length === 4 || bgValue.length === 7)) {
                     document.getElementById(`theme-${target}-bg-solid`).value = bgValue;
                 } else {
-                    document.getElementById(`theme-${target}-bg-solid`).value = target === "light" ? "#f6f1e8" : "#0f172a";
+                    document.getElementById(`theme-${target}-bg-solid`).value = target === "light" ? "#f5f4f0" : "#222327";
                 }
             }
         }
@@ -261,25 +309,26 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function populateForm(theme) {
         if (!theme) return;
-        document.getElementById("theme-light-accent").value = theme.lightAccent || "#0b8f88";
-        document.getElementById("theme-light-accent2").value = theme.lightAccent2 || "#f28b35";
-        document.getElementById("theme-light-accent3").value = theme.lightAccent3 || "#255a9c";
-        document.getElementById("theme-light-ink").value = theme.lightInk || "#1d1a17";
-        document.getElementById("theme-light-muted").value = theme.lightMuted || "#5f5b55";
+        const isDefaultPreset = !theme.name || theme.name === "Default";
+        document.getElementById("theme-light-accent").value = displayColorForForm(theme.lightAccent, isDefaultPreset, LEGACY_DEFAULT_LIGHT.accent, NEW_DEFAULT_COLORS.light.accent);
+        document.getElementById("theme-light-accent2").value = displayColorForForm(theme.lightAccent2, isDefaultPreset, LEGACY_DEFAULT_LIGHT.accent2, NEW_DEFAULT_COLORS.light.accent2);
+        document.getElementById("theme-light-accent3").value = displayColorForForm(theme.lightAccent3, isDefaultPreset, LEGACY_DEFAULT_LIGHT.accent3, NEW_DEFAULT_COLORS.light.accent3);
+        document.getElementById("theme-light-ink").value = displayColorForForm(theme.lightInk, isDefaultPreset, LEGACY_DEFAULT_LIGHT.ink, NEW_DEFAULT_COLORS.light.ink);
+        document.getElementById("theme-light-muted").value = displayColorForForm(theme.lightMuted, isDefaultPreset, LEGACY_DEFAULT_LIGHT.muted, NEW_DEFAULT_COLORS.light.muted);
         const lightCardEl = document.getElementById("theme-light-card");
-        if (lightCardEl) lightCardEl.value = theme.lightCard || "#ffffff";
+        if (lightCardEl) lightCardEl.value = displayColorForForm(theme.lightCard, isDefaultPreset, LEGACY_DEFAULT_LIGHT.card, NEW_DEFAULT_COLORS.light.card);
         setRadiusSelectValue("theme-light-radius", theme.lightRadius || theme.btnRadius || "4px");
-        parseAndPopulateBg("light", theme.lightBg);
+        parseAndPopulateBg("light", displayColorForForm(theme.lightBg, isDefaultPreset, LEGACY_DEFAULT_LIGHT.bg, NEW_DEFAULT_COLORS.light.bg));
 
-        document.getElementById("theme-dark-accent").value = theme.darkAccent || "#3ccfc0";
-        document.getElementById("theme-dark-accent2").value = theme.darkAccent2 || "#f2a353";
-        document.getElementById("theme-dark-accent3").value = theme.darkAccent3 || "#6aa2ff";
-        document.getElementById("theme-dark-ink").value = theme.darkInk || "#f4f2ed";
-        document.getElementById("theme-dark-muted").value = theme.darkMuted || "#c3bfb8";
+        document.getElementById("theme-dark-accent").value = displayColorForForm(theme.darkAccent, isDefaultPreset, LEGACY_DEFAULT_DARK.accent, NEW_DEFAULT_COLORS.dark.accent);
+        document.getElementById("theme-dark-accent2").value = displayColorForForm(theme.darkAccent2, isDefaultPreset, LEGACY_DEFAULT_DARK.accent2, NEW_DEFAULT_COLORS.dark.accent2);
+        document.getElementById("theme-dark-accent3").value = displayColorForForm(theme.darkAccent3, isDefaultPreset, LEGACY_DEFAULT_DARK.accent3, NEW_DEFAULT_COLORS.dark.accent3);
+        document.getElementById("theme-dark-ink").value = displayColorForForm(theme.darkInk, isDefaultPreset, LEGACY_DEFAULT_DARK.ink, NEW_DEFAULT_COLORS.dark.ink);
+        document.getElementById("theme-dark-muted").value = displayColorForForm(theme.darkMuted, isDefaultPreset, LEGACY_DEFAULT_DARK.muted, NEW_DEFAULT_COLORS.dark.muted);
         const darkCardEl = document.getElementById("theme-dark-card");
-        if (darkCardEl) darkCardEl.value = theme.darkCard || "#111116";
+        if (darkCardEl) darkCardEl.value = displayColorForForm(theme.darkCard, isDefaultPreset, LEGACY_DEFAULT_DARK.card, NEW_DEFAULT_COLORS.dark.card);
         setRadiusSelectValue("theme-dark-radius", theme.darkRadius || theme.btnRadius || "4px");
-        parseAndPopulateBg("dark", theme.darkBg);
+        parseAndPopulateBg("dark", displayColorForForm(theme.darkBg, isDefaultPreset, LEGACY_DEFAULT_DARK.bg, NEW_DEFAULT_COLORS.dark.bg));
     }
 
     function saveCurrentPresetFromForm() {
@@ -374,13 +423,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         if (isDarkPreview) {
-            const bg = document.getElementById("theme-dark-bg").value.trim() || "radial-gradient(ellipse at 20% 10%, #1a1f2e 0%, #13161c 45%, #0d1015 100%)";
+            const bg = document.getElementById("theme-dark-bg").value.trim() || NEW_DEFAULT_COLORS.dark.bg;
             const accent = document.getElementById("theme-dark-accent").value;
             const accent2 = document.getElementById("theme-dark-accent2").value;
             const accent3 = document.getElementById("theme-dark-accent3").value;
             const ink = document.getElementById("theme-dark-ink").value;
             const muted = document.getElementById("theme-dark-muted").value;
-            const cardBg = document.getElementById("theme-dark-card") ? document.getElementById("theme-dark-card").value : "#111116";
+            const cardBg = document.getElementById("theme-dark-card") ? document.getElementById("theme-dark-card").value : NEW_DEFAULT_COLORS.dark.card;
             
             previewBox.style.background = bg;
             previewBox.style.setProperty('--preview-accent', accent);
@@ -392,7 +441,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             previewBox.style.setProperty('--preview-card-bg', cardBg);
             previewBox.style.setProperty('--preview-card-border', 'rgba(255, 255, 255, 0.12)');
         } else {
-            const bg = document.getElementById("theme-light-bg").value.trim() || "radial-gradient(ellipse at 20% 10%, #ffecd2 0%, #f6f1e8 40%, #daeef0 100%)";
+            const bg = document.getElementById("theme-light-bg").value.trim() || NEW_DEFAULT_COLORS.light.bg;
             const accent = document.getElementById("theme-light-accent").value;
             const accent2 = document.getElementById("theme-light-accent2").value;
             const accent3 = document.getElementById("theme-light-accent3").value;
@@ -594,23 +643,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     const resetBtn = document.getElementById("theme-reset");
     if (resetBtn) {
         resetBtn.addEventListener("click", () => {
-            document.getElementById("theme-light-accent").value = "#0b8f88";
-            document.getElementById("theme-light-accent2").value = "#f28b35";
-            document.getElementById("theme-light-accent3").value = "#255a9c";
-            document.getElementById("theme-light-ink").value = "#1d1a17";
-            document.getElementById("theme-light-muted").value = "#5f5b55";
+            document.getElementById("theme-light-accent").value = "#5b4ec7";
+            document.getElementById("theme-light-accent2").value = "#7065a2";
+            document.getElementById("theme-light-accent3").value = "#7d71dc";
+            document.getElementById("theme-light-ink").value = "#1b1a17";
+            document.getElementById("theme-light-muted").value = "#6e6b64";
             if (document.getElementById("theme-light-card")) document.getElementById("theme-light-card").value = "#ffffff";
             setRadiusSelectValue("theme-light-radius", "4px");
-            parseAndPopulateBg("light", "");
+            parseAndPopulateBg("light", NEW_DEFAULT_COLORS.light.bg);
 
-            document.getElementById("theme-dark-accent").value = "#3ccfc0";
-            document.getElementById("theme-dark-accent2").value = "#f2a353";
-            document.getElementById("theme-dark-accent3").value = "#6aa2ff";
-            document.getElementById("theme-dark-ink").value = "#f4f2ed";
-            document.getElementById("theme-dark-muted").value = "#c3bfb8";
-            if (document.getElementById("theme-dark-card")) document.getElementById("theme-dark-card").value = "#111116";
+            document.getElementById("theme-dark-accent").value = "#7065a2";
+            document.getElementById("theme-dark-accent2").value = "#968cc9";
+            document.getElementById("theme-dark-accent3").value = "#b4acdc";
+            document.getElementById("theme-dark-ink").value = "#f2f1f6";
+            document.getElementById("theme-dark-muted").value = "#b5b3c2";
+            if (document.getElementById("theme-dark-card")) document.getElementById("theme-dark-card").value = "#2b2c32";
             setRadiusSelectValue("theme-dark-radius", "4px");
-            parseAndPopulateBg("dark", "");
+            parseAndPopulateBg("dark", NEW_DEFAULT_COLORS.dark.bg);
             
             updateVisualThemePreview();
             Obsidianscout.showToast("Selected preset values reset in form. Click Save to persist.", "info");

@@ -65,6 +65,10 @@ a {
     color: var(--accent);
 }
 
+body.theme-default .text-primary-accent {
+    color: var(--accent-3);
+}
+
 /* Tabular figures for telemetry, timers, match keys & scouting metrics */
 .table td,
 .table th,

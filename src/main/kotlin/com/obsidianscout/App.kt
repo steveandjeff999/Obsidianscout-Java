@@ -418,7 +418,9 @@ fun Application.module(appConfig: AppConfig) {
         val isSw = path == "/sw.js" || path.endsWith("/sw.js")
         val isAsset = (path.contains("/vendor/") || path.contains("/css/") || path.contains("/js/") ||
                 path.contains("/assets/") || path.endsWith(".js") || path.endsWith(".css") ||
-                path.endsWith(".png") || path.endsWith(".ico") || path.endsWith(".woff2") ||
+                path.endsWith(".png") || path.endsWith(".webp") || path.endsWith(".svg") ||
+                path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".gif") ||
+                path.endsWith(".ico") || path.endsWith(".woff2") || path.endsWith(".woff") ||
                 path.startsWith("/models/")) && !isSw
 
         if (isSw) {
@@ -448,7 +450,10 @@ fun Application.module(appConfig: AppConfig) {
                 // Pages: revalidated on every load (they carry an ETag, so an unchanged page costs a 304).
                 call.response.headers.append("Cache-Control", "private, no-cache, must-revalidate")
             }
-        } else if (path.contains("/vendor/") || path.endsWith(".png") || path.endsWith(".ico") || path.endsWith(".woff2")) {
+        } else if (path.contains("/vendor/") || path.endsWith(".png") || path.endsWith(".webp") ||
+                path.endsWith(".svg") || path.endsWith(".jpg") || path.endsWith(".jpeg") ||
+                path.endsWith(".gif") || path.endsWith(".ico") || path.endsWith(".woff2") ||
+                path.endsWith(".woff")) {
             call.response.headers.append("Cache-Control", "public, max-age=2592000")
         } else {
             call.response.headers.append("Cache-Control", "public, no-cache")
@@ -460,7 +465,8 @@ fun Application.module(appConfig: AppConfig) {
 
         // The app never sends this cookie back (its requests carry X-Mobile-App and skip the CSRF check), so it would
         // otherwise get a fresh Set-Cookie on every response.
-        if (call.request.cookies["XSRF-TOKEN"] == null && call.request.headers["X-Mobile-App"] == null) {
+        if (!isAsset && !path.startsWith("/api/blobs/") && !isAvatarPath(path) &&
+                call.request.cookies["XSRF-TOKEN"] == null && call.request.headers["X-Mobile-App"] == null) {
             val isHttps = appConfig.server.cookieSecure ||
                     call.request.headers["X-Forwarded-Proto"]?.equals("https", ignoreCase = true) == true ||
                     call.request.local.scheme.equals("https", ignoreCase = true)

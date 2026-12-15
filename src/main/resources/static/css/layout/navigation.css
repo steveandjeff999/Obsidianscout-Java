@@ -329,6 +329,17 @@ body.theme-dark .sidebar-link.active .sidebar-link-icon svg {
     color: var(--accent);
 }
 
+body.theme-default .sidebar-link.active {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: var(--accent-3);
+}
+
+body.theme-default .sidebar-link.active svg,
+body.theme-default .sidebar-link.active .sidebar-link-icon svg {
+    stroke: var(--accent-3);
+    color: var(--accent-3);
+}
+
 .sidebar-footer {
     margin-top: auto;
     display: grid;
@@ -348,6 +359,10 @@ body.theme-dark .sidebar-link.active .sidebar-link-icon svg {
     color: var(--accent);
     text-decoration: underline;
     transition: opacity 0.2s ease;
+}
+
+body.theme-default .api-attribution a {
+    color: var(--accent-3);
 }
 
 .api-attribution a:hover {
@@ -638,6 +653,11 @@ body.theme-dark .sidebar.collapsed .sidebar-link.active {
     box-shadow: 0 0 14px var(--accent-glow);
 }
 
+body.theme-default .sidebar.collapsed .sidebar-link.active {
+    background: var(--accent);
+    color: var(--on-primary, #ffffff);
+}
+
 /* Footer in Collapsed Mode */
 .sidebar.collapsed .sidebar-footer {
     width: 100%;
@@ -809,6 +829,11 @@ body.theme-dark .nav-link.active {
     color: #09090b;
     font-weight: 700;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+body.theme-default .nav-link.active {
+    background: var(--accent);
+    color: var(--on-primary, #ffffff);
 }
 
 .nav-actions {
