@@ -29,6 +29,7 @@ object RedisClusterCoordinator {
     private const val REPLICA_MAX_BACKOFF_MS = 10 * 60_000L
     /** A replica that stays up this long is healthy, so earlier failures stop counting. */
     private const val REPLICA_STABLE_MS = 60_000L
+    private const val VERSION_CHECK_MS = 30 * 60_000L
 
     private lateinit var appConfig: AppConfig
     private lateinit var orchestrator: RedisOrchestrator
@@ -62,6 +63,7 @@ object RedisClusterCoordinator {
     @Volatile private var nextReplicaAttemptMs: Long = 0L
     @Volatile private var standbyReplicaDisabledReason: String? = null
     private val reloadMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var nextVersionCheckMs: Long = 0L
 
     fun getEffectivePassword(): String {
         if (!::appConfig.isInitialized) return ""
@@ -178,7 +180,15 @@ object RedisClusterCoordinator {
                     becomeHost(myIp, targetPort)
                 } else {
                     // Already host: continuously verify health and recover if connection blipped
-                    if (!isReady) {
+                    if (!orchestrator.isAlive() && !orchestrator.isExternalRunning) {
+                        // The Redis this node launched has exited. Re-checking the connection can never bring it
+                        // back, so hand the lease back and step down; the next election starts a fresh master
+                        // (here or on another capable node) instead of leaving the cluster degraded forever.
+                        log.error("[RedisClusterCoordinator] Local Redis master on {} is not running. Releasing the host lease.", myEndpoint)
+                        ClusterLease.release(LEASE_KEY, myEndpoint)
+                        stepDownAsHost()
+                        activeEndpoint = null
+                    } else if (!isReady) {
                         verifyConnection()
                         if (isReady) {
                             RedisPubSubListener.start("127.0.0.1", targetPort, getEffectivePassword())
@@ -207,6 +217,8 @@ object RedisClusterCoordinator {
                         RedisPubSubListener.start(host, port, getEffectivePassword())
                     }
                 }
+
+                matchMasterVersion()
 
                 // Standby Warm Replica: If capable and not running, launch a replica on a free dynamic port
                 if (canHostRedis && onTailnet && !orchestrator.isExternalRunning && activeEndpoint != null) {
@@ -276,7 +288,7 @@ object RedisClusterCoordinator {
         }
         if (orchestrator.hasIncompatibleRdbError()) {
             scope.launch(Dispatchers.IO) {
-                if (orchestrator.autoUpgradeIfNeeded()) {
+                if (orchestrator.autoUpgradeIfNeeded(masterVersion())) {
                     resetReplicaBackoff()
                 } else if (!RedisOrchestrator.isInstalling) {
                     standbyReplicaDisabledReason = "Incompatible RDB format version with master"
@@ -284,6 +296,35 @@ object RedisClusterCoordinator {
                         "[RedisClusterCoordinator] Disabling standby Redis replica for this session: local Redis cannot load the master's RDB format and auto-upgrade did not resolve it."
                     )
                 }
+            }
+        }
+    }
+
+    private fun masterVersion(): Triple<Int, Int, Int>? {
+        val endpoint = activeEndpoint ?: return null
+        val host = endpoint.substringBeforeLast(":")
+        val port = endpoint.substringAfterLast(":").toIntOrNull() ?: DEFAULT_PORT
+        return orchestrator.remoteRedisVersion(host, port, getEffectivePassword())
+    }
+
+    /**
+     * Every [VERSION_CHECK_MS], a node that could host Redis compares its own Redis with the master's and
+     * upgrades when it is behind. A node on an older Redis can't load the master's snapshot, so it could neither
+     * keep a standby replica nor take over cleanly; this keeps every node on at least the master's version.
+     */
+    private fun matchMasterVersion() {
+        val now = System.currentTimeMillis()
+        if (now < nextVersionCheckMs) return
+        if (!canHostRedis || orchestrator.isExternalRunning || appConfig.redis.host.isNotBlank() || RedisOrchestrator.isInstalling) return
+        if (activeEndpoint == null) return
+        nextVersionCheckMs = now + VERSION_CHECK_MS
+        scope.launch(Dispatchers.IO) {
+            val master = masterVersion() ?: return@launch
+            if (orchestrator.autoUpgradeIfNeeded(master)) {
+                log.info("[RedisClusterCoordinator] Local Redis now matches the master's {}. Re-enabling the standby replica.", RedisOrchestrator.formatVersion(master))
+                standbyReplicaDisabledReason = null
+                resetReplicaBackoff()
+                canHostRedis = orchestrator.detectHostCapability(getEffectivePassword())
             }
         }
     }

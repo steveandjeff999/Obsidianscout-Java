@@ -13,6 +13,9 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         private const val EARLY_EXIT_WAIT_MS = 2_000L
         private const val BACKEND_RECHECK_MS = 10 * 60_000L
         private const val MAX_LOG_BYTES = 5L * 1024 * 1024
+        /** Newest stable Redis on Alpine. A pinned 7.x image can't load snapshots from an 8.x master. */
+        internal const val DOCKER_IMAGE = "redis:alpine"
+        private const val UPGRADE_RETRY_MS = 6 * 60 * 60_000L
         private const val MIN_REDIS_MAJOR = 7
         private const val MIN_REDIS_MINOR = 4
         private const val MIN_REDIS_PATCH = 0
@@ -24,12 +27,12 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
          */
         private const val APT_INSTALL_REDIS_SCRIPT =
             "export DEBIAN_FRONTEND=noninteractive; " +
-            "apt-get update && apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold lsb-release curl gpg ca-certificates && " +
+            "(apt-get update || true) && apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold lsb-release curl gpg ca-certificates && " +
             "CODENAME=\$(lsb_release -cs 2>/dev/null || (. /etc/os-release && echo \"\$VERSION_CODENAME\")) && " +
             "if [ -n \"\$CODENAME\" ] && curl -fsSL https://packages.redis.io/gpg | gpg --dearmor --yes -o /usr/share/keyrings/redis-archive-keyring.gpg; then " +
             "chmod 644 /usr/share/keyrings/redis-archive-keyring.gpg && " +
             "echo \"deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb \${CODENAME} main\" > /etc/apt/sources.list.d/redis.list && " +
-            "apt-get update && " +
+            "(apt-get update || true) && " +
             "(apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold redis-server || " +
             "apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold redis); " +
             "else apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold redis-server; fi"
@@ -57,6 +60,24 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         internal fun parseRedisVersion(versionOutput: String): Triple<Int, Int, Int>? {
             val match = VERSION_REGEX.find(versionOutput) ?: return null
             val (maj, min, patch) = match.destructured
+            return Triple(maj.toInt(), min.toInt(), patch.toInt())
+        }
+
+        internal fun compareVersions(a: Triple<Int, Int, Int>, b: Triple<Int, Int, Int>): Int =
+            compareValuesBy(a, b, { it.first }, { it.second }, { it.third })
+
+        private val MIN_VERSION = Triple(MIN_REDIS_MAJOR, MIN_REDIS_MINOR, MIN_REDIS_PATCH)
+
+        /** The version this node needs: at least the floor, and never older than the cluster's master. */
+        internal fun requiredVersion(masterVersion: Triple<Int, Int, Int>?): Triple<Int, Int, Int> =
+            if (masterVersion != null && compareVersions(masterVersion, MIN_VERSION) > 0) masterVersion else MIN_VERSION
+
+        internal fun formatVersion(v: Triple<Int, Int, Int>) = "${v.first}.${v.second}.${v.third}"
+
+        private val INFO_VERSION_REGEX = Regex("""redis_version:(\d+)\.(\d+)\.(\d+)""")
+
+        internal fun parseInfoVersion(info: String): Triple<Int, Int, Int>? {
+            val (maj, min, patch) = INFO_VERSION_REGEX.find(info)?.destructured ?: return null
             return Triple(maj.toInt(), min.toInt(), patch.toInt())
         }
 
@@ -91,7 +112,10 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
     private var isWslProcess: Boolean = false
     private var wslPort: Int = 0
     private var wslProxyIp: String? = null
-    @Volatile private var upgradeAttempted: Boolean = false
+    @Volatile private var lastUpgradeTarget: Triple<Int, Int, Int>? = null
+    @Volatile private var lastUpgradeAttemptMs: Long = 0L
+    /** Set by an auto-upgrade that actually ran a package manager or docker pull (not just a version check). */
+    @Volatile private var upgradeRan = false
     @Volatile var isExternalRunning: Boolean = false; private set
     @Volatile var activePort: Int = appConfig.redis.port; private set
 
@@ -173,6 +197,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         // Linux/macOS
         if (resolvedBinaryPath != null) {
             rootDir.mkdirs()
+            discardSnapshot()
             val cmd = mutableListOf(
                 resolvedBinaryPath!!,
                 "--bind", bindAddresses(tailscaleIp),
@@ -214,6 +239,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
 
         if (resolvedBinaryPath != null) {
             rootDir.mkdirs()
+            discardSnapshot()
             // CRITICAL: Bind to 127.0.0.1 AND tailscaleIp so promotion (REPLICAOF NO ONE) is immediately reachable by peers
             val cmd = mutableListOf(
                 resolvedBinaryPath!!,
@@ -263,6 +289,18 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         } catch (e: Exception) {
             log.error("[RedisOrchestrator] Failed to promote replica via command: {}. Falling back to fresh start.", e.message)
             startMaster(tailscaleIp, activePort, maxMemoryBytes, password)
+        }
+    }
+
+    /**
+     * Deletes any RDB snapshot in [rootDir] before a launch. `--save ""` stops Redis writing one, but Redis still
+     * loads `dump.rdb` at startup, and a replica writes its master's snapshot there. After the master moves to a
+     * newer Redis, that file is in a format this node's Redis can't read ("Can't handle RDB format version N"),
+     * and every launch exits at once. This is a cache, so starting empty is always safe.
+     */
+    private fun discardSnapshot() {
+        rootDir.listFiles { f -> f.isFile && f.name.endsWith(".rdb") }?.forEach { f ->
+            if (f.delete()) log.info("[RedisOrchestrator] Removed stale Redis snapshot {} before launch.", f.name)
         }
     }
 
@@ -512,6 +550,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
      */
     private fun startWslRedis(tailscaleIp: String, port: Int, args: List<String>, logName: String): Boolean {
         rootDir.mkdirs()
+        discardSnapshot()
         // A Redis left over from a crash would still hold the port inside WSL.
         stopWslRedis(port)
         val cmd = listOf("wsl", "-e", "redis-server", "--bind", "127.0.0.1", "--protected-mode", "yes", "--save", "", "--appendonly", "no") + args
@@ -590,10 +629,9 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
 
     private fun installOnUnix(sudoPassword: String?): Boolean {
         val steps: List<Pair<String, List<String>>> = when {
-            isCommandAvailable("apt-get") -> listOf(
-                "Updating apt package list..." to listOf("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update"),
-                "Downloading & installing redis-server (apt)..." to listOf("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "redis-server")
-            )
+            // Same script as WSL: packages.redis.io, so every node gets the same current Redis instead of whatever
+            // the distro ships (Debian ships 8.0.x, which can't load snapshots from a newer master).
+            isCommandAvailable("apt-get") -> listOf("Downloading & installing redis-server (apt)..." to listOf("sh", "-c", APT_INSTALL_REDIS_SCRIPT))
             isCommandAvailable("dnf") -> listOf("Downloading & installing redis (dnf)..." to listOf("sh", "-c", "dnf install -y redis || dnf install -y valkey-compat-redis"))
             isCommandAvailable("yum") -> listOf("Downloading & installing redis (yum)..." to listOf("yum", "install", "-y", "redis"))
             else -> {
@@ -664,8 +702,8 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
             return false
         }
         if (isDockerAvailable()) {
-            installProgress = "Pulling Docker redis:7-alpine image..."
-            val (code, out) = runCapture(listOf(dockerExe, "pull", "redis:7-alpine"), INSTALL_TIMEOUT_SECONDS)
+            installProgress = "Pulling Docker $DOCKER_IMAGE image..."
+            val (code, out) = runCapture(listOf(dockerExe, "pull", DOCKER_IMAGE), INSTALL_TIMEOUT_SECONDS)
             if (code == 0) {
                 installProgress = "Docker image pulled & ready"
                 return true
@@ -738,7 +776,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         val cmd = mutableListOf(dockerExe, "run", "-d", "--name", "obsidianscout-redis")
         cmd.addAll(dockerPortArgs(tailscaleIp, port))
         cmd.addAll(listOf(
-            "redis:7-alpine",
+            DOCKER_IMAGE,
             "redis-server",
             "--protected-mode", "no",
             "--maxmemory", maxMemoryBytes.toString(),
@@ -762,7 +800,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         val cmd = mutableListOf(dockerExe, "run", "-d", "--name", "obsidianscout-redis")
         cmd.addAll(dockerPortArgs(tailscaleIp, replicaPort))
         cmd.addAll(listOf(
-            "redis:7-alpine",
+            DOCKER_IMAGE,
             "redis-server",
             "--protected-mode", "no",
             "--replicaof", masterHost, masterPort.toString(),
@@ -782,42 +820,58 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         }
     }
 
+    /** The version of the Redis at [host]:[port] (from INFO server), or null when it can't be reached. */
+    fun remoteRedisVersion(host: String, port: Int, password: String): Triple<Int, Int, Int>? = runCatching {
+        com.obsidianscout.cache.directJedis(host, port, 3000).use { jedis ->
+            if (password.isNotBlank()) jedis.auth(password)
+            parseInfoVersion(jedis.info("server"))
+        }
+    }.getOrNull()
+
     /**
-     * Checks the installed Redis version and upgrades it automatically if it is older than 7.4.0
-     * (which is required to load RDB format version 12 from newer cluster masters).
-     * Runs at most once per process and shares [installing] so it never races with a manual UI install.
+     * Upgrades the local Redis when it is older than [masterVersion] (or the 7.4.0 floor when the master is
+     * unknown), so this node can always load the master's snapshot. It tries again when the master moves to a
+     * new version, and otherwise at most every [UPGRADE_RETRY_MS], so a failed apt run (a mirror mid-sync)
+     * heals later. Shares [installing] so it never races with a manual UI install.
      */
-    fun autoUpgradeIfNeeded(): Boolean {
-        if (upgradeAttempted) return false
+    fun autoUpgradeIfNeeded(masterVersion: Triple<Int, Int, Int>? = null): Boolean {
+        val required = requiredVersion(masterVersion)
+        val now = System.currentTimeMillis()
+        if (required == lastUpgradeTarget && now - lastUpgradeAttemptMs < UPGRADE_RETRY_MS) return false
         if (!installing.compareAndSet(false, true)) return false
-        upgradeAttempted = true
         try {
-            if (isWindows) {
-                return autoUpgradeWindows()
-            }
-            return autoUpgradeUnix()
+            return if (isWindows) autoUpgradeWindows(required) else autoUpgradeUnix(required)
         } catch (e: Exception) {
             log.warn("[RedisOrchestrator] Auto-upgrade check failed: {}", e.message)
             return false
         } finally {
+            // Only an attempt that actually ran counts against the retry window; a plain version check doesn't.
+            if (upgradeRan) {
+                lastUpgradeTarget = required
+                lastUpgradeAttemptMs = now
+            }
+            upgradeRan = false
             installing.set(false)
             installProgress = null
         }
     }
 
-    private fun autoUpgradeWindows(): Boolean {
-        // Docker uses redis:7-alpine; only WSL distro packages (like Ubuntu's 7.0.15) lag behind RDB v12.
-        if (resolveWindowsBackend() != WindowsBackend.WSL) return false
+    private fun autoUpgradeWindows(required: Triple<Int, Int, Int>): Boolean =
+        when (resolveWindowsBackend()) {
+            WindowsBackend.WSL -> autoUpgradeWsl(required)
+            WindowsBackend.DOCKER -> autoUpgradeDocker(required)
+            else -> false
+        }
+
+    private fun autoUpgradeWsl(required: Triple<Int, Int, Int>): Boolean {
         val versionOut = runCapture(listOf("wsl", "-e", "redis-server", "--version"), 30).second
         val current = parseRedisVersion(versionOut) ?: return false
-        if (isVersionSupported(current)) return false
+        if (compareVersions(current, required) >= 0) return false
 
-        val verStr = "${current.first}.${current.second}.${current.third}"
-        log.warn(
-            "[RedisOrchestrator] WSL Redis {} is older than {}.{}.{} (required for RDB v12 replication). Auto-upgrading WSL Redis...",
-            verStr, MIN_REDIS_MAJOR, MIN_REDIS_MINOR, MIN_REDIS_PATCH
-        )
-        installProgress = "Auto-upgrading WSL Redis ($verStr -> 7.4+)..."
+        val from = formatVersion(current)
+        log.warn("[RedisOrchestrator] WSL Redis {} is older than the required {}. Auto-upgrading WSL Redis...", from, formatVersion(required))
+        installProgress = "Auto-upgrading WSL Redis ($from -> ${formatVersion(required)}+)..."
+        upgradeRan = true
         stop()
         // Pass the script on stdin (`sh -s`): wsl.exe mangles inner quotes in `-e sh -c "..."`.
         val (code, out) = runCapture(listOf("wsl", "-u", "root", "-e", "sh", "-s"), INSTALL_TIMEOUT_SECONDS, stdin = UPGRADE_SCRIPT + "\n")
@@ -826,39 +880,49 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
             log.error("[RedisOrchestrator] WSL Redis auto-upgrade exited with code {}: {}", code, out.takeLast(1500))
             return false
         }
-        val afterOut = runCapture(listOf("wsl", "-e", "redis-server", "--version"), 30).second
-        val after = parseRedisVersion(afterOut)
-        if (after != null && isVersionSupported(after)) {
-            log.info("[RedisOrchestrator] Auto-upgraded WSL Redis from {} to {}.{}.{}.", verStr, after.first, after.second, after.third)
-            windowsBackendCheckedAtMs = 0L
-            return true
-        }
-        log.warn("[RedisOrchestrator] WSL Redis upgrade finished, but version is still '{}'.", afterOut.trim())
-        return false
+        val after = parseRedisVersion(runCapture(listOf("wsl", "-e", "redis-server", "--version"), 30).second)
+        windowsBackendCheckedAtMs = 0L
+        return reportUpgrade("WSL Redis", from, after, required)
     }
 
-    private fun autoUpgradeUnix(): Boolean {
-        val bin = resolvedBinaryPath ?: return false
-        val versionOut = runCapture(listOf(bin, "--version"), 10).second
-        val current = parseRedisVersion(versionOut) ?: return false
-        if (isVersionSupported(current)) return false
+    /** Docker runs [DOCKER_IMAGE]; pulling it again picks up the newest Redis for the next container launch. */
+    private fun autoUpgradeDocker(required: Triple<Int, Int, Int>): Boolean {
+        val versionCmd = listOf(dockerExe, "run", "--rm", DOCKER_IMAGE, "redis-server", "--version")
+        val current = parseRedisVersion(runCapture(versionCmd, 120).second)
+        if (current != null && compareVersions(current, required) >= 0) return false
 
-        val verStr = "${current.first}.${current.second}.${current.third}"
+        val from = current?.let(::formatVersion) ?: "none"
+        log.warn("[RedisOrchestrator] Docker Redis {} is older than the required {}. Pulling {}...", from, formatVersion(required), DOCKER_IMAGE)
+        installProgress = "Pulling Docker $DOCKER_IMAGE image..."
+        upgradeRan = true
+        val (code, out) = runCapture(listOf(dockerExe, "pull", DOCKER_IMAGE), INSTALL_TIMEOUT_SECONDS)
+        if (code != 0) {
+            log.error("[RedisOrchestrator] docker pull {} exited with code {}: {}", DOCKER_IMAGE, code, out.takeLast(1500))
+            return false
+        }
+        return reportUpgrade("Docker Redis", from, parseRedisVersion(runCapture(versionCmd, 120).second), required)
+    }
+
+    private fun autoUpgradeUnix(required: Triple<Int, Int, Int>): Boolean {
+        val bin = resolvedBinaryPath ?: return false
+        val current = parseRedisVersion(runCapture(listOf(bin, "--version"), 10).second) ?: return false
+        if (compareVersions(current, required) >= 0) return false
+
+        val from = formatVersion(current)
         val isRoot = System.getProperty("user.name") == "root"
         val canSudoNoPass = !isRoot && probe(listOf("sudo", "-n", "true"), 5) == 0
         if (!isRoot && !canSudoNoPass) {
             log.warn(
-                "[RedisOrchestrator] Local Redis {} is older than {}.{}.{} (required for RDB v12 replication), and passwordless sudo is unavailable. Upgrade Redis manually or via the Redis Cache page.",
-                verStr, MIN_REDIS_MAJOR, MIN_REDIS_MINOR, MIN_REDIS_PATCH
+                "[RedisOrchestrator] Local Redis {} is older than the required {}, and this server has no passwordless sudo to upgrade it. Use Install Redis on the Redis Cache page (it takes the sudo password), or allow passwordless sudo for the server's user.",
+                from, formatVersion(required)
             )
+            installProgress = "Redis $from is older than the cluster's ${formatVersion(required)}. Install Redis on this node to upgrade."
             return false
         }
 
-        log.warn(
-            "[RedisOrchestrator] Local Redis {} is older than {}.{}.{} (required for RDB v12 replication). Auto-upgrading Redis...",
-            verStr, MIN_REDIS_MAJOR, MIN_REDIS_MINOR, MIN_REDIS_PATCH
-        )
-        installProgress = "Auto-upgrading Redis ($verStr -> 7.4+)..."
+        log.warn("[RedisOrchestrator] Local Redis {} is older than the required {}. Auto-upgrading Redis...", from, formatVersion(required))
+        installProgress = "Auto-upgrading Redis ($from -> ${formatVersion(required)}+)..."
+        upgradeRan = true
         stop()
         val cmd = if (isRoot) listOf("sh", "-c", UPGRADE_SCRIPT) else listOf("sudo", "-n", "sh", "-c", UPGRADE_SCRIPT)
         val (code, out) = runCapture(cmd, INSTALL_TIMEOUT_SECONDS)
@@ -868,13 +932,18 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
             log.error("[RedisOrchestrator] Redis auto-upgrade exited with code {}: {}", code, out.takeLast(1500))
             return false
         }
-        val afterOut = runCapture(listOf(bin, "--version"), 10).second
-        val after = parseRedisVersion(afterOut)
-        if (after != null && isVersionSupported(after)) {
-            log.info("[RedisOrchestrator] Auto-upgraded local Redis from {} to {}.{}.{}.", verStr, after.first, after.second, after.third)
+        return reportUpgrade("local Redis", from, parseRedisVersion(runCapture(listOf(bin, "--version"), 10).second), required)
+    }
+
+    private fun reportUpgrade(what: String, from: String, after: Triple<Int, Int, Int>?, required: Triple<Int, Int, Int>): Boolean {
+        if (after != null && compareVersions(after, required) >= 0) {
+            log.info("[RedisOrchestrator] Auto-upgraded {} from {} to {}.", what, from, formatVersion(after))
             return true
         }
-        log.warn("[RedisOrchestrator] Redis upgrade finished, but version is still '{}'.", afterOut.trim())
+        log.warn(
+            "[RedisOrchestrator] {} upgrade finished, but it is {} and the cluster needs {}. The package source may not have that version yet.",
+            what, after?.let(::formatVersion) ?: "unknown", formatVersion(required)
+        )
         return false
     }
 }
