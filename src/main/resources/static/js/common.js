@@ -79,7 +79,6 @@ import {
     isSuperAdmin,
     canAccessAnalytics,
     hasFeature,
-    statboticsOn,
     wireLogout,
     resetCachesForUser
 } from './base/auth.js';
