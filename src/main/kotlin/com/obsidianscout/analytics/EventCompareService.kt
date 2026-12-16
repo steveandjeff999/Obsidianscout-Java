@@ -173,6 +173,10 @@ object EventCompareService {
         }
         val program = session.program.uppercase()
         val isFtc = program == "FTC"
+        // FRC field strength comes from Statbotics EPA, so it is off along with Statbotics.
+        if (!isFtc && !com.obsidianscout.config.FeatureFlags.isOn(com.obsidianscout.config.FeatureFlags.STATBOTICS, session.teamNumber, session.program)) {
+            throw ApiException(HttpStatusCode.ServiceUnavailable, "Compare Events for FRC uses Statbotics EPA, which is turned off on this server")
+        }
         val pickTeams = wantTeams(session)
         val metric = if (isFtc) "OPR" else "EPA"
         // Per key: the ratings and when they were fetched, or an error message.

@@ -1,3 +1,4 @@
+import { statboticsOn } from '../base/statbotics.js';
 /**
  * Service Local-Analytics Module - ObsidianScout
  * Computes `/api/analytics`, `/api/analytics/compare` and `/api/custom-analytics/dataset` on this device from
@@ -447,7 +448,7 @@ export function buildComparison({ config, entries, teams, teamNumbers, eventKey:
 
         const row = teamInfo.get(teamNum);
         const num = (v) => (typeof v === "number" ? v : null);
-        const epa = row ? num(row.epa) : null;
+        const epa = row && statboticsOn() ? num(row.epa) : null;
         const xP = row ? num(row.xP ?? row.exp) : null;
         const opr = row ? num(row.opr) : null;
         if (epa !== null) metrics.epa = epa;
@@ -478,7 +479,7 @@ export function buildComparison({ config, entries, teams, teamNumbers, eventKey:
         def("avg_endgame", "Endgame Points (Avg)", "overview", "number", "pts"),
         def("max_points", "Max Match Points", "overview", "number", "pts"),
         def("matches_scouted", "Matches Scouted", "overview", "number", "matches"),
-        def("epa", "Statbotics EPA", "overview", "number", "EPA"),
+        ...(statboticsOn() ? [def("epa", "Statbotics EPA", "overview", "number", "EPA")] : []),
         def("xP", "Match 13 xP", "overview", "number", "xP"),
         def("opr", "TBA OPR", "overview", "number", "OPR")
     ];
@@ -570,7 +571,7 @@ export function buildDataset({ matchConfig, pitConfig, qualConfig, matchEntries,
     fields.push(meta("calc_teleop_score", "Teleop Score", "number", "calculated", "Phase Scores"));
     fields.push(meta("calc_endgame_score", "Endgame Score", "number", "calculated", "Phase Scores"));
     if (!isFtc) {
-        fields.push(meta("statbotics_epa", "EPA", "number", "calculated", "Statistics"));
+        if (statboticsOn()) fields.push(meta("statbotics_epa", "EPA", "number", "calculated", "Statistics"));
         fields.push(meta("match13_xP", "xP", "number", "calculated", "Statistics"));
     }
     fields.push(meta("tba_opr", isFtc ? "FTC Scout OPR" : "OPR", "number", "calculated", "Statistics"));
@@ -602,7 +603,7 @@ export function buildDataset({ matchConfig, pitConfig, qualConfig, matchEntries,
             calc_auto_score: scoreSection(matchConfig, entry, "auto"),
             calc_teleop_score: scoreSection(matchConfig, entry, "teleop"),
             calc_endgame_score: scoreSection(matchConfig, entry, "endgame", "climb"),
-            statbotics_epa: epaMap.get(t) ?? 0,
+            ...(statboticsOn() ? { statbotics_epa: epaMap.get(t) ?? 0 } : {}),
             match13_xP: xPMap.get(t) ?? 0,
             tba_opr: oprMap.get(t) ?? 0,
             hasDiscrepancy: !!entry.hasDiscrepancy

@@ -111,6 +111,7 @@ object AnalyticsService {
     }
 
     fun compareTeams(session: UserSession, teamNumbers: List<Int>, eventKeyParam: String?): TeamComparisonResponse {
+        val statboticsOn = com.obsidianscout.config.FeatureFlags.statboticsOn(session.teamNumber, session.program)
         val config = ConfigService.getConfig(session.teamNumber, session.program)
         val eventKey = eventKeyParam?.trim()?.ifBlank { null }
         val recencyBias = com.obsidianscout.scouting.AllianceService
@@ -211,7 +212,7 @@ object AnalyticsService {
 
             val teamRow = teamInfoMap[teamNum]
             val nickname = teamRow?.get(ApiTeams.nickname) ?: teamRow?.get(ApiTeams.name)
-            val epa = teamRow?.get(ApiTeams.epa)
+            val epa = if (statboticsOn) teamRow?.get(ApiTeams.epa) else null
             val xP = teamRow?.get(ApiTeams.match13xP)
             val opr = teamRow?.get(ApiTeams.opr)
             if (epa != null) metrics["epa"] = epa
@@ -245,7 +246,7 @@ object AnalyticsService {
         metricDefs.add(TeamComparisonMetric("avg_endgame", "Endgame Points (Avg)", "overview", "number", "pts"))
         metricDefs.add(TeamComparisonMetric("max_points", "Max Match Points", "overview", "number", "pts"))
         metricDefs.add(TeamComparisonMetric("matches_scouted", "Matches Scouted", "overview", "number", "matches"))
-        metricDefs.add(TeamComparisonMetric("epa", "Statbotics EPA", "overview", "number", "EPA"))
+        if (statboticsOn) metricDefs.add(TeamComparisonMetric("epa", "Statbotics EPA", "overview", "number", "EPA"))
         metricDefs.add(TeamComparisonMetric("xP", "Match 13 xP", "overview", "number", "xP"))
         metricDefs.add(TeamComparisonMetric("opr", "TBA OPR", "overview", "number", "OPR"))
 

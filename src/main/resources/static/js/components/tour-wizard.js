@@ -11,6 +11,20 @@ import { showToast } from './toast.js';
 import { t } from '../base/i18n.js';
 import { isAdmin, isSuperAdmin } from '../base/auth.js';
 import { isPageAccessible } from '../layout/navigation.js';
+import { statboticsOn } from '../base/statbotics.js';
+
+/**
+ * A tutorial or step with its Statbotics-free wording (the `<field>NoEpa` entries) swapped in while the
+ * "statbotics" feature flag is off.
+ */
+export function statboticsVariant(item) {
+    if (!item || statboticsOn()) return item;
+    const out = { ...item };
+    for (const key of Object.keys(item)) {
+        if (key.endsWith("NoEpa")) out[key.slice(0, -"NoEpa".length)] = item[key];
+    }
+    return out;
+}
 
 // ==========================================================================
 // ZACHARY QUIPS & EASTER EGGS (Professional Know-It-All Persona)
@@ -289,6 +303,7 @@ export const FEATURE_TUTORIALS = [
         id: "feature_event_setup",
         title: "Initial Setup: Event Configuration & API Keys",
         desc: "Essential first step: Configure season year, official event code (e.g. 2026oktu), TBA API key, and optional Statbotics EPA sync.",
+        descNoEpa: "Essential first step: Configure season year, official event code (e.g. 2026oktu), TBA API key, and optional stats sources.",
         icon: "fa-solid fa-key",
         page: "admin-settings",
         pages: ["admin-settings"],
@@ -742,7 +757,9 @@ export const FEATURE_TUTORIALS = [
                 target: ".main-content button[data-tab='matches-view'], .main-content button[data-tab='teams-view']",
                 title: "Toggle Score Validation Views",
                 standardDesc: "Switch between Match Score Audits and Team EPA / OPR delta comparisons.",
+                standardDescNoEpa: "Switch between Match Score Audits and Team xP / OPR delta comparisons.",
                 zacharyDesc: "Toggle between the Match Score Validation view and Team EPA/OPR comparisons to isolate anomalous scouter entries.",
+                zacharyDescNoEpa: "Toggle between the Match Score Validation view and Team xP/OPR comparisons to isolate anomalous scouter entries.",
                 actionRequired: {
                     type: 'click',
                     instruction: "Click between the Match and Team validation tabs (or press Finish to complete)."
@@ -754,6 +771,7 @@ export const FEATURE_TUTORIALS = [
         id: "feature_analytics",
         title: "Team Analytics & Performance Metrics",
         desc: "Deep-dive statistical analysis: empirical averages, standard deviations, cycle distributions, and synced Statbotics EPA ratings.",
+        descNoEpa: "Deep-dive statistical analysis: empirical averages, standard deviations and cycle distributions.",
         icon: "fa-solid fa-square-poll-vertical",
         page: "analytics",
         pages: ["analytics"],
@@ -763,8 +781,11 @@ export const FEATURE_TUTORIALS = [
                 page: "analytics",
                 target: ".main-content #analytics-grid, .main-content .card",
                 title: "Inspect Scouting Metrics & Statbotics EPA",
+                titleNoEpa: "Inspect Scouting Metrics",
                 standardDesc: "Analyze empirical match metrics (averages, standard deviations, cycle counts) alongside external EPA metrics synced from Statbotics.",
-                zacharyDesc: "Here you can inspect our locally calculated scoring averages, cycle distributions, and standard deviations alongside EPA metrics synced from Statbotics. Remember: ObsidianScout calculates empirical scouting aggregates locally, while EPA originates from Statbotics' Elo-based models!"
+                standardDescNoEpa: "Analyze empirical match metrics: averages, standard deviations and cycle counts.",
+                zacharyDesc: "Here you can inspect our locally calculated scoring averages, cycle distributions, and standard deviations alongside EPA metrics synced from Statbotics. Remember: ObsidianScout calculates empirical scouting aggregates locally, while EPA originates from Statbotics' Elo-based models!",
+                zacharyDescNoEpa: "Here you can inspect our locally calculated scoring averages, cycle distributions, and standard deviations. ObsidianScout calculates these empirical scouting aggregates locally from your team's entries!"
             }
         ]
     },
@@ -888,7 +909,9 @@ export const FEATURE_TUTORIALS = [
                 target: ".main-content #datasource-select, .main-content #datasource-field",
                 title: "Select Predictive Data Source",
                 standardDesc: "Select whether to predict using Scouted Data, Statbotics EPA, TBA OPR, or all three combined from the dropdown.",
+                standardDescNoEpa: "Select whether to predict using Scouted Data, TBA OPR, or both combined from the dropdown.",
                 zacharyDesc: "Select the calculation telemetry source from the dropdown: choose our empirical local scouted data, external Statbotics EPA ratings, or TBA OPR.",
+                zacharyDescNoEpa: "Select the calculation telemetry source from the dropdown: choose our empirical local scouted data or TBA OPR.",
                 actionRequired: {
                     type: 'change',
                     instruction: "Select a data source from the dropdown."
@@ -948,6 +971,7 @@ export const FEATURE_TUTORIALS = [
         id: "feature_alliance_selection",
         title: "Playoff Alliance Selection & Draft",
         desc: "Live 8-alliance draft board during tournament playoffs with algorithmically ranked team recommendations, EPA, and OPR metrics.",
+        descNoEpa: "Live 8-alliance draft board during tournament playoffs with algorithmically ranked team recommendations and OPR metrics.",
         icon: "fa-solid fa-trophy",
         page: "alliance-selection",
         pages: ["alliance-selection"],
@@ -958,6 +982,7 @@ export const FEATURE_TUTORIALS = [
                 target: ".main-content #team-search, .main-content #metric-select",
                 title: "Search Candidates & Filter Ranking Metrics",
                 standardDesc: "Filter available teams by number or toggle between Weighted, Scouted, EPA, and OPR ranking models from the dropdown.",
+                standardDescNoEpa: "Filter available teams by number or toggle between Weighted, Scouted, and OPR ranking models from the dropdown.",
                 zacharyDesc: "Type a team number in the search box or switch ranking metrics from the dropdown to find complementary partner robots for your playoff run.",
                 actionRequired: {
                     type: 'input',
@@ -971,7 +996,9 @@ export const FEATURE_TUTORIALS = [
                 target: ".main-content #recommendations-list-container, .main-content .recs-list-card",
                 title: "Data-Driven Pick Recommendations",
                 standardDesc: "Review dynamically ranked candidate robots based on weighted empirical scouting averages, Statbotics EPA, and TBA OPR.",
+                standardDescNoEpa: "Review dynamically ranked candidate robots based on weighted empirical scouting averages and TBA OPR.",
                 zacharyDesc: "The recommendation engine dynamically ranks the best available robots using empirical scouting data and Statbotics EPA ratings.",
+                zacharyDescNoEpa: "The recommendation engine dynamically ranks the best available robots using empirical scouting data.",
                 actionRequired: {
                     type: 'click',
                     instruction: "Inspect the recommendation cards or click any team (or press Next to continue)."
@@ -1135,7 +1162,7 @@ export function getAccessibleTutorials(me) {
     if (!me) return [];
     return FEATURE_TUTORIALS.filter(tut => {
         return tut.pages.every(page => isPageAccessible(page, me.role));
-    });
+    }).map(statboticsVariant);
 }
 
 export function getTutorialById(tutId) {
@@ -1358,7 +1385,7 @@ export function runActiveTourStep(me) {
         stepIndex = validStepIndex;
     }
 
-    const step = steps[stepIndex];
+    const step = statboticsVariant(steps[stepIndex]);
     const currentPage = document.body ? document.body.dataset.page : null;
 
     // Multi-page navigation check: if step is on another page, navigate there

@@ -123,8 +123,11 @@
     }
 
     async function init() {
-        if (Obsidianscout.getMe) await Obsidianscout.getMe();
-        if (Obsidianscout.hasFeature && !Obsidianscout.hasFeature("event_compare")) {
+        const me = Obsidianscout.getMe ? await Obsidianscout.getMe() : null;
+        const isFtc = String((me && me.program) || "").toUpperCase() === "FTC";
+        // FRC field strength comes from Statbotics EPA, so it goes when Statbotics is flagged off.
+        const statboticsOff = !isFtc && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("statbotics");
+        if (statboticsOff || (Obsidianscout.hasFeature && !Obsidianscout.hasFeature("event_compare"))) {
             document.getElementById("event-compare-card")?.classList.add("hidden");
             return;
         }

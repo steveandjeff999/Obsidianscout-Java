@@ -7,6 +7,7 @@
 
 import { currentLanguage } from "./shared.js";
 import { TOOL_GUIDE } from "./tool-calls.js";
+import { statboticsOn } from "../../base/statbotics.js";
 
 const OTHER_SKILLS = "any custom table or chart (pick teams, columns, filters, sorting; edit it with \"remove X\", \"add Y\", \"only top 10\", \"as a pie chart\"); rank teams by any metric; compare teams or metrics; match-by-match, scatter, radar, box and stacked charts; "
     + "team schedules and head-to-head; consistency and recent form; alliance builder; event statistics and percentiles; "
@@ -106,7 +107,9 @@ export function answerSystemPrompt({ ctx, profile = {}, results = [], manifest =
         "- Use ONLY numbers that appear in DATA, attributed to the exact team they belong to. Never invent statistics or robot abilities.",
         `- If our team (${team}) is asked about but is not in DATA, say its data was not part of these results.`,
         "- matches_played_at_event counts official matches; matches_scouted_by_our_team counts our scouts' reports. A team with 0 scouted matches may still have played: say so, never that it played 0 matches.",
-        "- External metrics: Statbotics EPA, Match 13 xP and TBA / FTC Scout OPR. If one returned \"not enabled\", tell the user an admin can enable it.",
+        statboticsOn()
+            ? "- External metrics: Statbotics EPA, Match 13 xP and TBA / FTC Scout OPR. If one returned \"not enabled\", tell the user an admin can enable it."
+            : "- External metrics: Match 13 xP and TBA / FTC Scout OPR. If one returned \"not enabled\", tell the user an admin can enable it. EPA is not available; do not mention Statbotics.",
         ...(failures.length ? [`- These lookups failed; tell the user plainly what could not be retrieved:\n${failures.join("\n")}`] : []),
         `- If the user wants another view, suggest a follow-up they can ask (you can: ${OTHER_SKILLS}).`,
         "- Earlier conversation history and previous visual states are provided for CONTEXT ONLY (e.g. to resolve pronouns like \"them\", \"that team\", or follow-up edits). Answer the LATEST question; use previous context only when needed, and let DATA and the latest prompt guide your answer.",

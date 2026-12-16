@@ -568,9 +568,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 if (firstHeading) firstHeading.textContent = "FIRST API";
 
+                // Statbotics can be switched off server-wide (feature flag "statbotics"); the saved choice is kept.
+                const statboticsOn = !Obsidianscout.hasFeature || Obsidianscout.hasFeature("statbotics");
                 const epaCheckbox = document.getElementById("settings-epa");
                 if (epaCheckbox && epaCheckbox.parentElement) {
-                    epaCheckbox.parentElement.style.display = "";
+                    epaCheckbox.parentElement.style.display = statboticsOn ? "" : "none";
                 }
                 const xPCheckbox = document.getElementById("settings-xP");
                 if (xPCheckbox && xPCheckbox.parentElement) {
@@ -585,7 +587,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
                 const statboticsCard = document.getElementById("settings-statbotics-card");
                 if (statboticsCard) {
-                    statboticsCard.style.display = "";
+                    statboticsCard.style.display = statboticsOn ? "" : "none";
                 }
                 const match13Card = document.getElementById("settings-match13-card");
                 if (match13Card) {

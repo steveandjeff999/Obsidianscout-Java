@@ -335,7 +335,9 @@ fun Route.authRoutes() {
                     } else {
                         null
                     }
-                    call.respond(LoginStatusResponse(session != null))
+                    val statbotics = if (session != null) com.obsidianscout.config.FeatureFlags.statboticsOn(session.teamNumber, session.program)
+                        else com.obsidianscout.config.FeatureFlags.isOnForEveryone(com.obsidianscout.config.FeatureFlags.STATBOTICS)
+                    call.respond(LoginStatusResponse(session != null, statbotics))
                 }
                 get("/providers") {
                     val providers = listOf(

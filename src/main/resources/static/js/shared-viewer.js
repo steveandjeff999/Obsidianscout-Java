@@ -1277,7 +1277,7 @@ async function renderGraphView(target, config, snapshot, live) {
             let series3DAverages = [];
             if (state.datasource && state.datasource !== 'scouted') {
                 if (state.datasource === 'opr') {
-                    output.appendChild(createNotice("3D X/Y/Z axes require multiple distinct metrics. OPR is a single number per team. Switch Data Source to Scouted Data, Statbotics EPA, Match 13 xP, or All Sources."));
+                    output.appendChild(createNotice("3D X/Y/Z axes require multiple distinct metrics. OPR is a single number per team. Switch Data Source to another source."));
                     if (loading) loading.classList.add("hidden");
                     return;
                 }
@@ -2124,7 +2124,7 @@ function renderPredictorView(target, config, snapshot, live) {
             <div class="row justify-between align-center wrap gap-12">
                 <div>
                     <h1 style="margin: 0 0 4px 0;">${matchLabel}</h1>
-                    <p class="notice" style="margin: 0;">${t('predictor.notice', 'Compare alliances and predict match outcomes using scouted data, EPA, xP, and OPR.')}</p>
+                    <p class="notice" style="margin: 0;">${t('predictor.notice', 'Compare alliances and predict match outcomes using scouted data and outside stats.')}</p>
                 </div>
                 <div class="field" style="margin: 0; min-width: 200px;">
                     <label for="shared-pred-datasource" style="margin-bottom: 4px; font-size: 0.8rem; text-transform: uppercase; color: var(--muted);">${t('predictor.data_source', 'Data Source')}</label>

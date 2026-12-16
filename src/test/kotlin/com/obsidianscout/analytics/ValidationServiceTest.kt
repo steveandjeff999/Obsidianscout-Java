@@ -51,14 +51,23 @@ class ValidationServiceTest {
                 ScoutingAlliances,
                 AllianceMemberships,
                 ScoutingConfigs,
-                ScoutingEntries
+                ScoutingEntries,
+                FeatureFlagsTable
             )
         }
         ConfigService.ensureDefaultConfig()
+        // These tests exercise Statbotics, which is behind a feature flag that defaults to off.
+        com.obsidianscout.config.FeatureFlags.update(
+            com.obsidianscout.config.FeatureFlags.STATBOTICS,
+            com.obsidianscout.config.FeatureFlagUpdateRequest(state = "on"),
+            "test"
+        )
+        com.obsidianscout.scouting.AllianceService.clearEffectiveSettingsCache()
     }
 
     @AfterTest
     fun tearDown() {
+        com.obsidianscout.config.FeatureFlags.clearCache()
         if (testDbFile.exists()) {
             testDbFile.delete()
         }

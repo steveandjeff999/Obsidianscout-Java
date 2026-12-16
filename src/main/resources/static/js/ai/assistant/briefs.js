@@ -105,7 +105,7 @@ export function briefFor(result) {
             });
         case "compare_all_teams": {
             const leaders = Object.entries(f.leaders || {}).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v.team} (${v.value})`);
-            return `The table compares all ${f.total_teams} teams at ${f.event ? f.event.toUpperCase() : "the event"} on scouted data, EPA, OPR and xP.`
+            return `The table compares all ${f.total_teams} teams at ${f.event ? f.event.toUpperCase() : "the event"} on scouted data and outside stats.`
                 + (leaders.length ? ` Leaders - ${leaders.join("; ")}.` : "");
         }
         case "capabilities_help":

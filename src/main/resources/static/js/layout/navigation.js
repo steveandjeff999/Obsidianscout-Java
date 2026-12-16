@@ -6,6 +6,7 @@
 import { safeGetItem, safeSetItem } from '../base/storage.js';
 import { isAdmin, isSuperAdmin, allowedPagesForRole, PAGE_LIST_ROLES, canUseAdminPage, hasFeature, PAGE_FEATURE_FLAGS } from '../base/auth.js';
 import { wireThemeToggle } from './theme.js';
+import { statboticsOn } from '../base/statbotics.js';
 import { isPublicMode } from '../base/public-mode.js';
 
 // Last team settings read from the cache. Unrelated writes can briefly drop "cache:/api/settings" until the next
@@ -99,7 +100,7 @@ export function setUserBadge(user) {
         if (user.program === "FTC") {
             apiAttribution.innerHTML = `Match data provided by:<br><a href="https://ftc-events.firstinspires.org/services/API" target="_blank" rel="noopener noreferrer">FIRST FTC API</a> and <a href="https://ftcscout.org/api" target="_blank" rel="noopener noreferrer">FTC Scout API</a>`;
         } else {
-            apiAttribution.innerHTML = `Match data provided by:<br><a href="https://frc-events.firstinspires.org/services/api" target="_blank" rel="noopener noreferrer">FIRST FRC API</a> and <a href="https://www.thebluealliance.com/apidocs" target="_blank" rel="noopener noreferrer">The Blue Alliance API</a>.<br>EPA provided by <a href="https://www.statbotics.io/docs/rest" target="_blank" rel="noopener noreferrer">Statbotics</a>.<br>xP provided by <a href="https://match13.com" target="_blank" rel="noopener noreferrer">match13.com</a>.`;
+            apiAttribution.innerHTML = `Match data provided by:<br><a href="https://frc-events.firstinspires.org/services/api" target="_blank" rel="noopener noreferrer">FIRST FRC API</a> and <a href="https://www.thebluealliance.com/apidocs" target="_blank" rel="noopener noreferrer">The Blue Alliance API</a>.${statboticsOn() ? `<br>EPA provided by <a href="https://www.statbotics.io/docs/rest" target="_blank" rel="noopener noreferrer">Statbotics</a>.` : ""}<br>xP provided by <a href="https://match13.com" target="_blank" rel="noopener noreferrer">match13.com</a>.`;
         }
     }
 }

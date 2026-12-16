@@ -369,6 +369,12 @@ data class ApiSettings(
     val eventKey: String = "",
     val timezone: String = "UTC",
     val useStatboticsEpa: Boolean = false,
+    /**
+     * False when the server's [com.obsidianscout.config.FeatureFlags.STATBOTICS] flag is off for this team: no
+     * Statbotics request is made. Set on read by [SettingsService.getSettingsRaw]; never stored or sent.
+     */
+    @kotlinx.serialization.Transient
+    val statboticsAvailable: Boolean = true,
     val useTbaOpr: Boolean = false,
     @kotlinx.serialization.json.JsonNames("useMatch13Exp", "use_match13_exp", "use_match13_xP")
     val useMatch13xP: Boolean = false,
@@ -454,8 +460,18 @@ object SettingsService {
         return publicView.applyEvent(teamNumber, program, settings)
     }
 
-    /** The team's stored settings, never adjusted for a public data request. Use this for anything that is cached or saved. */
-    fun getSettingsRaw(teamNumber: Int, program: String = "FRC"): ApiSettings {
+    /**
+     * The team's stored settings, never adjusted for a public data request. Use this for anything that is cached or saved.
+     * With the Statbotics flag off, [ApiSettings.useStatboticsEpa] reads as false (the stored choice is kept by saves).
+     */
+    fun getSettingsRaw(teamNumber: Int, program: String = "FRC"): ApiSettings =
+        applyStatboticsFlag(loadStoredSettings(teamNumber, program), teamNumber, program)
+
+    internal fun applyStatboticsFlag(settings: ApiSettings, teamNumber: Int, program: String): ApiSettings =
+        if (com.obsidianscout.config.FeatureFlags.isOn(com.obsidianscout.config.FeatureFlags.STATBOTICS, teamNumber, program)) settings
+        else settings.copy(useStatboticsEpa = false, statboticsAvailable = false)
+
+    private fun loadStoredSettings(teamNumber: Int, program: String): ApiSettings {
         val cacheKey = "obsidian:settings:$teamNumber:$program"
         if (com.obsidianscout.cache.RedisClusterCoordinator.isReady) {
             val cached = com.obsidianscout.cache.RedisCache.readFromRedis<ApiSettings>(cacheKey)
@@ -536,9 +552,12 @@ object SettingsService {
 
     private fun writeSettingsLocked(teamNumber: Int, incoming: ApiSettings, keepCustomUserPages: Boolean): ApiSettings {
         val program = incoming.program
-        val existing = getSettingsRaw(teamNumber, program)
+        val existing = loadStoredSettings(teamNumber, program)
         // The settings form never sends per-user grants, so a normal save keeps the stored ones.
-        val settings = if (keepCustomUserPages) incoming.copy(customUserPages = existing.customUserPages) else incoming
+        val withPages = if (keepCustomUserPages) incoming.copy(customUserPages = existing.customUserPages) else incoming
+        // With Statbotics flagged off the form can't show the EPA switch, so keep the stored choice for when it returns.
+        val statboticsOn = com.obsidianscout.config.FeatureFlags.isOn(com.obsidianscout.config.FeatureFlags.STATBOTICS, teamNumber, program)
+        val settings = if (statboticsOn) withPages else withPages.copy(useStatboticsEpa = existing.useStatboticsEpa)
         val mergedKeys = settings.apiKeys.copy(
             tbaKey = if (settings.apiKeys.tbaKey == "********") existing.apiKeys.tbaKey else settings.apiKeys.tbaKey,
             firstKey = if (settings.apiKeys.firstKey == "********") existing.apiKeys.firstKey else settings.apiKeys.firstKey,
@@ -592,7 +611,7 @@ object SettingsService {
         }
         // Page permissions or the chat switch may have changed what widgets the team may have.
         com.obsidianscout.widgets.WidgetPushService.notifyTeam(teamNumber, program, "access")
-        return normalized
+        return applyStatboticsFlag(normalized, teamNumber, program)
     }
 
     /**

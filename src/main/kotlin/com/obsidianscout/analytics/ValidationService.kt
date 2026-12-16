@@ -323,7 +323,7 @@ object ValidationService {
                 val resolvedKey = teamKeyByNumber[teamNumber] ?: "$progPrefix$teamNumber"
                 val teamRow = teamInfoMap[resolvedKey] ?: teamInfoMap["$progPrefix$teamNumber"]
                 val nickname = teamRow?.get(ApiTeams.nickname) ?: teamRow?.get(ApiTeams.name) ?: "Team $teamNumber"
-                val epa = teamRow?.get(ApiTeams.epa)
+                val epa = if (settings.statboticsAvailable) teamRow?.get(ApiTeams.epa) else null
                 val xP = teamRow?.get(ApiTeams.match13xP)
                 val opr = teamRow?.get(ApiTeams.opr)
 

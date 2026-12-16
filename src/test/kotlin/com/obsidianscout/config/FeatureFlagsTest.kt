@@ -133,4 +133,19 @@ class FeatureFlagsTest {
             overview.buckets[FeatureFlags.TEAM_CHAT]?.get("FTC:16091")
         )
     }
+
+    @Test
+    fun `statbotics defaults off and is on for everyone only when fully on`() {
+        assertFalse(FeatureFlags.statboticsOn(254, "FRC"))
+        assertFalse(FeatureFlags.isOnForEveryone(FeatureFlags.STATBOTICS))
+
+        FeatureFlags.update(FeatureFlags.STATBOTICS, FeatureFlagUpdateRequest(state = "teams", teams = listOf(FlagTeam(254, "FRC"))), "superadmin")
+        assertTrue(FeatureFlags.statboticsOn(254, "FRC"))
+        assertFalse(FeatureFlags.statboticsOn(1678, "FRC"))
+        assertFalse(FeatureFlags.isOnForEveryone(FeatureFlags.STATBOTICS))
+
+        FeatureFlags.update(FeatureFlags.STATBOTICS, FeatureFlagUpdateRequest(state = "on"), "superadmin")
+        assertTrue(FeatureFlags.statboticsOn(1678, "FRC"))
+        assertTrue(FeatureFlags.isOnForEveryone(FeatureFlags.STATBOTICS))
+    }
 }

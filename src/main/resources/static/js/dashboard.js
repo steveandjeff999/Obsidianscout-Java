@@ -379,13 +379,15 @@ function renderEventExternalLinks(settings, eventKey) {
         tbaLink.textContent = "The Blue Alliance ↗";
         container.appendChild(tbaLink);
 
-        const statboticsLink = document.createElement("a");
-        statboticsLink.className = "event-link-pill";
-        statboticsLink.href = `https://www.statbotics.io/event/${eventKey}`;
-        statboticsLink.target = "_blank";
-        statboticsLink.rel = "noopener noreferrer";
-        statboticsLink.textContent = "Statbotics EPA ↗";
-        container.appendChild(statboticsLink);
+        if (Obsidianscout.statboticsOn && Obsidianscout.statboticsOn()) {
+            const statboticsLink = document.createElement("a");
+            statboticsLink.className = "event-link-pill";
+            statboticsLink.href = `https://www.statbotics.io/event/${eventKey}`;
+            statboticsLink.target = "_blank";
+            statboticsLink.rel = "noopener noreferrer";
+            statboticsLink.textContent = "Statbotics EPA ↗";
+            container.appendChild(statboticsLink);
+        }
 
         const eventCode = eventKey.replace(/^\d{4}/, "");
         if (eventCode) {

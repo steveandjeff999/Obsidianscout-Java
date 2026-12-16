@@ -489,7 +489,7 @@
         <main class="main-content">
             <div class="card">
                 <h1 data-i18n="event_predictor.title">Event Match Predictor</h1>
-                <p class="notice" data-i18n="event_predictor.notice">Select an event to calculate and display predictions for all scheduled matches based on scouted data, Statbotics EPA, or TBA OPR.</p>
+                <p class="notice" data-i18n="event_predictor.notice">Select an event to calculate and display predictions for all scheduled matches based on scouted data and the outside stats your team has turned on.</p>
                 
                 <div class="filter-row">
                     <div class="field" style="min-width: 280px; margin-top: 0; flex: 1;">
@@ -503,7 +503,7 @@
                         <select id="datasource-select" class="select-wide">
                             <option value="all" data-i18n="predictor.all_3">All 3</option>
                             <option value="scouted" data-i18n="predictor.scouted_data">Scouted Data</option>
-                            <option value="epa" data-i18n="predictor.statbotics_epa">Statbotics EPA</option>
+                            <option class="needs-statbotics" value="epa" data-i18n="predictor.statbotics_epa">Statbotics EPA</option>
                             <option value="xP" data-i18n="alliance-selection.match13_xP">Match 13 xP</option>
                             <option value="opr" data-i18n="predictor.tba_opr">TBA OPR</option>
                         </select>
@@ -597,7 +597,7 @@
                                 </div>
 
                                 <!-- EPA comparison -->
-                                <div class="comp-bar-container" id="modal-epa-comparison">
+                                <div class="comp-bar-container needs-statbotics" id="modal-epa-comparison">
                                     <div class="comp-bar-label">
                                         <span style="color: #f87171;" id="modal-lbl-epa-red">Red: 0.0</span>
                                         <span style="font-weight: 700;" data-i18n="alliance-selection.statbotics_epa">Statbotics EPA</span>
@@ -671,7 +671,7 @@
                             <div class="winner-subtext" id="modal-spotlight-scouted-subtext">No data yet</div>
                         </div>
 
-                        <div class="winner-spotlight" id="modal-spotlight-epa-card">
+                        <div class="winner-spotlight needs-statbotics" id="modal-spotlight-epa-card">
                             <div class="winner-spotlight-title" data-i18n="predictor.epa_prediction">EPA Prediction</div>
                             <div class="winner-name" id="modal-spotlight-epa-winner">-</div>
                             <div class="winner-subtext" id="modal-spotlight-epa-subtext">No EPA data synced</div>

@@ -79,10 +79,12 @@ import {
     isSuperAdmin,
     canAccessAnalytics,
     hasFeature,
+    statboticsOn,
     wireLogout,
     resetCachesForUser
 } from './base/auth.js';
 import * as authModule from './base/auth.js';
+import { statboticsOn, initStatboticsVisibility } from './base/statbotics.js';
 const markLoginStatus = authModule.markLoginStatus || (() => {});
 
 import {
@@ -376,6 +378,8 @@ import {
 
 console.log("[CommonJS] Script initialized and loaded (Modular Architecture).");
 initErrorReporter();
+// Before the page's own scripts render, so Statbotics markup is already hidden or shown.
+initStatboticsVisibility();
 // Before any page script asks for data, so a first answer from the offline cache is noticed too.
 initStaleDataNotice();
 initLastUpdated();
@@ -466,6 +470,7 @@ window.Obsidianscout = {
     isSuperAdmin,
     canAccessAnalytics,
     hasFeature,
+    statboticsOn,
     ROLE_HIERARCHY,
     updateConnectionStatus,
     isServerOnline,
@@ -651,6 +656,7 @@ export {
     isSuperAdmin,
     canAccessAnalytics,
     hasFeature,
+    statboticsOn,
     ROLE_HIERARCHY,
     updateConnectionStatus,
     isServerOnline,

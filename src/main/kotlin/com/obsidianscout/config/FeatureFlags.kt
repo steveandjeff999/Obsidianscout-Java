@@ -94,6 +94,7 @@ object FeatureFlags {
     const val DEVICE_STATUS = "device_status"
     const val USER_DATA_EXPORT = "user_data_export"
     const val WIDGETS = "widgets"
+    const val STATBOTICS = "statbotics"
 
     val STATES = setOf("off", "teams", "percent", "on")
     private const val CACHE_MS = 30_000L
@@ -121,7 +122,12 @@ object FeatureFlags {
         KnownFlag(MATCH_CHECKLIST, "Pre-match drive-team checklist tool.", "on", "tools"),
         KnownFlag(DEVICE_STATUS, "Scout device low-battery and low-storage warnings.", "on", "scouting"),
         KnownFlag(USER_DATA_EXPORT, "Self-service and admin user data ZIP export.", "on", "admin"),
-        KnownFlag(WIDGETS, "Home-screen widget tokens and snapshots.", "on", "integrations")
+        KnownFlag(WIDGETS, "Home-screen widget tokens and snapshots.", "on", "integrations"),
+        KnownFlag(
+            STATBOTICS,
+            "Statbotics integration: EPA in predictions, rankings and validation, season EPA on team profiles, and Compare Events for FRC. Off while the Statbotics API is unavailable; a team's saved EPA switch is kept and applies again when this is on.",
+            "off", "integrations"
+        )
     )
 
     private data class Row(val state: String, val teams: List<FlagTeam>, val percent: Int, val updatedBy: String, val updatedAt: Instant)
@@ -174,6 +180,15 @@ object FeatureFlags {
         return if (row == null) evaluate(known.defaultState, emptyList(), 0, key, teamNumber, program)
         else evaluate(row.state, row.teams, row.percent, key, teamNumber, program)
     }
+
+    /** Whether [key] is "on" for every team, for pages shown to visitors who aren't signed in. */
+    fun isOnForEveryone(key: String): Boolean {
+        val known = KNOWN.firstOrNull { it.key == key } ?: return false
+        return (rows()[key]?.state ?: known.defaultState) == "on"
+    }
+
+    /** Whether Statbotics (and every EPA number from it) is on for this team. */
+    fun statboticsOn(teamNumber: Int, program: String): Boolean = isOn(STATBOTICS, teamNumber, program)
 
     /** Keys of every flag that is on for this team, for `/api/auth/me`. */
     fun enabledFor(teamNumber: Int, program: String): List<String> = KNOWN.map { it.key }.filter { isOn(it, teamNumber, program) }

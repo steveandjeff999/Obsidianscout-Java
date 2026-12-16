@@ -10,6 +10,7 @@ import { getDocGuide } from "./docs-guide.js";
 import { BUILDER_TOOLS } from "./builder.js";
 import { EXTRA_TOOLS } from "./tools-extra.js";
 import { DATA_TOOLS } from "./tools-data.js";
+import { statboticsOn } from "../../base/statbotics.js";
 import { evaluate, fmtTeamPage, metricOrDefault, r1, t, toTeamNumbers, unknownTeams } from "./shared.js";
 
 // ------------------------------------------------------------------ tools
@@ -27,6 +28,9 @@ function externalMetricTool(kind) {
         description: `${src.label} data (${src.source}) for one team or ranked for all teams. Returns a "metric not enabled" error if ${src.label} is disabled in admin settings.`,
         params: { team: `optional team number (omit to rank all teams by ${src.label})`, n: "how many teams when ranking", order: "desc or asc", chart: "true to include visual chart" },
         async run(ctx, args) {
+            if (kind === "epa" && !statboticsOn()) {
+                return { facts: { error: "EPA isn't available: Statbotics is turned off on this server." } };
+            }
             const flag = ctx.settings ? ctx.settings[src.setting] : undefined;
             const metric = ctx.metrics.find((m) => m.id === src.id);
             // Admin setting wins; if the server didn't expose it, fall back to whether data exists.
@@ -404,7 +408,8 @@ export const TOOLS = {
             const teleM = ctx.metrics.find((m) => m.id === "score_teleop");
             const endM = ctx.metrics.find((m) => m.id === "score_endgame");
             const totM = ctx.metrics.find((m) => m.id === "score_total") || { id: "score_total", label: "Scouted Total" };
-            const epaM = ctx.metrics.find((m) => m.id === "ext:epa");
+            const showEpa = statboticsOn();
+            const epaM = showEpa ? ctx.metrics.find((m) => m.id === "ext:epa") : undefined;
             const oprM = ctx.metrics.find((m) => m.id === "ext:opr");
             const xPM = ctx.metrics.find((m) => m.id === "ext:xP" || m.id === "ext:exp");
 
@@ -434,7 +439,7 @@ export const TOOLS = {
                 };
             });
 
-            const columns = ["#", t("ai.col.team", "Team"), "Scouted Matches", totM.label, "Auto", "Teleop", "Endgame", "EPA", "OPR", "xP"];
+            const columns = ["#", t("ai.col.team", "Team"), "Scouted Matches", totM.label, "Auto", "Teleop", "Endgame", ...(showEpa ? ["EPA"] : []), "OPR", "xP"];
             const tableRows = rowsData.map((r) => [
                 r.rank,
                 Data.teamLabel(ctx, r.team),
@@ -443,7 +448,7 @@ export const TOOLS = {
                 r.auto,
                 r.teleop,
                 r.endgame,
-                r.epa,
+                ...(showEpa ? [r.epa] : []),
                 r.opr,
                 r.xp
             ]);
@@ -455,15 +460,15 @@ export const TOOLS = {
                 "---",
                 "",
                 `## 📋 Team Performance & Cross-Metric Data Table`,
-                `| # | Team | Scouted N | Scouted Total | Auto | Teleop | Endgame | EPA | OPR | xP |`,
-                `| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |`,
-                ...rowsData.map((r) => `| **${r.rank}** | **${Data.teamLabel(ctx, r.team)}** | ${r.scouted_matches} | ${r.scouted_total} | ${r.auto} | ${r.teleop} | ${r.endgame} | ${r.epa} | ${r.opr} | ${r.xp} |`),
+                `| # | Team | Scouted N | Scouted Total | Auto | Teleop | Endgame |${showEpa ? " EPA |" : ""} OPR | xP |`,
+                `| :---: | :--- | :---: | :---: | :---: | :---: | :---: |${showEpa ? " :---: |" : ""} :---: | :---: |`,
+                ...rowsData.map((r) => `| **${r.rank}** | **${Data.teamLabel(ctx, r.team)}** | ${r.scouted_matches} | ${r.scouted_total} | ${r.auto} | ${r.teleop} | ${r.endgame} |${showEpa ? ` ${r.epa} |` : ""} ${r.opr} | ${r.xp} |`),
                 "",
                 "---",
                 "",
                 "### 🔍 Key Takeaways & Source Summary:",
                 `- **Scouted Match Data:** Locally logged reports from our scouting team.`,
-                `- **Statbotics EPA:** Expected Points Added contribution rating.`,
+                ...(showEpa ? [`- **Statbotics EPA:** Expected Points Added contribution rating.`] : []),
                 `- **TBA / FTC Scout OPR:** Offensive Power Rating.`,
                 `- **Match 13 xP:** Predictive statistical model expected scoring.`
             ].join("\n");
@@ -472,7 +477,7 @@ export const TOOLS = {
                 id: `team-matrix-${ctx.eventKey}`,
                 title: `Team Analytics Matrix (${ctx.eventKey.toUpperCase()})`,
                 type: "worksheet",
-                summary: `Comprehensive cross-metric comparison table of all ${rowsData.length} teams at ${ctx.eventKey.toUpperCase()} comparing Scouted data, EPA, OPR, and xP.`,
+                summary: `Comprehensive cross-metric comparison table of all ${rowsData.length} teams at ${ctx.eventKey.toUpperCase()} comparing Scouted data, ${showEpa ? "EPA, " : ""}OPR, and xP.`,
                 markdown: md
             };
 
@@ -499,9 +504,9 @@ export const TOOLS = {
                     total_teams: rowsData.length,
                     table_rows: rowsData.length,
                     sorted_by: sortMetric?.label || "Total points",
-                    leaders: { scouted_total: leader("scouted_total"), auto: leader("auto"), teleop: leader("teleop"), endgame: leader("endgame"), epa: leader("epa"), opr: leader("opr"), xp: leader("xp") },
+                    leaders: { scouted_total: leader("scouted_total"), auto: leader("auto"), teleop: leader("teleop"), endgame: leader("endgame"), ...(showEpa ? { epa: leader("epa") } : {}), opr: leader("opr"), xp: leader("xp") },
                     teams_without_scouting: rowsData.filter((r) => !r.scouted_matches).length,
-                    teams: rowsData.map((r) => ({ rank: r.rank, team: r.team, scouted: r.scouted_total, epa: r.epa, opr: r.opr, xp: r.xp }))
+                    teams: rowsData.map((r) => ({ rank: r.rank, team: r.team, scouted: r.scouted_total, ...(showEpa ? { epa: r.epa } : {}), opr: r.opr, xp: r.xp }))
                 },
                 table: {
                     columns,
@@ -1243,6 +1248,7 @@ export const TOOLS = {
         description: "List all assistant skills, chart capabilities, artifact generation abilities, and data query tools.",
         params: {},
         async run(ctx) {
+            const showEpa = statboticsOn();
             const md = [
                 `# 🧭 ObsidianScout AI Assistant Capabilities & Data Sources`,
                 `The Local AI Assistant runs 100% locally on your device with access to all event scouting data, match schedules, and analytics tools.`,
@@ -1251,13 +1257,13 @@ export const TOOLS = {
                 "",
                 "## 🗄️ Available Data Sources",
                 "- **Scouted Match Data:** Local scouting match reports (Total points, Auto, Teleop, Endgame, custom game counters, and qualitative notes).",
-                "- **Statbotics EPA (Expected Points Added):** Model-computed rating of expected scoring contribution per match.",
+                ...(showEpa ? ["- **Statbotics EPA (Expected Points Added):** Model-computed rating of expected scoring contribution per match."] : []),
                 "- **Match 13 xP (Expected Points):** Predictive statistical metric reflecting expected point generation.",
                 "- **TBA / FTC Scout OPR (Offensive Power Rating):** Traditional linear algebra offensive scoring power.",
                 "",
                 "## 📊 Charts & Visualizations",
                 "- **Match-by-Match Line Trends:** Multi-line progression across qualification matches (`metric_trend` / `match_by_match`).",
-                "- **2D Scatter Plots:** Two-metric correlation analysis (e.g., Total Points vs Auto, OPR vs EPA, xP vs Total) (`scatter`).",
+                "- **2D Scatter Plots:** Two-metric correlation analysis (e.g., Total Points vs Auto, OPR vs xP, xP vs Total) (`scatter`).",
                 "- **Phase Breakdown Stacked Bars:** Auto, Teleop, and Endgame phase contributions (`stacked_breakdown`).",
                 "- **Radar / Spider Charts:** Multi-axis robot skill profiling (`team_radar`).",
                 "- **Box Plot Distributions:** Score variance, spread, and match-to-match consistency (`score_distribution`).",
@@ -1277,7 +1283,7 @@ export const TOOLS = {
                 "- **Documentation Guide:** Site manuals, export instructions, and setup help (`read_docs`).",
                 "",
                 "## 🛠️ Custom Tables & Charts",
-                "- **Any table:** pick the teams, columns (any metric, max / min / std dev, matches scouted or played, official rank, record, or arithmetic like `EPA - xP`), filters, sorting and row limit (`make_table`).",
+                "- **Any table:** pick the teams, columns (any metric, max / min / std dev, matches scouted or played, official rank, record, or arithmetic like `OPR - xP`), filters, sorting and row limit (`make_table`).",
                 "- **Any chart:** bar, grouped, stacked, line, scatter, radar, box or pie, for any metrics and teams (`make_chart`).",
                 "- **Edit what is on screen:** \"remove OPR from that table\", \"only the top 10\", \"sort by xP\", \"add auto\", \"as a pie chart\".",
                 "",
@@ -1302,9 +1308,9 @@ export const TOOLS = {
                 facts: {
                     event: ctx.eventKey,
                     total_teams: ctx.stats.size,
-                    data_sources: ["Scouted Match Data", "Statbotics EPA", "Match 13 xP", "TBA / FTC Scout OPR"],
+                    data_sources: ["Scouted Match Data", ...(showEpa ? ["Statbotics EPA"] : []), "Match 13 xP", "TBA / FTC Scout OPR"],
                     metrics_available: ctx.metrics.map((m) => m.label).slice(0, 20),
-                    summary: "I can query 4 data sources (Scouted Data, Statbotics EPA, Match 13 xP, TBA/FTC OPR) and generate match-by-match trend lines, 2D scatter plots, phase stacked bars, radar charts, box plot distributions, alliance selection worksheets, match strategy briefs, team dossiers, Monte Carlo tournament projections, match schedules, team schedules, head-to-head records, consistency and recent-form rankings, alliance strength estimates, event-wide statistics, team percentiles, scout-note and pit-data search, scouting coverage checks, full team rosters, win predictions, and site manuals."
+                    summary: (showEpa ? "I can query 4 data sources (Scouted Data, Statbotics EPA, Match 13 xP, TBA/FTC OPR)" : "I can query 3 data sources (Scouted Data, Match 13 xP, TBA/FTC OPR)") + " and generate match-by-match trend lines, 2D scatter plots, phase stacked bars, radar charts, box plot distributions, alliance selection worksheets, match strategy briefs, team dossiers, Monte Carlo tournament projections, match schedules, team schedules, head-to-head records, consistency and recent-form rankings, alliance strength estimates, event-wide statistics, team percentiles, scout-note and pit-data search, scouting coverage checks, full team rosters, win predictions, and site manuals."
                 },
                 artifact,
                 markdown: md
@@ -1366,6 +1372,7 @@ export const TOOLS = {
         description: "List all teams registered at the event with team numbers, team names, location (city/state), scouted matches count, EPA, and xP.",
         params: { order_by: "team_number, rank, epa, or xp" },
         async run(ctx, args) {
+            const showEpa = statboticsOn();
             const teamList = Array.from(ctx.teams.values()).map((tm) => {
                 const s = ctx.stats.get(tm.teamNumber);
                 return {
@@ -1375,14 +1382,14 @@ export const TOOLS = {
                     state: tm.state || tm.stateProv || "",
                     country: tm.country || "",
                     matches_scouted: s ? s.matchesScouted : 0,
-                    epa: tm.epa ?? (s && s.metrics["ext:epa"] ? s.metrics["ext:epa"].avg : null),
+                    epa: showEpa ? (tm.epa ?? (s && s.metrics["ext:epa"] ? s.metrics["ext:epa"].avg : null)) : null,
                     xp: tm.xP ?? tm.exp ?? tm.match13xP ?? tm.match13Exp ?? (s && (s.metrics["ext:xP"] || s.metrics["ext:exp"]) ? (s.metrics["ext:xP"] || s.metrics["ext:exp"]).avg : null),
                     rank: tm.rank ?? (s ? s.rank : null)
                 };
             });
             if (args.order_by === "rank") {
                 teamList.sort((a, b) => (a.rank || 999) - (b.rank || 999));
-            } else if (args.order_by === "epa") {
+            } else if (args.order_by === "epa" && showEpa) {
                 teamList.sort((a, b) => (b.epa || 0) - (a.epa || 0));
             } else if (args.order_by === "xp") {
                 teamList.sort((a, b) => (b.xp || 0) - (a.xp || 0));
@@ -1403,13 +1410,13 @@ export const TOOLS = {
                     }))
                 },
                 table: {
-                    columns: ["#", t("ai.col.team", "Team"), t("teams.location", "Location"), t("teams.scouted", "Scouted"), "EPA", "xP"],
+                    columns: ["#", t("ai.col.team", "Team"), t("teams.location", "Location"), t("teams.scouted", "Scouted"), ...(showEpa ? ["EPA"] : []), "xP"],
                     rows: teamList.map((t) => [
                         t.team,
                         t.name ? `${t.team} (${t.name})` : String(t.team),
                         [t.city, t.state].filter(Boolean).join(", ") || "-",
                         t.matches_scouted,
-                        t.epa !== null ? r1(t.epa) : "-",
+                        ...(showEpa ? [t.epa !== null ? r1(t.epa) : "-"] : []),
                         t.xp !== null ? r1(t.xp) : "-"
                     ])
                 }

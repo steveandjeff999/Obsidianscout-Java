@@ -54,3 +54,8 @@
 /* 6. Utilities & Animations */
 @import url('./utilities/helpers.css');
 @import url('./utilities/animations.css');
+
+/* Statbotics feature flag (config/FeatureFlags.kt "statbotics"): js/base/statbotics.js adds .statbotics-on to <html>
+   when it is on. Until then, anything that needs Statbotics stays hidden and its neutral stand-in shows. */
+html:not(.statbotics-on) .needs-statbotics { display: none !important; }
+html.statbotics-on .without-statbotics { display: none !important; }

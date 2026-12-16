@@ -736,6 +736,7 @@ object IntegrationService {
     fun listTeams(eventKey: String, session: UserSession): List<TeamRecord> {
         return readTransaction {
             val isFtcSession = session.program.equals("FTC", ignoreCase = true)
+            val statboticsOn = com.obsidianscout.config.FeatureFlags.statboticsOn(session.teamNumber, session.program)
             val allTeamRows = TeamCacheOverrideService.teamRows(eventKey, session.teamNumber, session.program)
             val bbotMappings = getBBotMappings(eventKey, cachedTeams = allTeamRows)
             val placeholderToBBot = bbotMappings.associate { it.placeholderKey.lowercase().trim() to it.bbotKey }
@@ -812,7 +813,7 @@ object IntegrationService {
                     state = row[ApiTeams.state],
                     country = row[ApiTeams.country],
                     opr = row[ApiTeams.opr],
-                    epa = row[ApiTeams.epa],
+                    epa = if (statboticsOn) row[ApiTeams.epa] else null,
                     xP = row[ApiTeams.match13xP],
                     averagePoints = avgScore
                 )
@@ -1807,6 +1808,7 @@ object IntegrationService {
     }
 
     private suspend fun fetchStatboticsEpas(settings: ApiSettings, eventKey: String): Map<String, Double> {
+        if (!settings.statboticsAvailable) return emptyMap()
         val cleanBaseUrl = try {
             validateExternalApiBaseUrl(settings.statboticsBaseUrl, "https://api.statbotics.io", stripSuffix = "/v3", resolveDns = true)
         } catch (error: Exception) {
@@ -1852,6 +1854,8 @@ object IntegrationService {
      * throws [ApiSourceException] for an unsafe base URL or any other failure.
      */
     internal suspend fun statboticsGet(settings: ApiSettings, pathAndQuery: String): JsonElement? {
+        // Statbotics flagged off (FeatureFlags.STATBOTICS): answer as if it had nothing.
+        if (!settings.statboticsAvailable) return null
         val baseUrl = try {
             validateExternalApiBaseUrl(settings.statboticsBaseUrl, "https://api.statbotics.io", stripSuffix = "/v3", resolveDns = true)
         } catch (error: Exception) {
@@ -1964,7 +1968,7 @@ object IntegrationService {
                 SyncScheduler.triggerBackgroundHistorySync(settings, normalizedKey)
             }
             
-            return Pair(oprsMap, epaHistoryList)
+            return Pair(oprsMap, if (settings.statboticsAvailable) epaHistoryList else emptyList())
         } else {
             // No cache at all. Trigger background refresh and return empty/defaults
             SyncScheduler.triggerBackgroundHistorySync(settings, normalizedKey)
@@ -2024,7 +2028,7 @@ object IntegrationService {
 
             return StatsHistoryResponse(
                 oprs = oprsMap,
-                epaHistory = epaHistoryList,
+                epaHistory = if (settings.statboticsAvailable) epaHistoryList else emptyList(),
                 match13History = match13HistoryList
             )
         } else {
@@ -2313,6 +2317,7 @@ object IntegrationService {
 
     /** Null when Statbotics failed, so the stored history is kept. */
     private suspend fun fetchStatboticsMatchEpaHistory(settings: ApiSettings, eventKey: String): List<JsonElement>? {
+        if (!settings.statboticsAvailable) return null
         val cleanBaseUrl = try {
             validateExternalApiBaseUrl(settings.statboticsBaseUrl, "https://api.statbotics.io", stripSuffix = "/v3", resolveDns = true)
         } catch (error: Exception) {
@@ -2713,6 +2718,9 @@ object IntegrationService {
                 }
             }
             "statbotics" -> {
+                if (!currentSettings.statboticsAvailable) {
+                    return com.obsidianscout.routes.TestApiResponse(false, "Statbotics is turned off on this server.")
+                }
                 val rawUrl = request.statboticsBaseUrl?.trim() ?: currentSettings.statboticsBaseUrl
                 val cleanBaseUrl = try {
                     validateExternalApiBaseUrl(rawUrl, "https://api.statbotics.io", stripSuffix = "/v3", resolveDns = true)

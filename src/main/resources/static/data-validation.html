@@ -405,7 +405,7 @@
         <main class="main-content">
             <div class="card">
                 <h1>Data Validation & Anomaly Detection</h1>
-                <p class="notice">Compare local scouting records against official Statbotics EPA, Match 13 xP, and TBA OPR stats, and validate match scores against the sum of scouting records per alliance to detect anomalies and incomplete scouting.</p>
+                <p class="notice">Compare local scouting records against the outside stats your team has turned on, and validate match scores against the sum of scouting records per alliance to detect anomalies and incomplete scouting.</p>
 
                 <div class="filter-row">
                     <div class="field" style="min-width: 260px; margin-top: 0; flex: 1;">
@@ -470,9 +470,9 @@
                         <span class="metric-subtext">Score delta &ge; threshold</span>
                     </div>
                     <div class="metric-card">
-                        <span class="metric-title">Team EPA/xP/OPR Alerts</span>
+                        <span class="metric-title">Team Stat Alerts</span>
                         <span class="metric-value" id="kpi-team-anomalies" style="color: #60a5fa;">-</span>
-                        <span class="metric-subtext">Scouted vs EPA/xP/OPR delta</span>
+                        <span class="metric-subtext">Scouted vs outside stats delta</span>
                     </div>
                 </div>
             </div>
@@ -494,7 +494,7 @@
                 <!-- Navigation Tabs -->
                 <div class="tab-row">
                     <button type="button" class="tab active" data-tab="matches-view">Match & Alliance Score Validation</button>
-                    <button type="button" class="tab" data-tab="teams-view">Team EPA / xP / OPR Comparison</button>
+                    <button type="button" class="tab" data-tab="teams-view">Team Stats Comparison</button>
                     <button type="button" class="tab" data-tab="disagreements-view" data-i18n="dv.disagreements_tab">Scout Disagreements</button>
                 </div>
 
@@ -539,12 +539,12 @@
                     <div id="dis-list"></div>
                 </div>
 
-                <!-- Tab 2: Team EPA / OPR View -->
+                <!-- Tab 2: Team outside stats view -->
                 <div id="tab-teams-view" class="hidden">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
                         <div>
-                            <h2 style="margin: 0;">Team Scouting Average vs EPA, xP & OPR</h2>
-                            <p class="notice" style="margin-top: 4px; font-size: 0.85rem;">Compares local scouted average score with official Statbotics EPA, Match 13 xP, and TBA OPR to detect significant performance deviations and discrepancies.</p>
+                            <h2 style="margin: 0;">Team Scouting Average vs Outside Stats</h2>
+                            <p class="notice" style="margin-top: 4px; font-size: 0.85rem;">Compares the local scouted average score with the outside stats your team has turned on to detect significant performance deviations and discrepancies.</p>
                         </div>
                         <span id="teams-count-badge" class="badge">0 teams</span>
                     </div>

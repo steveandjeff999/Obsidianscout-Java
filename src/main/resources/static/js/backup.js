@@ -420,7 +420,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             items.push({ name: "API Events (TBA)", imported: report.apiEventsImported, skipped: report.apiEventsSkipped, action: "Created/Updated" });
             items.push({ name: "API Teams (TBA)", imported: report.apiTeamsImported, skipped: report.apiTeamsSkipped, action: "Created/Updated" });
             items.push({ name: "API Matches (TBA)", imported: report.apiMatchesImported, skipped: report.apiMatchesSkipped, action: "Created/Updated" });
-            items.push({ name: "EPA/OPR History Cache", imported: report.epaOprHistoryCacheImported, skipped: report.epaOprHistoryCacheSkipped, action: "Created/Updated" });
+            items.push({ name: "Stats History Cache", imported: report.epaOprHistoryCacheImported, skipped: report.epaOprHistoryCacheSkipped, action: "Created/Updated" });
             items.push({ name: "Alliance Selections", imported: report.allianceSelectionsImported, skipped: report.allianceSelectionsSkipped, action: "Created/Updated" });
             items.push({ name: "Push Subscriptions", imported: report.pushSubscriptionsImported, skipped: report.pushSubscriptionsSkipped, action: "Created" });
             items.push({ name: "User Chat Last Reads", imported: report.chatLastReadsImported, skipped: report.chatLastReadsSkipped, action: "Created/Updated" });

@@ -145,6 +145,7 @@ const ASSETS = [
     '/js/components/canvas-form.js',
     '/js/components/match-video.js',
     '/js/base/public-mode.js',
+    '/js/base/statbotics.js',
     '/js/utilities/wake-lock.js',
     '/js/components/tour-wizard.js',
     '/js/services/offline-sync.js',

@@ -236,7 +236,7 @@ export const EXTRA_TOOLS = {
             const facts = {
                 alliance, alliance_expected_total: sum(alliance, "expected_points"),
                 alliance_by_phase: Object.fromEntries(phases.map((m) => [m.label, sum(alliance, m.label)])),
-                basis: `${total.label} averages (EPA or xP when a team has no scouting)`
+                basis: `${total.label} averages (outside stats when a team has no scouting)`
             };
             if (phases.length) {
                 const weakest = phases.slice().sort((a, b) => facts.alliance_by_phase[a.label] - facts.alliance_by_phase[b.label])[0];

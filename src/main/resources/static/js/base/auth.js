@@ -7,6 +7,7 @@ import { safeGetItem, safeSetItem, safeRemoveItem } from './storage.js';
 import { request, getCachedData } from './http.js';
 import { clearAllHttpCaches } from './idb-cache.js';
 import { isPublicMode, makePublicUser } from './public-mode.js';
+import { refreshStatboticsVisibility } from './statbotics.js';
 
 const STATUS_TTL_MS = 5000;
 let _statusPromise = null;
@@ -116,6 +117,7 @@ export async function getMe() {
         const user = result ? (result.user || result) : null;
         if (user) {
             markLoginStatus(true);
+            refreshStatboticsVisibility();
         }
         return user;
     } catch (error) {

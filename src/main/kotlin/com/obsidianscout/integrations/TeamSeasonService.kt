@@ -378,7 +378,7 @@ object TeamSeasonService {
     private suspend fun loadExternal(settings: ApiSettings, program: String, teamNumber: Int, year: Int, limiterKey: String): ExternalSeason {
         val keyTag = ConditionalHttpCache.credentialTag(
             listOf(settings.apiKeys.tbaKey, settings.apiKeys.firstUsername, settings.apiKeys.firstKey, settings.apiKeys.match13Key,
-                settings.statboticsBaseUrl, settings.useMatch13xP.toString()).joinToString("|")
+                settings.statboticsBaseUrl, settings.useMatch13xP.toString(), settings.statboticsAvailable.toString()).joinToString("|")
         )
         val cacheKey = "$program|$teamNumber|$year|$keyTag"
         cache[cacheKey]?.takeIf { Instant.now().isBefore(it.expiresAt) }?.let { return it.data }
@@ -454,7 +454,12 @@ object TeamSeasonService {
                 fetchTba(settings, teamNumber, year)
             }
         }
-        val statboticsDeferred = async { runSource("statbotics") { fetchStatbotics(settings, teamNumber, year) } }
+        val statboticsDeferred = async {
+            runSource("statbotics") {
+                if (!settings.statboticsAvailable) throw SourceSkipped("disabled")
+                fetchStatbotics(settings, teamNumber, year)
+            }
+        }
         val match13Deferred = async {
             runSource("match13") {
                 if (settings.apiKeys.match13Key.isBlank()) throw SourceSkipped("no_key")
@@ -476,7 +481,8 @@ object TeamSeasonService {
         val statbotics = statboticsDeferred.await()
         val match13 = match13Deferred.await()
         // Order is merge priority: official results first, then Statbotics' copy of them, then ratings.
-        val ordered = listOf(tba, first, statbotics, match13)
+        // With Statbotics flagged off it isn't listed at all, not even as skipped.
+        val ordered = if (settings.statboticsAvailable) listOf(tba, first, statbotics, match13) else listOf(tba, first, match13)
         ExternalSeason(ordered.mapNotNull { it.second }, ordered.map { it.first })
     }
 

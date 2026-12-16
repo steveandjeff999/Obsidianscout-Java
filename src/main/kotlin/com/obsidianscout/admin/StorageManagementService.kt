@@ -293,7 +293,7 @@ object StorageManagementService {
         val categories = listOf(
             StorageCategoryBreakdown(
                 category = "API Event Caches",
-                description = "Events, match schedules, teams & Statbotics EPA/OPR history synced from external APIs. Safe to clear; will re-sync on demand.",
+                description = "Events, match schedules, teams and rating history synced from external APIs. Safe to clear; will re-sync on demand.",
                 isApiCache = true,
                 recordCount = totalApiRecords,
                 estimatedBytes = totalApiBytes

@@ -1265,7 +1265,7 @@ async function generateGraphs(state) {
         selectedGraphTypes.forEach((graphType) => {
             if (state.is3D && window.Obsidian3DGraph) {
                 if (state.datasource === "opr") {
-                    const card = createGraphCard(`3D ${graphType}`, null, "3D X/Y/Z axes require multiple distinct metrics. OPR is a single number per team. Switch Data Source to Scouted Data, Statbotics EPA, Match 13 xP, or All Sources.");
+                    const card = createGraphCard(`3D ${graphType}`, null, "3D X/Y/Z axes require multiple distinct metrics. OPR is a single number per team. Switch Data Source to another source.");
                     output.appendChild(card);
                     return;
                 }

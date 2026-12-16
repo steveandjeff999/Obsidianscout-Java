@@ -31,13 +31,21 @@ class ApiKeyTestEndpointTest {
         }
         Database.connect("jdbc:sqlite:${testDbFile.absolutePath}", driver = "org.sqlite.JDBC")
         transaction {
-            SchemaUtils.create(AppSettings)
+            SchemaUtils.create(AppSettings, com.obsidianscout.db.FeatureFlagsTable)
         }
         SettingsService.ensureDefaultSettings()
+        // These tests exercise Statbotics, which is behind a feature flag that defaults to off.
+        com.obsidianscout.config.FeatureFlags.update(
+            com.obsidianscout.config.FeatureFlags.STATBOTICS,
+            com.obsidianscout.config.FeatureFlagUpdateRequest(state = "on"),
+            "test"
+        )
+        com.obsidianscout.scouting.AllianceService.clearEffectiveSettingsCache()
     }
 
     @AfterTest
     fun tearDown() {
+        com.obsidianscout.config.FeatureFlags.clearCache()
         if (testDbFile.exists()) {
             testDbFile.delete()
         }
@@ -100,6 +108,38 @@ class ApiKeyTestEndpointTest {
         val request = TestApiRequest(api = "statbotics", statboticsBaseUrl = "https://api.statbotics.io")
         val result = IntegrationService.testApiKey(session, request)
         assertTrue(result.message.contains("Statbotics API"), "Message should mention Statbotics API: ${result.message}")
+    }
+
+    @Test
+    fun statboticsFlagOffBlocksTestAndHidesEpaButKeepsSavedChoice() = runBlocking {
+        val session = UserSession(userId = "admin-1", username = "admin", teamNumber = 100, program = "FRC", role = UserRole.ADMIN)
+        SettingsService.updateSettings(100, SettingsService.getSettingsRaw(100, "FRC").copy(program = "FRC", useStatboticsEpa = true))
+
+        com.obsidianscout.config.FeatureFlags.update(
+            com.obsidianscout.config.FeatureFlags.STATBOTICS,
+            com.obsidianscout.config.FeatureFlagUpdateRequest(state = "off"),
+            "test"
+        )
+        val off = SettingsService.getSettings(100, "FRC")
+        assertFalse(off.useStatboticsEpa)
+        assertFalse(off.statboticsAvailable)
+        val result = IntegrationService.testApiKey(session, TestApiRequest(api = "statbotics", statboticsBaseUrl = "https://api.statbotics.io"))
+        assertFalse(result.success)
+        assertTrue(result.message.contains("turned off"), result.message)
+        assertEquals(null, IntegrationService.statboticsGet(off, "team_year/254/2026"))
+
+        // A save while the flag is off (the form can't show the switch) keeps the stored choice.
+        SettingsService.updateSettings(100, off.copy(timezone = "America/Chicago"))
+
+        com.obsidianscout.config.FeatureFlags.update(
+            com.obsidianscout.config.FeatureFlags.STATBOTICS,
+            com.obsidianscout.config.FeatureFlagUpdateRequest(state = "on"),
+            "test"
+        )
+        val on = SettingsService.getSettings(100, "FRC")
+        assertTrue(on.useStatboticsEpa)
+        assertTrue(on.statboticsAvailable)
+        assertEquals("America/Chicago", on.timezone)
     }
 
     @Test

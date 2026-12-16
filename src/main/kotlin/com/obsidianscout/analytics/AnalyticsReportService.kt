@@ -335,6 +335,7 @@ object AnalyticsReportService {
         eventKeyFilter: String? = null,
         includePrescout: Boolean = true
     ): AnalyticsDatasetResponse {
+        val statboticsOn = com.obsidianscout.config.FeatureFlags.statboticsOn(session.teamNumber, session.program)
         val matchConfig = ConfigService.getConfig(session.teamNumber, session.program)
         val pitConfig = ConfigService.getPitConfig(session.teamNumber, session.program)
         val qualConfig = ConfigService.getQualitativeConfig(session.teamNumber, session.program)
@@ -372,7 +373,7 @@ object AnalyticsReportService {
                     city = row[ApiTeams.city],
                     state = row[ApiTeams.state],
                     opr = row[ApiTeams.opr],
-                    epa = row[ApiTeams.epa],
+                    epa = if (statboticsOn) row[ApiTeams.epa] else null,
                     xP = row[ApiTeams.match13xP]
                 )
             }.distinctBy { it.teamNumber }
@@ -428,7 +429,7 @@ object AnalyticsReportService {
         fields.add(FieldMetadata("calc_teleop_score", "Teleop Score", "number", "calculated", "Phase Scores"))
         fields.add(FieldMetadata("calc_endgame_score", "Endgame Score", "number", "calculated", "Phase Scores"))
         if (!isFtc) {
-            fields.add(FieldMetadata("statbotics_epa", "EPA", "number", "calculated", "Statistics"))
+            if (statboticsOn) fields.add(FieldMetadata("statbotics_epa", "EPA", "number", "calculated", "Statistics"))
             fields.add(FieldMetadata("match13_xP", "xP", "number", "calculated", "Statistics"))
         }
         fields.add(FieldMetadata("tba_opr", if (isFtc) "FTC Scout OPR" else "OPR", "number", "calculated", "Statistics"))
@@ -488,7 +489,7 @@ object AnalyticsReportService {
                 put("calc_auto_score", autoScore)
                 put("calc_teleop_score", teleopScore)
                 put("calc_endgame_score", endgameScore)
-                put("statbotics_epa", teamEpaMap[tNum] ?: 0.0)
+                if (statboticsOn) put("statbotics_epa", teamEpaMap[tNum] ?: 0.0)
                 put("match13_xP", teamxPMap[tNum] ?: 0.0)
                 put("tba_opr", teamOprMap[tNum] ?: 0.0)
                 put("hasDiscrepancy", entry.hasDiscrepancy)

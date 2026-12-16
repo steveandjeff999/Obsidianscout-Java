@@ -95,8 +95,10 @@ object ApiCompat {
      * 4: `timer` scouting field type (number of seconds, with a `mode`), the optional canvas `layout` on the match
      * config, and match `videos`. Apps below app level 2 show a timer as a text box and drop `layout` and the
      * timer `mode` when they save a config, so they get the update warning.
+     * 5: `statbotics` feature flag in `/api/auth/me` `features` (and `statbotics` on `/api/auth/status`). Apps from
+     * app level 3 show EPA and Statbotics settings only while it is listed; with the flag off the server sends no EPA.
      */
-    const val API_LEVEL = 4
+    const val API_LEVEL = 5
     /** 2: app knows the `timer` field type and keeps the config's canvas `layout` when it saves. */
     const val MIN_APP_API_LEVEL = 2
 }
@@ -111,7 +113,9 @@ data class VersionResponse(
 
 @Serializable
 data class LoginStatusResponse(
-    val loggedIn: Boolean
+    val loggedIn: Boolean,
+    /** Whether Statbotics (EPA) is on: for the signed-in team, else whether it is on for everyone. */
+    val statbotics: Boolean = false
 )
 
 @Serializable

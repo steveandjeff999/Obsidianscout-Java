@@ -51,7 +51,7 @@
         stats_sources: ["Prediction sources", {
             ok: "{sources} turned on.",
             warn: "A stats source is turned on but has no {missing} key, so its numbers will be empty.",
-            info: "No EPA, xP or OPR source is turned on. Predictions will use scouting data only."
+            info: "No outside stats source is turned on. Predictions will use scouting data only."
         }],
         match_config: ["Match scouting form", {
             ok: "{fields} fields, {scoring} of them score points.",

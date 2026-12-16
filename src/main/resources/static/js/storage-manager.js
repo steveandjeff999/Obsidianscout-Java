@@ -332,7 +332,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const name = btn.dataset.name || key;
             openSafeCacheModal({
                 title: "Clear API Event Cache",
-                desc: `Are you sure you want to clear the cached match schedules, team rosters, and EPA stats for <strong>${escapeHtml(name)}</strong> (<code>${escapeHtml(key)}</code>)?`,
+                desc: `Are you sure you want to clear the cached match schedules, team rosters, and synced stats for <strong>${escapeHtml(name)}</strong> (<code>${escapeHtml(key)}</code>)?`,
                 onConfirm: async () => {
                     return Obsidianscout.request("/api/admin/storage/cache/clear-event", {
                         method: "POST",
@@ -389,7 +389,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         btnClearAllApi.addEventListener("click", () => {
             openSafeCacheModal({
                 title: "Clear ALL API Event Caches",
-                desc: "Are you sure you want to clear <strong>all cached events, match schedules, teams, and Statbotics EPA history</strong> across all seasons?",
+                desc: "Are you sure you want to clear <strong>all cached events, match schedules, teams, and synced stats history</strong> across all seasons?",
                 onConfirm: async () => {
                     return Obsidianscout.request("/api/admin/storage/cache/clear-all", {
                         method: "POST",

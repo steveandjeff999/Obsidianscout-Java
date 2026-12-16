@@ -160,7 +160,7 @@ export function getDocGuide(rawQuery = "") {
         keySteps: [
             "1. Live Match Scouting (/scout, /qual-scout): Record robot auto/teleop/endgame cycles.",
             "2. Pit Scouting (/pit-scout): Robot dimensions, drive specs, and mechanism photos.",
-            "3. Analytics & Graphs (/graphs, /predictor, /rankings): Multi-metric scatter plots, EPA/xP trends, and Monte Carlo win simulations.",
+            "3. Analytics & Graphs (/graphs, /predictor, /rankings): Multi-metric scatter plots, xP and OPR trends, and Monte Carlo win simulations.",
             "4. Match Planning & Alliances (/match-planning, /alliances): Pre-match game plans and alliance selection pick lists.",
             "5. Local AI Assistant: 100% on-device private LLM for voice/text scouting intelligence and automated visual chart creation."
         ],
