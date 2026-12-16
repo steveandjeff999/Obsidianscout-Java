@@ -892,7 +892,7 @@ fun Application.module(appConfig: AppConfig) {
         }
     }
 
-    environment.monitor.subscribe(ApplicationStopped) {
+    monitor.subscribe(ApplicationStopped) {
         com.obsidianscout.auth.SessionCleanupScheduler.stop()
         com.obsidianscout.cache.RedisClusterCoordinator.stop()
         com.obsidianscout.slack.SlackSocketSupervisor.stop()

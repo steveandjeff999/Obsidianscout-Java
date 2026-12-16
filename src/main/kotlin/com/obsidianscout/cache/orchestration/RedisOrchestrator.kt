@@ -253,7 +253,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
     fun promoteToMaster(tailscaleIp: String, maxMemoryBytes: Long, password: String) {
         log.info("[RedisOrchestrator] Promoting running replica on port {} to Master (REPLICAOF NO ONE)...", activePort)
         try {
-            Jedis("127.0.0.1", activePort).use { jedis ->
+            com.obsidianscout.cache.directJedis("127.0.0.1", activePort).use { jedis ->
                 if (password.isNotBlank()) jedis.auth(password)
                 jedis.replicaofNoOne()
                 jedis.configSet("maxmemory", maxMemoryBytes.toString())
@@ -400,7 +400,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
     fun isRedisReachable(ip: String, port: Int, password: String): Boolean {
         if (ip == "127.0.0.1") return false
         return runCatching {
-            Jedis(ip, port, 500).use { jedis ->
+            com.obsidianscout.cache.directJedis(ip, port, 500).use { jedis ->
                 if (password.isNotBlank()) jedis.auth(password)
                 jedis.ping() == "PONG"
             }
@@ -414,7 +414,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
     private fun isExistingRedisUsable(port: Int, password: String): Boolean {
         // 1. Try ping with password
         val pingWithPass = runCatching {
-            Jedis("127.0.0.1", port, 500).use { jedis ->
+            com.obsidianscout.cache.directJedis("127.0.0.1", port, 500).use { jedis ->
                 if (password.isNotBlank()) jedis.auth(password)
                 jedis.ping() == "PONG"
             }
@@ -423,7 +423,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
 
         // 2. Try ping without password; if successful and unsecured, configure password
         val pingNoPass = runCatching {
-            Jedis("127.0.0.1", port, 500).use { jedis ->
+            com.obsidianscout.cache.directJedis("127.0.0.1", port, 500).use { jedis ->
                 if (jedis.ping() == "PONG") {
                     if (password.isNotBlank()) {
                         jedis.configSet("requirepass", password)

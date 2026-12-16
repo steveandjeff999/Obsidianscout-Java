@@ -29,7 +29,7 @@ object RedisPubSubListener {
         listenerThread = Thread({
             while (!Thread.currentThread().isInterrupted) {
                 try {
-                    val client = Jedis(host, port, 5000)
+                    val client = directJedis(host, port, 5000)
                     if (!password.isNullOrBlank()) {
                         client.auth(password)
                     }

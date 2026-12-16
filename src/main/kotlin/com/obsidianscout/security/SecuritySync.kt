@@ -21,7 +21,7 @@ internal object SecuritySync {
 
     fun publish(kind: String) {
         if (!RedisClusterCoordinator.isReady) return
-        runCatching { RedisClusterCoordinator.getJedis().use { it.publish(RedisPubSubListener.INVALIDATION_CHANNEL, PREFIX + kind) } }
+        runCatching { RedisClusterCoordinator.withRedis { it.publish(RedisPubSubListener.INVALIDATION_CHANNEL, PREFIX + kind) } }
     }
 
     @Synchronized

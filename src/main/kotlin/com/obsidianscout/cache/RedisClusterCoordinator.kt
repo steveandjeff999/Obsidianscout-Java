@@ -9,9 +9,11 @@ import com.obsidianscout.integrations.ClusterLease
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
+import redis.clients.jedis.ConnectionPoolConfig
+import redis.clients.jedis.DefaultJedisClientConfig
 import redis.clients.jedis.Jedis
-import redis.clients.jedis.JedisPool
-import redis.clients.jedis.JedisPoolConfig
+import redis.clients.jedis.RedisClient
+import redis.clients.jedis.UnifiedJedis
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
@@ -51,7 +53,7 @@ object RedisClusterCoordinator {
     }
     @Volatile var activeEndpoint: String? = null; private set // Format: "hostIp:port"
     @Volatile private var localPort: Int = DEFAULT_PORT
-    @Volatile private var jedisPool: JedisPool? = null
+    @Volatile private var jedisPool: RedisClient? = null
     @Volatile private var lastRenewalTimestampMs: Long = 0L
     @Volatile private var warnedNoTailnet: Boolean = false
     @Volatile private var loopJob: Job? = null
@@ -396,7 +398,7 @@ object RedisClusterCoordinator {
     }
 
     private fun updatePool(host: String, port: Int) {
-        val poolConfig = JedisPoolConfig().apply {
+        val poolConfig = ConnectionPoolConfig().apply {
             maxTotal = 64
             maxIdle = 16
             minIdle = 4
@@ -405,11 +407,15 @@ object RedisClusterCoordinator {
         }
         val oldPool = jedisPool
         val password = getEffectivePassword().ifBlank { null }
-        jedisPool = if (password != null) {
-            JedisPool(poolConfig, host, port, 2000, password)
-        } else {
-            JedisPool(poolConfig, host, port, 2000)
-        }
+        val clientConfig = DefaultJedisClientConfig.builder()
+            .timeoutMillis(2000)
+            .apply { if (password != null) password(password) }
+            .build()
+        jedisPool = RedisClient.builder()
+            .hostAndPort(host, port)
+            .clientConfig(clientConfig)
+            .poolConfig(poolConfig)
+            .build()
 
         if (oldPool != null) {
             scope.launch(Dispatchers.IO) {
@@ -420,7 +426,7 @@ object RedisClusterCoordinator {
 
     private fun verifyConnection() {
         try {
-            getJedis().use { jedis ->
+            withRedis { jedis ->
                 val pong = jedis.ping()
                 isReady = (pong == "PONG")
             }
@@ -430,8 +436,13 @@ object RedisClusterCoordinator {
         }
     }
 
-    fun getJedis(): Jedis {
-        return jedisPool?.resource ?: throw IllegalStateException("JedisPool not ready or Redis host unreachable")
+    /**
+     * Runs [block] against the shared pooled client. The client borrows and returns a connection per command,
+     * so callers must not close it.
+     */
+    fun <T> withRedis(block: (UnifiedJedis) -> T): T {
+        val client = jedisPool ?: throw IllegalStateException("Redis client not ready or Redis host unreachable")
+        return block(client)
     }
 
     /**
@@ -475,3 +486,13 @@ object RedisClusterCoordinator {
         isReady = false
     }
 }
+
+/**
+ * A single direct connection (no pool) for probes, admin commands and pub/sub. Jedis 8 warns on every plain
+ * `Jedis(host, port)` because that class can't negotiate RESP3, so the server's default protocol is set explicitly.
+ */
+internal fun directJedis(host: String, port: Int, timeoutMs: Int = 2000): Jedis =
+    Jedis(
+        redis.clients.jedis.HostAndPort(host, port),
+        DefaultJedisClientConfig.builder().timeoutMillis(timeoutMs).serverDefaultProtocol().build()
+    )

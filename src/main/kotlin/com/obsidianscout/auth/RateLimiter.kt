@@ -114,10 +114,10 @@ object LoginRateLimiter {
     }
 
     /** Runs [block] against Redis when it's up; null when it isn't or the call fails, and the local counts decide. */
-    private fun <T> withRedis(block: (redis.clients.jedis.Jedis) -> T): T? {
+    private fun <T> withRedis(block: (redis.clients.jedis.UnifiedJedis) -> T): T? {
         if (!com.obsidianscout.cache.RedisClusterCoordinator.isReady) return null
         return try {
-            com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use(block)
+            com.obsidianscout.cache.RedisClusterCoordinator.withRedis(block)
         } catch (e: Exception) {
             log.debug("[LoginRateLimiter] Redis unavailable, using this node's counts: {}", e.message)
             null

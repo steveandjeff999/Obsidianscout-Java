@@ -108,9 +108,9 @@ object UserExportJobs {
         if (!RedisClusterCoordinator.isReady) return
         runCatching {
             val ttl = KEEP_FOR.plusHours(1).seconds
-            RedisClusterCoordinator.getJedis().use { jedis ->
-                jedis.setex(REDIS_JOB + job.id, ttl, JsonSupport.json.encodeToString(UserExportJob.serializer(), job))
-                jedis.setex(REDIS_LATEST + latestKey(job.requesterId, job.subjectId), ttl, job.id)
+            RedisClusterCoordinator.withRedis { jedis ->
+                jedis.set(REDIS_JOB + job.id, JsonSupport.json.encodeToString(UserExportJob.serializer(), job), redis.clients.jedis.params.SetParams().ex(ttl))
+                jedis.set(REDIS_LATEST + latestKey(job.requesterId, job.subjectId), job.id, redis.clients.jedis.params.SetParams().ex(ttl))
             }
         }.onFailure { log.warn("[Export] Couldn't save job {} to Redis: {}", job.id, it.message) }
     }
@@ -118,7 +118,7 @@ object UserExportJobs {
     fun job(id: String): UserExportJob? {
         if (RedisClusterCoordinator.isReady) {
             runCatching {
-                RedisClusterCoordinator.getJedis().use { it.get(REDIS_JOB + id) }
+                RedisClusterCoordinator.withRedis { it.get(REDIS_JOB + id) }
                     ?.let { JsonSupport.json.decodeFromString(UserExportJob.serializer(), it) }
             }.getOrNull()?.let { return it }
         }
@@ -127,7 +127,7 @@ object UserExportJobs {
 
     private fun latest(requesterId: String, subjectId: String): UserExportJob? {
         val key = latestKey(requesterId, subjectId)
-        val id = (if (RedisClusterCoordinator.isReady) runCatching { RedisClusterCoordinator.getJedis().use { it.get(REDIS_LATEST + key) } }.getOrNull() else null)
+        val id = (if (RedisClusterCoordinator.isReady) runCatching { RedisClusterCoordinator.withRedis { it.get(REDIS_LATEST + key) } }.getOrNull() else null)
             ?: localLatest[key] ?: return null
         return job(id)
     }

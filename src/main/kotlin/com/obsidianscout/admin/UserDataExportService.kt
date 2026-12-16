@@ -104,7 +104,7 @@ object UserDataExportService {
     internal var redisClaim: (key: String, ttlMs: Long) -> Pair<Boolean, Long>? = { key, ttlMs ->
         if (!com.obsidianscout.cache.RedisClusterCoordinator.isReady) null
         else runCatching {
-            com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { jedis ->
+            com.obsidianscout.cache.RedisClusterCoordinator.withRedis { jedis ->
                 val ok = jedis.set(REDIS_LIMIT_PREFIX + key, Instant.now().toString(), redis.clients.jedis.params.SetParams().nx().px(ttlMs)) == "OK"
                 ok to (if (ok) ttlMs else jedis.pttl(REDIS_LIMIT_PREFIX + key).coerceAtLeast(0))
             }
@@ -113,7 +113,7 @@ object UserDataExportService {
 
     internal var redisRelease: (key: String) -> Unit = { key ->
         if (com.obsidianscout.cache.RedisClusterCoordinator.isReady) {
-            runCatching { com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { it.del(REDIS_LIMIT_PREFIX + key) } }
+            runCatching { com.obsidianscout.cache.RedisClusterCoordinator.withRedis { it.del(REDIS_LIMIT_PREFIX + key) } }
         }
     }
 
@@ -136,7 +136,7 @@ object UserDataExportService {
     fun nextAllowedAt(key: String, now: Instant = Instant.now()): Instant? {
         if (com.obsidianscout.cache.RedisClusterCoordinator.isReady) {
             val ms = runCatching {
-                com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { it.pttl(REDIS_LIMIT_PREFIX + key) }
+                com.obsidianscout.cache.RedisClusterCoordinator.withRedis { it.pttl(REDIS_LIMIT_PREFIX + key) }
             }.getOrNull()
             if (ms != null) return if (ms > 0) now.plusMillis(ms) else null
         }

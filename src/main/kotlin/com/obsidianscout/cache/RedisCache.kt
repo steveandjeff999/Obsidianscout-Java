@@ -65,7 +65,7 @@ object RedisCache {
             return null
         }
         return try {
-            val raw = RedisClusterCoordinator.getJedis().use { jedis ->
+            val raw = RedisClusterCoordinator.withRedis { jedis ->
                 jedis.get(key)
             }
             if (raw != null) {
@@ -85,8 +85,8 @@ object RedisCache {
     inline fun <reified T> writeToRedis(key: String, ttlSeconds: Long, value: T) {
         if (!RedisClusterCoordinator.isReady) return
         try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
-                jedis.setex(key, ttlSeconds, json.encodeToString(value))
+            RedisClusterCoordinator.withRedis { jedis ->
+                jedis.set(key, json.encodeToString(value), redis.clients.jedis.params.SetParams().ex(ttlSeconds))
             }
         } catch (e: Exception) {
             log.warn("[RedisCache] Write failed for {}: {}", key, e.message)
@@ -96,7 +96,7 @@ object RedisCache {
     fun deleteByPattern(pattern: String) {
         if (!RedisClusterCoordinator.isReady) return
         try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
+            RedisClusterCoordinator.withRedis { jedis ->
                 var cursor = redis.clients.jedis.params.ScanParams.SCAN_POINTER_START
                 val params = redis.clients.jedis.params.ScanParams().match(pattern).count(100)
                 var totalDeleted = 0L
@@ -122,7 +122,7 @@ object RedisCache {
     fun delete(vararg keys: String) {
         if (!RedisClusterCoordinator.isReady || keys.isEmpty()) return
         try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
+            RedisClusterCoordinator.withRedis { jedis ->
                 jedis.del(*keys)
                 evictions.add(keys.size.toLong())
             }
@@ -137,7 +137,7 @@ object RedisCache {
     fun evictAndBroadcast(vararg keys: String) {
         if (!RedisClusterCoordinator.isReady || keys.isEmpty()) return
         try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
+            RedisClusterCoordinator.withRedis { jedis ->
                 jedis.del(*keys)
                 evictions.add(keys.size.toLong())
                 jedis.publish(RedisPubSubListener.INVALIDATION_CHANNEL, keys.joinToString(","))
@@ -155,7 +155,7 @@ object RedisCache {
         if (!RedisClusterCoordinator.isReady || eventKey.isNullOrBlank()) return 0L
         val cleanKey = eventKey.lowercase().trim()
         return try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
+            RedisClusterCoordinator.withRedis { jedis ->
                 val newVer = jedis.incr("obsidian:event:$cleanKey:v")
                 jedis.publish(RedisPubSubListener.INVALIDATION_CHANNEL, "event:$cleanKey:v:$newVer")
                 newVer
@@ -170,7 +170,7 @@ object RedisCache {
         if (!RedisClusterCoordinator.isReady || eventKey.isNullOrBlank()) return 1L
         val cleanKey = eventKey.lowercase().trim()
         return try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
+            RedisClusterCoordinator.withRedis { jedis ->
                 // Not counted in hits/misses: this is bookkeeping for a cache read, not a cache read itself.
                 jedis.get("obsidian:event:$cleanKey:v")?.toLongOrNull() ?: 1L
             }

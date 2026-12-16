@@ -6,7 +6,7 @@ import com.obsidianscout.db.PasskeyChallenges
 import com.obsidianscout.db.PasskeyCredentials
 import com.obsidianscout.db.Users
 import com.webauthn4j.WebAuthnManager
-import com.webauthn4j.authenticator.AuthenticatorImpl
+import com.webauthn4j.credential.CredentialRecordImpl
 import com.webauthn4j.converter.util.ObjectConverter
 import com.webauthn4j.data.*
 import com.webauthn4j.data.attestation.authenticator.AAGUID
@@ -39,8 +39,8 @@ data class PasskeyCredentialDto(
 
 object PasskeyService {
     private val objectConverter = ObjectConverter()
-    private val jsonConverter = objectConverter.jsonConverter
-    private val cborConverter = objectConverter.cborConverter
+    private val jsonConverter = objectConverter.jsonMapper
+    private val cborConverter = objectConverter.cborMapper
     private val webAuthnManager = WebAuthnManager.createNonStrictWebAuthnManager(objectConverter)
     private val secureRandom = SecureRandom()
     private val log = org.slf4j.LoggerFactory.getLogger(PasskeyService::class.java)
@@ -233,12 +233,11 @@ object PasskeyService {
         }
 
         val (rpId, origin) = getEffectiveRpIdAndOrigin(clientOrigin, hostHeader)
-        val serverProperty = ServerProperty(
-            origin,
-            rpId,
-            DefaultChallenge(Base64.getUrlDecoder().decode(challengeBase64Url)),
-            null
-        )
+        val serverProperty = ServerProperty.builder()
+            .origin(origin)
+            .rpId(rpId)
+            .challenge(DefaultChallenge(Base64.getUrlDecoder().decode(challengeBase64Url)))
+            .build()
 
         val registrationRequest = RegistrationRequest(
             attestationBytes,
@@ -251,7 +250,7 @@ object PasskeyService {
         )
 
         val registrationData = try {
-            webAuthnManager.validate(registrationRequest, registrationParameters)
+            webAuthnManager.verify(registrationRequest, registrationParameters)
         } catch (e: Exception) {
             throw ApiException(HttpStatusCode.BadRequest, "WebAuthn attestation validation failed: ${e.message}")
         }
@@ -408,19 +407,25 @@ object PasskeyService {
         val aaguid = if (storedAaguidStr.isNotBlank()) runCatching { AAGUID(storedAaguidStr) }.getOrDefault(AAGUID.ZERO) else AAGUID.ZERO
 
         val attestedCredData = AttestedCredentialData(aaguid, credIdBytes, storedCoseKey)
-        val authenticator = AuthenticatorImpl(
-            attestedCredData,
+        val authenticator = CredentialRecordImpl(
             NoneAttestationStatement(),
-            storedSignCount
+            null, // uvInitialized: not stored
+            null, // backupEligible: not stored
+            null, // backupState: not stored
+            storedSignCount,
+            attestedCredData,
+            null,
+            null,
+            null,
+            null
         )
 
         val (rpId, origin) = getEffectiveRpIdAndOrigin(clientOrigin, hostHeader)
-        val serverProperty = ServerProperty(
-            origin,
-            rpId,
-            DefaultChallenge(Base64.getUrlDecoder().decode(challengeBase64Url)),
-            null
-        )
+        val serverProperty = ServerProperty.builder()
+            .origin(origin)
+            .rpId(rpId)
+            .challenge(DefaultChallenge(Base64.getUrlDecoder().decode(challengeBase64Url)))
+            .build()
 
         val authenticationRequest = AuthenticationRequest(
             credIdBytes,
@@ -438,7 +443,7 @@ object PasskeyService {
         )
 
         val authData = try {
-            webAuthnManager.validate(authenticationRequest, authenticationParameters)
+            webAuthnManager.verify(authenticationRequest, authenticationParameters)
         } catch (e: Exception) {
             throw ApiException(HttpStatusCode.Unauthorized, "WebAuthn authentication failed: ${e.message}")
         }

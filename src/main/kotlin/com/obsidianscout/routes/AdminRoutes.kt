@@ -1,5 +1,6 @@
 ﻿package com.obsidianscout.routes
 
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.serialization.json.encodeToStream
 import com.obsidianscout.auth.clientIp
 import org.jetbrains.exposed.v1.core.*
@@ -82,7 +83,6 @@ import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.request.receiveMultipart
 import io.ktor.http.content.PartData
-import io.ktor.http.content.streamProvider
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -653,7 +653,7 @@ fun Route.adminRoutes() {
                     while (true) {
                         val part = multipart.readPart() ?: break
                         if (part is PartData.FileItem) {
-                            fileBytes = part.streamProvider().use { com.obsidianscout.db.BackupService.readLimited(it, com.obsidianscout.db.BackupService.MAX_IMPORT_BYTES) }
+                            fileBytes = part.provider().toInputStream().use { com.obsidianscout.db.BackupService.readLimited(it, com.obsidianscout.db.BackupService.MAX_IMPORT_BYTES) }
                             fileName = part.originalFileName ?: ""
                         }
                         part.release()
@@ -853,7 +853,7 @@ fun Route.adminRoutes() {
                                 var totalBytes = 0L
                                 val buffer = ByteArray(8192)
                                 try {
-                                    part.streamProvider().use { input ->
+                                    part.provider().toInputStream().use { input ->
                                         tempFile.outputStream().use { output ->
                                             while (true) {
                                                 val read = input.read(buffer)
@@ -1259,7 +1259,7 @@ fun Route.adminRoutes() {
 
                         if (isReady) {
                             runCatching {
-                                com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { jedis ->
+                                com.obsidianscout.cache.RedisClusterCoordinator.withRedis { jedis ->
                                     val memInfo = jedis.info("memory")
                                     usedMemBytes = memInfo.lineSequence()
                                         .firstOrNull { it.startsWith("used_memory:") }
@@ -1330,7 +1330,7 @@ fun Route.adminRoutes() {
                         call.requireSuperAdmin()
                         if (com.obsidianscout.cache.RedisClusterCoordinator.isReady) {
                             runCatching {
-                                com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { jedis ->
+                                com.obsidianscout.cache.RedisClusterCoordinator.withRedis { jedis ->
                                     jedis.flushAll()
                                 }
                             }
@@ -1352,7 +1352,7 @@ fun Route.adminRoutes() {
                         )
                         if (com.obsidianscout.cache.RedisClusterCoordinator.isHost && com.obsidianscout.cache.RedisClusterCoordinator.isReady) {
                             runCatching {
-                                com.obsidianscout.cache.RedisClusterCoordinator.getJedis().use { jedis ->
+                                com.obsidianscout.cache.RedisClusterCoordinator.withRedis { jedis ->
                                     jedis.configSet("maxmemory", (assessment.recommendedRedisMb * 1024 * 1024).toString())
                                     jedis.configSet("maxmemory-policy", "allkeys-lru")
                                 }

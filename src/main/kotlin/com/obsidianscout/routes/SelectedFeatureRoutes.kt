@@ -1,5 +1,6 @@
 package com.obsidianscout.routes
 
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.requireAdmin
 import com.obsidianscout.auth.requireAdminOrPage
@@ -19,7 +20,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
-import io.ktor.http.content.streamProvider
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
@@ -282,7 +282,7 @@ fun Route.selectedFeatureRoutes() {
             while (true) {
                 val part = multipart.readPart() ?: break
                 if (part is io.ktor.http.content.PartData.FileItem) {
-                    bytes = part.streamProvider().use { com.obsidianscout.db.BackupService.readLimited(it, com.obsidianscout.integrations.ScheduleImportService.MAX_BYTES.toLong()) }
+                    bytes = part.provider().toInputStream().use { com.obsidianscout.db.BackupService.readLimited(it, com.obsidianscout.integrations.ScheduleImportService.MAX_BYTES.toLong()) }
                     name = part.originalFileName ?: ""
                 }
                 part.release()

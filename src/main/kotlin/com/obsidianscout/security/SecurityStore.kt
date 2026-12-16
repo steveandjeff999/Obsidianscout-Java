@@ -51,10 +51,10 @@ return redis.call('ZCARD', KEYS[1])
     private const val SLIDING_COUNT_SCRIPT =
         "local c = redis.call('INCR', KEYS[1]) redis.call('PEXPIRE', KEYS[1], ARGV[1]) return c"
 
-    private fun <T> redis(block: (redis.clients.jedis.Jedis) -> T): T? {
+    private fun <T> redis(block: (redis.clients.jedis.UnifiedJedis) -> T): T? {
         if (!redisEnabled || !RedisClusterCoordinator.isReady) return null
         return try {
-            RedisClusterCoordinator.getJedis().use(block)
+            RedisClusterCoordinator.withRedis(block)
         } catch (e: Exception) {
             log.debug("[SecurityStore] Redis unavailable, using this node's values: {}", e.message)
             null
@@ -166,7 +166,7 @@ return redis.call('ZCARD', KEYS[1])
 
     fun setFlag(key: String, ttlMs: Long, now: Long = System.currentTimeMillis()) {
         flags[key] = now + ttlMs
-        redis { it.psetex(PREFIX + "flag:" + key, ttlMs, "1") }
+        redis { it.set(PREFIX + "flag:" + key, "1", redis.clients.jedis.params.SetParams().px(ttlMs)) }
     }
 
     fun hasFlag(key: String, now: Long = System.currentTimeMillis()): Boolean {

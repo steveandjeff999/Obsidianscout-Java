@@ -1,5 +1,6 @@
 ﻿package com.obsidianscout.routes
 
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import com.obsidianscout.auth.clientIp
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
@@ -78,7 +79,6 @@ import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.request.receiveMultipart
 import io.ktor.http.content.PartData
-import io.ktor.http.content.streamProvider
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -281,7 +281,7 @@ fun Route.configRoutes() {
                         try {
                             if (part is PartData.FileItem && bytes == null) {
                                 bytes = try {
-                                    part.streamProvider().use { com.obsidianscout.db.BackupService.readLimited(it, maxBytes) }
+                                    part.provider().toInputStream().use { com.obsidianscout.db.BackupService.readLimited(it, maxBytes) }
                                 } catch (e: Exception) {
                                     throw ApiException(HttpStatusCode.PayloadTooLarge, "Images must be ${maxBytes / (1024 * 1024)} MB or smaller")
                                 }

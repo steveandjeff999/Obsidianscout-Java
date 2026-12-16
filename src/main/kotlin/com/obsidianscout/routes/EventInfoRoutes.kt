@@ -1,5 +1,6 @@
 package com.obsidianscout.routes
 
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.UserRole
 import com.obsidianscout.auth.UserSession
@@ -14,7 +15,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
-import io.ktor.http.content.streamProvider
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.header
@@ -90,7 +90,7 @@ fun Route.eventInfoRoutes() {
                 try {
                     if (part is PartData.FileItem) {
                         val bytes = try {
-                            part.streamProvider().use { BackupService.readLimited(it, EventInfoService.MAX_FILE_BYTES) }
+                            part.provider().toInputStream().use { BackupService.readLimited(it, EventInfoService.MAX_FILE_BYTES) }
                         } catch (e: Exception) {
                             throw ApiException(HttpStatusCode.PayloadTooLarge, "Files must be ${EventInfoService.MAX_FILE_BYTES / (1024 * 1024)} MB or smaller")
                         }

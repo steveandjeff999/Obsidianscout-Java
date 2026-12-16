@@ -262,7 +262,7 @@ object DataVersion {
         if (settings) settingsEvictionOwed = true
         if (!RedisClusterCoordinator.isReady) return
         try {
-            RedisClusterCoordinator.getJedis().use { jedis ->
+            RedisClusterCoordinator.withRedis { jedis ->
                 if (settings) {
                     // Team settings are cached in Redis apart from these counters; a direct write must not leave them behind.
                     RedisCache.deleteByPattern("obsidian:settings:*")
@@ -300,7 +300,7 @@ object DataVersion {
     fun snapshot(): Map<String, Long>? {
         if (!cacheable()) return null
         return try {
-            RedisClusterCoordinator.getJedis().use { jedis -> jedis.hgetAll(VERSIONS_KEY).mapValues { it.value.toLongOrNull() ?: 0L } }
+            RedisClusterCoordinator.withRedis { jedis -> jedis.hgetAll(VERSIONS_KEY).mapValues { it.value.toLongOrNull() ?: 0L } }
         } catch (_: Exception) {
             null
         }
@@ -321,7 +321,7 @@ object DataVersion {
         if (dependencies.isEmpty() || !cacheable()) return false
         val names = dependencies.keys.toList()
         return try {
-            val now = RedisClusterCoordinator.getJedis().use { jedis -> jedis.hmget(VERSIONS_KEY, *names.toTypedArray()) }
+            val now = RedisClusterCoordinator.withRedis { jedis -> jedis.hmget(VERSIONS_KEY, *names.toTypedArray()) }
             names.indices.all { (now[it]?.toLongOrNull() ?: 0L) == dependencies.getValue(names[it]) }
         } catch (_: Exception) {
             false
@@ -332,7 +332,7 @@ object DataVersion {
     fun current(): Long? {
         if (!cacheable()) return null
         return try {
-            RedisClusterCoordinator.getJedis().use { jedis -> jedis.hget(VERSIONS_KEY, ANY)?.toLongOrNull() ?: 0L }
+            RedisClusterCoordinator.withRedis { jedis -> jedis.hget(VERSIONS_KEY, ANY)?.toLongOrNull() ?: 0L }
         } catch (_: Exception) {
             null
         }
@@ -343,7 +343,7 @@ object DataVersion {
         if (!installed || authBumpOwed || !RedisClusterCoordinator.isReady) return null
         if (com.obsidianscout.db.orchestration.CockroachOrchestrator.isQuorumLost) return null
         return try {
-            RedisClusterCoordinator.getJedis().use { jedis -> jedis.get(AUTH_KEY)?.toLongOrNull() ?: 0L }
+            RedisClusterCoordinator.withRedis { jedis -> jedis.get(AUTH_KEY)?.toLongOrNull() ?: 0L }
         } catch (_: Exception) {
             null
         }

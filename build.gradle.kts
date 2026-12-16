@@ -1,10 +1,10 @@
 plugins {
-    kotlin("jvm") version "2.4.20"
-    kotlin("plugin.serialization") version "2.4.20"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     application
     id("com.gradleup.shadow") version "9.6.1"
-    id("org.graalvm.buildtools.native") version "1.1.14"
-    id("io.github.ben-manes.versions") version "0.64.0"
+    id("org.graalvm.buildtools.native") version "1.1.21"
+    id("io.github.ben-manes.versions") version "0.67.0"
 }
 
 group = "com.obsidianscout"
@@ -14,14 +14,14 @@ repositories {
     mavenCentral()
 }
 
-val ktorVersion = "3.6.0"
-val exposedVersion = "1.5.0"
-val logbackVersion = "1.6.5"
+val ktorVersion = "3.6.2"
+val exposedVersion = "1.6.2"
+val logbackVersion = "1.6.8"
 
 dependencies {
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-netty-jvm:$ktorVersion")
-    implementation("io.netty:netty-tcnative-boringssl-static:2.0.84.Final")
+    implementation("io.netty:netty-tcnative-boringssl-static:2.0.87.Final")
     implementation("io.ktor:ktor-server-websockets-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-content-negotiation-jvm:$ktorVersion")
     implementation("io.ktor:ktor-serialization-kotlinx-json-jvm:$ktorVersion")
@@ -46,24 +46,24 @@ dependencies {
     implementation("org.jetbrains.exposed:exposed-java-time:$exposedVersion")
 
     implementation("com.zaxxer:HikariCP:7.1.0")
-    implementation("org.xerial:sqlite-jdbc:3.53.4.0")
-    implementation("org.postgresql:postgresql:42.7.13")
+    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    implementation("org.postgresql:postgresql:42.7.15")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("at.favre.lib:bcrypt:0.10.2")
-    implementation("com.auth0:java-jwt:4.6.1")
+    implementation("com.auth0:java-jwt:4.6.2")
 
     implementation("ch.qos.logback:logback-classic:$logbackVersion")
     implementation("org.eclipse.angus:jakarta.mail:2.0.5")
     implementation("nl.martijndwars:web-push:5.1.2")
-    implementation("com.google.firebase:firebase-admin:9.11.0")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.86")
+    implementation("com.google.firebase:firebase-admin:9.12.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("org.apache.httpcomponents:httpclient:4.5.14")
-    implementation("com.webauthn4j:webauthn4j-core:0.31.11.RELEASE")
-    implementation("org.jmdns:jmdns:3.6.1")
-    implementation("redis.clients:jedis:5.2.0")
+    implementation("com.webauthn4j:webauthn4j-core:0.32.1.RELEASE")
+    implementation("org.jmdns:jmdns:3.6.5")
+    implementation("redis.clients:jedis:8.1.0")
     // Schedule import (#65): text and positions from schedule PDFs.
-    implementation("org.apache.pdfbox:pdfbox:3.0.5")
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
     testImplementation(kotlin("test"))
 }
 

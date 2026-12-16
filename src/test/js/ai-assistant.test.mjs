@@ -73,6 +73,14 @@ const responses = {
     "/api/pit-scouting?includePrescout=true": []
 };
 
+// The test team has the Statbotics flag on (as /api/auth/me reports it), so EPA is shown like the fixture expects.
+const storage = new Map([["cache:/api/auth/me", JSON.stringify({ teamNumber: 5454, features: ["statbotics"] })]]);
+globalThis.localStorage ??= {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k)
+};
+
 globalThis.window = {
     Obsidianscout: {
         request: async (p) => (p in responses ? JSON.parse(JSON.stringify(responses[p])) : null),
