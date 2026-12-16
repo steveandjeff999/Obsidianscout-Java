@@ -441,6 +441,14 @@ object ClusterManagementService {
             }
         }
 
+    /** Sends a request built with [buildSignedClusterRequest] on the shared cluster HTTP client. */
+    fun sendClusterRequest(req: HttpRequest): HttpResponse<String> = try {
+        getHttpClient().send(req, HttpResponse.BodyHandlers.ofString())
+    } catch (e: Exception) {
+        if (e.message?.contains("selector manager closed") == true) resetHttpClient()
+        throw e
+    }
+
     internal fun buildSignedClusterRequest(urlStr: String, method: String, bodyBytes: ByteArray = ByteArray(0)): HttpRequest.Builder {
         val uri = URI.create(urlStr)
         val host = uri.host ?: throw IllegalArgumentException("Cluster request URL missing host")

@@ -672,6 +672,36 @@
                     </div>
                 </div>
 
+                <!-- Database Security (CockroachDB secure mode) -->
+                <div id="db-security-card" class="card cm-section">
+                    <div class="cm-section-head">
+                        <div>
+                            <h2><span class="material-symbols-outlined" aria-hidden="true">lock</span> Database Security</h2>
+                            <p class="notice mt-6">Switches CockroachDB on every server to secure mode: encrypted connections, one shared certificate authority, and a generated password for the app's own database login (saved to each server's app-config.json). Every server restarts at the same moment, so the site is down for a minute or two. Roll back puts every server back the way it was. Certificates renew themselves: each server's own a month before expiry, and the shared certificate authority about 6 months before expiry, once every server is online.</p>
+                            <p id="db-security-summary" class="notice mt-6" style="font-weight: 600;">Checking...</p>
+                        </div>
+                        <div class="cm-actions">
+                            <button id="btn-db-security-refresh" class="btn secondary cm-btn-sm" type="button">Refresh</button>
+                            <button id="btn-db-security-enable" class="btn secondary cm-btn-sm cm-btn-warn" type="button" disabled>Enable Secure Mode</button>
+                            <button id="btn-db-security-rollback" class="btn secondary cm-btn-sm cm-btn-danger" type="button" disabled>Roll Back to Insecure</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap mt-6">
+                        <table class="table">
+                            <thead><tr><th>Server</th><th>Mode</th><th>App login</th><th>Shared CA</th><th>Certificate expires</th><th>Last change</th></tr></thead>
+                            <tbody id="db-security-rows"><tr><td colspan="6">Loading...</td></tr></tbody>
+                        </table>
+                    </div>
+                    <h3 class="cm-subhead">Servers Asking to Join</h3>
+                    <p class="notice mt-6">A new server that has the cluster key but no database certificates waits here until you accept it. Servers that were already part of the cluster get their certificates without asking.</p>
+                    <div class="table-wrap mt-6">
+                        <table class="table">
+                            <thead><tr><th>Server</th><th>Status</th><th>Asked</th><th>Decided</th><th></th></tr></thead>
+                            <tbody id="db-join-rows"><tr><td colspan="5">None.</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <!-- Node Health Alerts & Enrollment Card (Superadmin only) -->
                 <div id="node-alerts-card" class="card cm-section hidden">
                     <div class="cm-section-head">

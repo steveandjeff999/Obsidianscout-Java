@@ -23,6 +23,7 @@ import com.obsidianscout.auth.requireAnalyticsOrAbove
 import com.obsidianscout.auth.requireSession
 import com.obsidianscout.auth.requireSuperAdmin
 import com.obsidianscout.auth.requireSuperAdminOrClusterAuth
+import com.obsidianscout.auth.hasValidClusterSignature
 import com.obsidianscout.auth.EmailService
 import com.obsidianscout.auth.TeamSecretService
 import com.obsidianscout.db.PasswordResetTokens
@@ -1394,6 +1395,84 @@ fun Route.adminRoutes() {
                         call.requireSuperAdminOrClusterAuth()
                         val req = call.receive<RedisConfigUpdateRequest>()
                         call.respond(com.obsidianscout.admin.ClusterManagementService.applyLocalRedisConfig(req))
+                    }
+
+                    // CockroachDB secure mode: switch the whole cluster to TLS + a password-protected app user, or back.
+                    get("/db-security") {
+                        call.requireSuperAdmin()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.clusterStatus())
+                    }
+                    post("/db-security/enable") {
+                        call.requireSuperAdmin()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.enableSecureCluster())
+                    }
+                    post("/db-security/rollback") {
+                        call.requireSuperAdmin()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.rollbackCluster())
+                    }
+                    get("/nodes/local/db-security/status") {
+                        call.requireSuperAdminOrClusterAuth()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.localStatus())
+                    }
+                    // The CA key only ever goes to another node, never to a browser.
+                    get("/nodes/local/db-security/ca") {
+                        if (!call.hasValidClusterSignature()) throw ApiException(HttpStatusCode.Forbidden, "Cluster signature required")
+                        // The TCP peer, not a header: a server can't claim someone else's address.
+                        val requester = call.request.local.remoteAddress.removePrefix("::ffff:")
+                        when (val answer = com.obsidianscout.db.orchestration.CockroachSecurityService.answerCaRequest(requester)) {
+                            is com.obsidianscout.db.orchestration.CockroachSecurityService.CaAnswer.Granted -> call.respond(answer.ca)
+                            com.obsidianscout.db.orchestration.CockroachSecurityService.CaAnswer.NoCa -> call.respond(HttpStatusCode.NotFound)
+                            com.obsidianscout.db.orchestration.CockroachSecurityService.CaAnswer.AwaitingApproval -> call.respond(HttpStatusCode.Accepted)
+                            com.obsidianscout.db.orchestration.CockroachSecurityService.CaAnswer.Rejected -> call.respond(HttpStatusCode.Forbidden)
+                        }
+                    }
+                    // Automatic CA rotation steps, sent by the node that runs the rotation.
+                    post("/nodes/local/db-security/rotate-ca/trust") {
+                        if (!call.hasValidClusterSignature()) throw ApiException(HttpStatusCode.Forbidden, "Cluster signature required")
+                        val req = call.receive<com.obsidianscout.db.orchestration.CaRotateTrustRequest>()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.trustNewCaLocal(req))
+                    }
+                    post("/nodes/local/db-security/rotate-ca/switch") {
+                        if (!call.hasValidClusterSignature()) throw ApiException(HttpStatusCode.Forbidden, "Cluster signature required")
+                        val delayMs = call.request.queryParameters["delayMs"]?.toLongOrNull() ?: 5_000L
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.switchToNewCaLocal(delayMs))
+                    }
+                    post("/nodes/local/db-security/rotate-ca/abort") {
+                        if (!call.hasValidClusterSignature()) throw ApiException(HttpStatusCode.Forbidden, "Cluster signature required")
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.abortCaRotationLocal())
+                    }
+                    get("/db-security/join-requests") {
+                        call.requireSuperAdmin()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.listJoinRequests())
+                    }
+                    post("/db-security/join-requests/{ip}/{decision}") {
+                        val session = call.requireSuperAdmin()
+                        val ip = call.parameters["ip"].orEmpty()
+                        val decision = when (call.parameters["decision"]) {
+                            "accept" -> "approved"; "reject" -> "rejected"; "forget" -> "forget"
+                            else -> throw ApiException(HttpStatusCode.BadRequest, "Decision must be accept, reject or forget")
+                        }
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.decideJoinRequest(ip, decision, session.username))
+                    }
+                    post("/nodes/local/db-security/prepare") {
+                        if (!call.hasValidClusterSignature()) throw ApiException(HttpStatusCode.Forbidden, "Cluster signature required")
+                        val req = call.receive<com.obsidianscout.db.orchestration.DbSecurityPrepareRequest>()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.prepareLocal(req))
+                    }
+                    post("/nodes/local/db-security/abort") {
+                        call.requireSuperAdminOrClusterAuth()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.abortLocal())
+                    }
+                    post("/nodes/local/db-security/commit") {
+                        if (!call.hasValidClusterSignature()) throw ApiException(HttpStatusCode.Forbidden, "Cluster signature required")
+                        val req = call.receive<com.obsidianscout.db.orchestration.DbSecurityCommitRequest>()
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.commitLocal(req))
+                    }
+                    // Super admins can also roll back a single node from its own page if it was offline during a cluster rollback.
+                    post("/nodes/local/db-security/rollback") {
+                        call.requireSuperAdminOrClusterAuth()
+                        val delayMs = call.request.queryParameters["delayMs"]?.toLongOrNull() ?: 5_000L
+                        call.respond(com.obsidianscout.db.orchestration.CockroachSecurityService.rollbackLocal(delayMs))
                     }
 
                     // Quorum Fallback Mirror Management

@@ -51,6 +51,124 @@
         return await res.json();
     }
 
+    // ---------------------------------------------------------------- Database security (secure mode)
+
+    function escapeDbSec(v) {
+        return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function loadDbSecurityStatus() {
+        const rows = document.getElementById("db-security-rows");
+        const summary = document.getElementById("db-security-summary");
+        const enableBtn = document.getElementById("btn-db-security-enable");
+        const rollbackBtn = document.getElementById("btn-db-security-rollback");
+        if (!rows) return;
+        try {
+            const nodes = await apiRequest("/api/admin/cluster/db-security", { noCache: true });
+            rows.innerHTML = nodes.map((n) => `<tr>
+                <td>${escapeDbSec(n.ip)}</td>
+                <td>${n.reachable ? (n.mode === "secure" ? "Secure" : "Insecure") : "Unreachable"}</td>
+                <td>${escapeDbSec(n.dbUser || (n.mode === "insecure" ? "root (no password)" : "-"))}</td>
+                <td>${n.hasSharedCa ? "Yes" : "No"}</td>
+                <td>${escapeDbSec(n.nodeCertExpires ? new Date(n.nodeCertExpires).toLocaleDateString() : "-")}${n.caExpires ? "<br><small>CA: " + escapeDbSec(new Date(n.caExpires).toLocaleDateString()) + (n.caNextFingerprint ? " (being replaced)" : "") + "</small>" : ""}</td>
+                <td>${escapeDbSec(n.lastChange ? new Date(n.lastChange).toLocaleString() : "-")}</td>
+            </tr>`).join("");
+            const unreachable = nodes.filter((n) => !n.reachable);
+            const secure = nodes.filter((n) => n.mode === "secure");
+            const allInsecure = unreachable.length === 0 && secure.length === 0;
+            enableBtn.disabled = !allInsecure;
+            rollbackBtn.disabled = secure.length === 0;
+            if (secure.length === nodes.length) summary.textContent = "Every server is in secure mode.";
+            else if (allInsecure) summary.textContent = "Every server is in insecure mode (no TLS, no passwords).";
+            else if (secure.length > 0) summary.textContent = "Mixed: some servers are secure and some are not, so they can't talk to each other. Roll back to fix it.";
+            else summary.textContent = `Every server must be online to switch. Unreachable: ${unreachable.map((n) => n.ip).join(", ")}.`;
+        } catch (e) {
+            summary.textContent = "Could not load database security status: " + e.message;
+        }
+    }
+
+    async function loadDbJoinRequests() {
+        const rows = document.getElementById("db-join-rows");
+        if (!rows) return;
+        try {
+            const reqs = await apiRequest("/api/admin/cluster/db-security/join-requests", { noCache: true });
+            if (!reqs.length) {
+                rows.innerHTML = '<tr><td colspan="5">None.</td></tr>';
+                return;
+            }
+            const label = { pending: "Waiting for you", approved: "Accepted", rejected: "Rejected" };
+            rows.innerHTML = reqs.map((r) => {
+                const ip = escapeDbSec(r.ip);
+                const buttons = r.status === "pending"
+                    ? `<button class="btn secondary cm-btn-sm" data-join-ip="${ip}" data-join-decision="accept" type="button">Accept</button>
+                       <button class="btn secondary cm-btn-sm cm-btn-danger" data-join-ip="${ip}" data-join-decision="reject" type="button">Reject</button>`
+                    : `<button class="btn ghost cm-btn-sm" data-join-ip="${ip}" data-join-decision="forget" type="button">Remove</button>`;
+                return `<tr>
+                    <td>${ip}</td>
+                    <td>${escapeDbSec(label[r.status] || r.status)}</td>
+                    <td>${escapeDbSec(new Date(r.requestedAt).toLocaleString())}</td>
+                    <td>${escapeDbSec(r.decidedAt ? `${new Date(r.decidedAt).toLocaleString()} by ${r.decidedBy || "?"}` : "-")}</td>
+                    <td>${buttons}</td>
+                </tr>`;
+            }).join("");
+        } catch (e) {
+            rows.innerHTML = `<tr><td colspan="5">Could not load join requests: ${escapeDbSec(e.message)}</td></tr>`;
+        }
+    }
+
+    async function decideDbJoin(ip, decision) {
+        if (decision === "accept" && !confirm(`Accept ${ip} into the secure database cluster?\n\nIt gets the cluster's certificate authority and can then read and write all data. Only accept a server you set up yourself.`)) return;
+        if (decision === "reject" && !confirm(`Reject ${ip}? It will stop trying and won't start its database.`)) return;
+        try {
+            const res = await apiRequest(`/api/admin/cluster/db-security/join-requests/${encodeURIComponent(ip)}/${decision}`, { method: "POST" });
+            showToastMsg(res.message, res.success ? "success" : "error");
+        } catch (e) {
+            showToastMsg("Request failed: " + e.message, "error");
+        }
+        loadDbJoinRequests();
+    }
+
+    async function runDbSecurityAction(path, busyText) {
+        const enableBtn = document.getElementById("btn-db-security-enable");
+        const rollbackBtn = document.getElementById("btn-db-security-rollback");
+        enableBtn.disabled = true;
+        rollbackBtn.disabled = true;
+        document.getElementById("db-security-summary").textContent = busyText;
+        try {
+            const results = await apiRequest(path, { method: "POST" });
+            const failed = results.filter((r) => !r.success);
+            if (failed.length === 0) {
+                showToastMsg("Done. Every server is restarting; this page will reconnect when they are back.", "success");
+            } else {
+                showToastMsg(failed.map((r) => r.message).join(" "), "error");
+            }
+            document.getElementById("db-security-summary").textContent = results.map((r) => r.message).join(" ");
+        } catch (e) {
+            showToastMsg("Request failed: " + e.message, "error");
+        }
+        // Servers restart a few seconds after answering; check again once they should be back.
+        setTimeout(loadDbSecurityStatus, 90_000);
+    }
+
+    function bindDbSecurityEvents() {
+        document.getElementById("btn-db-security-refresh")?.addEventListener("click", () => { loadDbSecurityStatus(); loadDbJoinRequests(); });
+        document.getElementById("db-join-rows")?.addEventListener("click", (e) => {
+            const btn = e.target.closest("[data-join-ip]");
+            if (btn) decideDbJoin(btn.dataset.joinIp, btn.dataset.joinDecision);
+        });
+        loadDbJoinRequests();
+        // A new server waits on this page, so keep the list fresh while it is open.
+        setInterval(() => { if (!document.hidden) loadDbJoinRequests(); }, 15_000);
+        document.getElementById("btn-db-security-enable")?.addEventListener("click", () => {
+            if (!confirm("Switch EVERY server to secure database mode?\n\nA new certificate authority and app password are generated and saved on each server, then all servers restart at once. The site is down for a minute or two.\n\nYou can undo this with Roll Back.")) return;
+            runDbSecurityAction("/api/admin/cluster/db-security/enable", "Preparing certificates on every server...");
+        });
+        document.getElementById("btn-db-security-rollback")?.addEventListener("click", () => {
+            if (!confirm("Roll EVERY server back to insecure database mode?\n\nEach server gets back the database login it had before and all servers restart at once. The site is down for a minute or two.")) return;
+            runDbSecurityAction("/api/admin/cluster/db-security/rollback", "Rolling back every server...");
+        });
+    }
+
     function showToastMsg(msg, type = "info") {
         if (window.Obsidianscout && typeof Obsidianscout.showToast === "function") {
             Obsidianscout.showToast(msg, type);
@@ -62,6 +180,8 @@
     function initClusterManagement() {
         bindEvents();
         loadClusterNodes();
+        loadDbSecurityStatus();
+        bindDbSecurityEvents();
         loadNodeAlertEnrollment();
         bindNodeAlertEvents();
         loadServerErrorAlertSettings();

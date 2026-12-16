@@ -27,18 +27,10 @@ data class PeerStatus(val dbReady: Boolean, val isDbActive: Boolean)
 class CockroachOrchestrator(private val appConfig: AppConfig) {
 
     private var process: Process? = null
-    private val rootDir: File = try {
-        val uri = CockroachOrchestrator::class.java.protectionDomain.codeSource.location.toURI()
-        val jarFile = File(uri)
-        val parent = if (jarFile.isFile) jarFile.parentFile else File(".")
-        File(parent, ".cockroach")
-    } catch (e: Exception) {
-        File(".cockroach")
-    }
+    private val rootDir: File = resolveRootDir()
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
     private val isArm = System.getProperty("os.arch").lowercase().let { it.contains("arm") || it.contains("aarch64") }
-    private val binaryName = if (isWindows) "cockroach.exe" else "cockroach"
-    private val binaryFile = File(rootDir, binaryName)
+    private val binaryFile = resolveBinaryFile()
     private var replicationJob: Job? = null
     private var healthProbeJob: Job? = null
     private var tailscaleIp: String = "127.0.0.1"
@@ -104,7 +96,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         // 4. Handle secure/insecure certificates
         this.isInsecure = isInsecure
         if (!isInsecure) {
-            generateCertificates(tailscaleIp, effectiveUser)
+            generateCertificates(tailscaleIp, peers.map { it.first }.filter { it != tailscaleIp })
         }
 
         // 5. Start the local CockroachDB process, joining all known cluster peers
@@ -112,6 +104,10 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         val dbProcess = startCockroachProcess(tailscaleIp, port, joinPeers, isInsecure)
         this.process = dbProcess
         isDbActive = true
+        if (!isInsecure) {
+            CockroachSecurityService.markCaLoaded()
+            CockroachSecurityService.reloadHook = ::reloadCertificates
+        }
 
         // 6. Wait for CockroachDB port to open
         consoleLog.info("[Cockroach] Waiting for CockroachDB to start listening...")
@@ -443,24 +439,67 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         throw IllegalStateException("Tailscale network interface (IP starting with 100.x.y.z) not found after waiting 60s. CockroachDB orchestration requires Tailscale to be running.")
     }
 
-    private fun generateCertificates(tailscaleIp: String, dbUser: String) {
+    /**
+     * Makes sure this node has certificates signed by the cluster's shared CA. Every node must use the same CA or
+     * they refuse each other's connections, so a node without certs first asks its peers for the CA (a node joining
+     * a secure cluster). Only when no peer has one does it make its own, which is right for a single new node.
+     */
+    /**
+     * Makes sure this node has certificates signed by the cluster's shared CA. Every node must use the same CA or
+     * they refuse each other's connections, so a node without certs first gets the CA from a peer (a node joining
+     * a secure cluster, or one whose certs were lost). It only makes its own CA when no peer has one.
+     */
+    private fun generateCertificates(tailscaleIp: String, peerIps: List<String>) {
         val certsDir = File(rootDir, "certs")
-        if (certsDir.exists()) {
+        val caCrt = File(certsDir, "ca.crt")
+        val caKey = File(certsDir, "ca.key")
+        if (!caCrt.exists()) {
+            val deadline = System.currentTimeMillis() + 120_000
+            var lastPendingLog = 0L
+            var lookup = CockroachSecurityService.fetchCaFromPeers(peerIps)
+            while (true) {
+                when (lookup) {
+                    // Waits as long as it takes for a super admin to accept this server on the cluster management page.
+                    is CockroachSecurityService.CaLookup.Pending -> if (System.currentTimeMillis() - lastPendingLog > 60_000) {
+                        lastPendingLog = System.currentTimeMillis()
+                        consoleLog.warn("[Cockroach] This server is waiting to be accepted into the secure cluster. " +
+                            "Accept $tailscaleIp under Database Security on the cluster management page.")
+                    }
+                    is CockroachSecurityService.CaLookup.Unreachable -> if (System.currentTimeMillis() < deadline) {
+                        consoleLog.warn("[Cockroach] Waiting for a peer to share the cluster CA (unreachable: ${lookup.ips.joinToString()})...")
+                    } else break
+                    else -> break
+                }
+                Thread.sleep(5_000)
+                lookup = CockroachSecurityService.fetchCaFromPeers(peerIps)
+            }
+            certsDir.mkdirs()
+            when (lookup) {
+                is CockroachSecurityService.CaLookup.Found -> {
+                    consoleLog.info("[Cockroach] Using the cluster's shared CA from ${lookup.fromIp}.")
+                    caCrt.writeText(lookup.caCrt)
+                    caKey.writeText(lookup.caKey)
+                    lookup.caSigningCrt?.let { File(certsDir, "ca-signing.crt").writeText(it) }
+                }
+                is CockroachSecurityService.CaLookup.NoneExists -> {
+                    consoleLog.info("[Cockroach] No peer has a cluster CA; creating a new one for this node.")
+                    runCommand(listOf(binaryFile.absolutePath, "cert", "create-ca", "--certs-dir=${certsDir.absolutePath}", "--ca-key=${caKey.absolutePath}")).waitFor()
+                }
+                is CockroachSecurityService.CaLookup.Rejected -> throw IllegalStateException(
+                    "A super admin rejected this server ($tailscaleIp) from joining the secure cluster (answered by ${lookup.byIp})."
+                )
+                is CockroachSecurityService.CaLookup.Pending -> error("unreachable")
+                is CockroachSecurityService.CaLookup.Unreachable -> throw IllegalStateException(
+                    "Secure mode is on but no peer could share the cluster CA (unreachable: ${lookup.ips.joinToString()}). " +
+                        "A CA of this node's own would lock it out of the cluster, so start it again once a peer is up."
+                )
+            }
+        }
+        if (!caKey.exists()) {
+            // Without the CA key this node can't sign anything new; use whatever certs are already here.
             return
         }
-        certsDir.mkdirs()
-
-        consoleLog.info("[Cockroach] Generating secure cluster certificates...")
-        val binaryPath = binaryFile.absolutePath
-        val caKeyPath = File(certsDir, "ca.key").absolutePath
-        val certsDirPath = certsDir.absolutePath
-
-        runCommand(listOf(binaryPath, "cert", "create-ca", "--certs-dir=$certsDirPath", "--ca-key=$caKeyPath")).waitFor()
-        runCommand(listOf(binaryPath, "cert", "create-node", tailscaleIp, "localhost", "127.0.0.1", "--certs-dir=$certsDirPath", "--ca-key=$caKeyPath")).waitFor()
-        runCommand(listOf(binaryPath, "cert", "create-client", "root", "--certs-dir=$certsDirPath", "--ca-key=$caKeyPath")).waitFor()
-        if (dbUser.isNotBlank() && dbUser != "root") {
-            runCommand(listOf(binaryPath, "cert", "create-client", dbUser, "--certs-dir=$certsDirPath", "--ca-key=$caKeyPath")).waitFor()
-        }
+        CockroachSecurityService.ensureNodeAndRootCerts(binaryFile, certsDir, caKey, tailscaleIp) { runCommand(it).waitFor() }
     }
 
     private fun startCockroachProcess(
@@ -532,7 +571,53 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         consoleLog.info("[Cockroach] Cluster initialization returned exit code: $exitCode")
     }
 
+    private var certRenewalJob: Job? = null
+
+    /**
+     * Twice a day, renews this node's certificates when they are within 30 days of expiring. CockroachDB reloads
+     * certificates on SIGHUP on Linux and macOS; Windows has no SIGHUP, so the server restarts instead, at a time
+     * spread by its IP so the nodes don't all restart together and the cluster keeps quorum.
+     */
+    private fun startCertRenewalMonitor() {
+        if (isInsecure || certRenewalJob?.isActive == true) return
+        certRenewalJob = CoroutineScope(Dispatchers.IO).launch {
+            while (isActive) {
+                try {
+                    CockroachSecurityService.pruneExpiredCas()
+                    if (CockroachSecurityService.renewLocalCertsIfDue(tailscaleIp)) {
+                        // Spread over 6 hours by IP so Windows nodes, which restart to load certs, don't go down together.
+                        reloadCertificates((tailscaleIp.hashCode().toLong() and 0x7fffffff) % (6 * 60 * 60 * 1000L))
+                    }
+                    // Replaces the cluster CA about 6 months before it expires (only the lowest-IP node acts).
+                    CockroachSecurityService.rotateCaIfDue()
+                } catch (e: Exception) {
+                    consoleLog.error("[Cockroach] Certificate check failed: ${e.message}")
+                }
+                // Check hourly while a CA rotation is under way so it finishes promptly, else twice a day.
+                delay(if (CockroachSecurityService.hasPendingCaRotation()) 60 * 60 * 1000L else 12 * 60 * 60 * 1000L)
+            }
+        }
+    }
+
+    /**
+     * Makes the running CockroachDB load changed certificate files. Linux and macOS reload on SIGHUP right away;
+     * Windows has no SIGHUP, so this server restarts after [delayMs].
+     */
+    private fun reloadCertificates(delayMs: Long) {
+        val pid = process?.pid()
+        if (!isWindows && pid != null) {
+            ProcessBuilder("kill", "-HUP", pid.toString()).start().waitFor()
+            CockroachSecurityService.markCaLoaded()
+            consoleLog.info("[Cockroach] Told CockroachDB to reload its certificates.")
+        } else {
+            CockroachSecurityService.restartScheduled = true
+            consoleLog.warn("[Cockroach] Certificates changed; restarting in ${delayMs / 60_000} minutes to load them.")
+            com.obsidianscout.admin.ClusterManagementService.restartLocalProcess(delayMs)
+        }
+    }
+
     fun startReplicationMonitor() {
+        startCertRenewalMonitor()
         replicationJob?.cancel()
         healthProbeJob?.cancel()
 
@@ -753,7 +838,6 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
 
                     try {
                         stmt.execute("SET CLUSTER SETTING kv.snapshot_rebalance.max_rate = '32 MiB'")
-                        stmt.execute("SET CLUSTER SETTING kv.snapshot_recovery.max_rate  = '32 MiB'")
                         consoleLog.info("[LeaseHealer] Reset snapshot rates to 32 MiB")
                     } catch (e: Exception) {
                         consoleLog.warn("[LeaseHealer] Could not set snapshot rates: ${e.message}")
@@ -776,7 +860,6 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
 
                     try {
                         stmt.execute("SET CLUSTER SETTING kv.snapshot_rebalance.max_rate = '32 MiB'")
-                        stmt.execute("SET CLUSTER SETTING kv.snapshot_recovery.max_rate  = '32 MiB'")
                         consoleLog.info("[QueueHealer] Set snapshot rates to 32 MiB to maintain transfer speed")
                     } catch (e: Exception) {
                         consoleLog.warn("[QueueHealer] Could not set snapshot rates: ${e.message}")
@@ -932,8 +1015,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
     }
 
     private fun runSqlViaJdbc(tailscaleIp: String, port: Int, isInsecure: Boolean, block: (java.sql.Connection) -> Unit) {
-        val ssl = if (isInsecure) "sslmode=disable" else "sslmode=require"
-        val url = "jdbc:postgresql://$tailscaleIp:$port/defaultdb?$ssl"
+        val url = rootJdbcUrl(tailscaleIp, port, "defaultdb", isInsecure)
         try {
             Class.forName("org.postgresql.Driver")
             java.sql.DriverManager.getConnection(url, "root", "").use { conn ->
@@ -975,13 +1057,9 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
             ds.connection.use { conn ->
                 conn.createStatement().use { stmt ->
                     try { stmt.execute("SET CLUSTER SETTING kv.snapshot_rebalance.max_rate = '32 MiB'") } catch (_: Exception) {}
-                    try { stmt.execute("SET CLUSTER SETTING kv.snapshot_recovery.max_rate = '32 MiB'") } catch (_: Exception) {}
                     try { stmt.execute("SET CLUSTER SETTING kv.replication_reports.interval = '30s'") } catch (_: Exception) {}
                     try { stmt.execute("SET CLUSTER SETTING kv.closed_timestamp.target_duration = '1s'") } catch (_: Exception) {}
                     try { stmt.execute("SET CLUSTER SETTING kv.closed_timestamp.side_transport_interval = '200ms'") } catch (_: Exception) {}
-                    try { stmt.execute("SET CLUSTER SETTING kv.liveness.heartbeat_interval = '4s'") } catch (_: Exception) {}
-                    try { stmt.execute("SET CLUSTER SETTING kv.liveness.lease_duration = '12s'") } catch (_: Exception) {}
-                    try { stmt.execute("SET CLUSTER SETTING sql.defaults.default_transaction_use_follower_reads.enabled = true") } catch (_: Exception) {}
                     consoleLog.info("[Cockroach] Snapshot rate limits, follower read defaults, closed timestamp targets, and Tailscale VPN liveness thresholds applied.")
                 }
             }
@@ -995,7 +1073,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
             val ds = com.obsidianscout.db.DatabaseFactory.activeDataSource ?: return 0
             ds.connection.use { conn ->
                 conn.createStatement().use { stmt ->
-                    stmt.executeQuery("SHOW ZONE CONFIG FOR RANGE default").use { rs ->
+                    stmt.executeQuery("SHOW ZONE CONFIGURATION FROM RANGE default").use { rs ->
                         while (rs.next()) {
                             val config = rs.getString("raw_config_sql") ?: rs.getString(1) ?: ""
                             val match = Regex("""num_replicas\s*=\s*(\d+)""").find(config)
@@ -1082,13 +1160,128 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         try {
             runSqlViaJdbc(tailscaleIp, port, isInsecure) { conn ->
                 conn.createStatement().use { stmt ->
-                    stmt.execute("CREATE USER IF NOT EXISTS \"$dbUser\" WITH PASSWORD '$dbPass'")
-                    stmt.execute("GRANT admin TO \"$dbUser\"")
+                    val quotedPass = dbPass.replace("'", "''")
+                    stmt.execute("CREATE USER IF NOT EXISTS \"$dbUser\" WITH PASSWORD '$quotedPass'")
+                    // Keep the password in step with app-config.json, which is where every node reads it from.
+                    stmt.execute("ALTER USER \"$dbUser\" WITH PASSWORD '$quotedPass'")
                 }
             }
-            consoleLog.info("[Cockroach] User SQL setup completed via JDBC")
         } catch (e: Exception) {
             consoleLog.error("[Cockroach] Failed database user setup: ${e.message}")
+            return
+        }
+
+        // Give the app user a least-privilege role instead of admin. This runs on every startup so new
+        // grants land automatically. Admin is only taken away once a test login as the app user proves the
+        // role covers what the app does; otherwise the user keeps admin and we try again next startup.
+        val grantsApplied = try {
+            applyAppRoleGrants(tailscaleIp, port, dbUser, isInsecure)
+        } catch (e: Exception) {
+            consoleLog.error("[Cockroach] Failed applying $APP_ROLE grants: ${e.message}")
+            false
+        }
+        val probeError = if (grantsApplied) probeAppUserPrivileges(tailscaleIp, port, dbUser, dbPass, isInsecure) else "grants not applied"
+
+        try {
+            runSqlViaJdbc(tailscaleIp, port, isInsecure) { conn ->
+                conn.createStatement().use { stmt ->
+                    if (probeError == null) {
+                        stmt.execute("REVOKE admin FROM \"$dbUser\"")
+                        consoleLog.info("[Cockroach] '$dbUser' now runs with role $APP_ROLE (admin revoked).")
+                    } else {
+                        stmt.execute("GRANT admin TO \"$dbUser\"")
+                        consoleLog.warn("[Cockroach] Keeping admin on '$dbUser' because the $APP_ROLE check failed: $probeError")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // GRANT/REVOKE are rejected while a major-version upgrade is not yet finalized; the user keeps
+            // whatever it had and this is retried on the next startup.
+            consoleLog.warn("[Cockroach] Could not update admin membership for '$dbUser' (will retry next startup): ${e.message}")
+        }
+    }
+
+    /** Creates [APP_ROLE], grants it what the app needs, and makes [dbUser] a member. Returns true if every grant succeeded. */
+    private fun applyAppRoleGrants(tailscaleIp: String, port: Int, dbUser: String, isInsecure: Boolean): Boolean {
+        val databases = linkedSetOf("obsidianscoutjava", appConfig.database.postgres.database.lowercase())
+            .filter { it.matches(Regex("[a-z0-9_]+")) }
+        var ok = true
+        runSqlViaJdbc(tailscaleIp, port, isInsecure) { conn ->
+            conn.createStatement().use { stmt ->
+                fun run(sql: String) {
+                    try { stmt.execute(sql) } catch (e: Exception) {
+                        ok = false
+                        consoleLog.warn("[Cockroach] Grant step failed ($sql): ${e.message}")
+                    }
+                }
+                run("CREATE ROLE IF NOT EXISTS $APP_ROLE")
+                // Role options are not inherited from roles, so CREATEDB goes on the user itself.
+                run("ALTER ROLE \"$dbUser\" WITH CREATEDB")
+                for (db in databases) {
+                    run("CREATE DATABASE IF NOT EXISTS \"$db\"")
+                    // Owning the database covers its tables, schema changes and its zone config.
+                    run("ALTER DATABASE \"$db\" OWNER TO \"$dbUser\"")
+                    run("GRANT ALL ON DATABASE \"$db\" TO $APP_ROLE")
+                    run("GRANT ALL ON \"$db\".public.* TO $APP_ROLE")
+                    // Since 26.4 only an object's owner may ALTER it, and schema updates ALTER existing tables.
+                    // Tables made while the app ran as root are root's, so hand them to the app user.
+                    val objects = try {
+                        stmt.executeQuery("SELECT table_name, type, owner FROM [SHOW TABLES FROM \"$db\"] WHERE schema_name = 'public'").use { rs ->
+                            buildList { while (rs.next()) add(Triple(rs.getString(1), rs.getString(2), rs.getString(3))) }
+                        }
+                    } catch (e: Exception) {
+                        ok = false
+                        consoleLog.warn("[Cockroach] Could not list tables in $db: ${e.message}")
+                        emptyList()
+                    }
+                    for ((name, type, owner) in objects) {
+                        if (owner == dbUser) continue
+                        val kind = when (type.lowercase()) { "view" -> "VIEW"; "sequence" -> "SEQUENCE"; else -> "TABLE" }
+                        run("ALTER $kind \"$db\".public.\"${name.replace("\"", "\"\"")}\" OWNER TO \"$dbUser\"")
+                    }
+                }
+                // Cluster-level work the app does: snapshot/liveness settings, range zone configs
+                // (replication healing), and crdb_internal health reads.
+                for (priv in APP_SYSTEM_PRIVILEGES) run("GRANT SYSTEM $priv TO $APP_ROLE")
+                run("GRANT $APP_ROLE TO \"$dbUser\"")
+            }
+        }
+        return ok
+    }
+
+    /**
+     * Logs in as [dbUser] and runs the same kinds of statements the app does at runtime. Returns null if they all
+     * work, else the first error. Settings are re-applied with their current values, so nothing changes.
+     */
+    private fun probeAppUserPrivileges(tailscaleIp: String, port: Int, dbUser: String, dbPass: String, isInsecure: Boolean): String? {
+        val ssl = if (isInsecure) "sslmode=disable" else "sslmode=require"
+        val url = "jdbc:postgresql://$tailscaleIp:$port/obsidianscoutjava?$ssl"
+        return try {
+            java.sql.DriverManager.getConnection(url, dbUser, dbPass).use { conn ->
+                conn.createStatement().use { stmt ->
+                    // Membership in admin would make every check pass, so test the role on its own.
+                    stmt.execute("SET ROLE $APP_ROLE")
+                    try { stmt.execute("SET allow_unsafe_internals = true") } catch (_: Exception) {}
+                    stmt.executeQuery("SELECT count(*) FROM crdb_internal.gossip_nodes").close()
+                    stmt.executeQuery("SELECT count(*) FROM crdb_internal.ranges").close()
+                    stmt.executeQuery("SELECT value FROM crdb_internal.node_metrics LIMIT 1").close()
+                    stmt.executeQuery("SHOW ZONE CONFIGURATION FROM RANGE default").close()
+                    val rate = stmt.executeQuery("SHOW CLUSTER SETTING kv.snapshot_rebalance.max_rate").use { rs ->
+                        if (rs.next()) rs.getString(1) else null
+                    }
+                    if (rate != null) stmt.execute("SET CLUSTER SETTING kv.snapshot_rebalance.max_rate = '$rate'")
+                    val notOwned = stmt.executeQuery("SELECT table_name FROM [SHOW TABLES FROM obsidianscoutjava] WHERE schema_name = 'public' AND owner != '$dbUser'").use { rs ->
+                        buildList { while (rs.next()) add(rs.getString(1)) }
+                    }
+                    if (notOwned.isNotEmpty()) throw IllegalStateException("tables not owned by $dbUser: ${notOwned.take(5).joinToString()}")
+                    stmt.execute("CREATE TABLE IF NOT EXISTS _role_probe (id INT PRIMARY KEY)")
+                    stmt.execute("DROP TABLE IF EXISTS _role_probe")
+                    stmt.execute("RESET ROLE")
+                }
+            }
+            null
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
         }
     }
 
@@ -1200,6 +1393,43 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
     }
 
     companion object {
+        /** The .cockroach folder next to the server jar: binary, data, certs and logs. */
+        fun resolveRootDir(): File = try {
+            val uri = CockroachOrchestrator::class.java.protectionDomain.codeSource.location.toURI()
+            val jarFile = File(uri)
+            val parent = if (jarFile.isFile) jarFile.parentFile else File(".")
+            File(parent, ".cockroach")
+        } catch (e: Exception) {
+            File(".cockroach")
+        }
+
+        fun resolveBinaryFile(): File =
+            File(resolveRootDir(), if (System.getProperty("os.name").lowercase().contains("win")) "cockroach.exe" else "cockroach")
+
+        /**
+         * JDBC URL for logging in as root with its client certificate. Secure clusters reject root without one,
+         * and pgjdbc needs the key in PKCS#8 form (client.root.key.pk8).
+         */
+        fun rootJdbcUrl(host: String, port: Int, database: String, isInsecure: Boolean): String {
+            if (isInsecure) return "jdbc:postgresql://$host:$port/$database?sslmode=disable"
+            val certs = File(resolveRootDir(), "certs")
+            fun enc(f: String) = java.net.URLEncoder.encode(File(certs, f).absolutePath, "UTF-8")
+            return "jdbc:postgresql://$host:$port/$database?sslmode=verify-full" +
+                "&sslrootcert=${enc("ca.crt")}&sslcert=${enc("client.root.crt")}&sslkey=${enc("client.root.key.pk8")}"
+        }
+
+        /** Role the app's database user runs as instead of admin. */
+        const val APP_ROLE = "obsidianscout_app"
+
+        /** Cluster-wide privileges the app needs beyond its own databases. */
+        val APP_SYSTEM_PRIVILEGES = listOf(
+            "MODIFYCLUSTERSETTING", // snapshot rates, liveness and closed-timestamp tuning
+            "VIEWCLUSTERSETTING",
+            "VIEWCLUSTERMETADATA",  // crdb_internal.gossip_nodes / ranges / node_metrics
+            "VIEWACTIVITY",
+            "REPAIRCLUSTER",        // ALTER RANGE default/system CONFIGURE ZONE during replication healing
+        )
+
         @Volatile
         var isDbActive = false
 

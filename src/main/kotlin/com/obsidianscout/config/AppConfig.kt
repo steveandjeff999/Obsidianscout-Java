@@ -403,6 +403,25 @@ object AppConfigLoader {
         }
     }
 
+    /** Writes the CockroachDB app login (db_username / db_password). Returns the saved config, or null if the write failed. */
+    fun saveDbCredentials(user: String, password: String, path: Path = defaultPath): AppConfig? {
+        synchronized(this) {
+            return try {
+                val current = load(path, forceReload = true)
+                val updated = current.copy(db_username = user, db_password = password)
+                com.obsidianscout.utils.SafeFileUtils.atomicWriteString(path, JsonSupport.json.encodeToString(stripSecrets(updated)))
+                if (path == defaultPath) {
+                    cachedConfig = updated
+                }
+                consoleLog.info("[ObsidianScout] Saved database credentials to ${path.toAbsolutePath()}")
+                updated
+            } catch (e: Exception) {
+                consoleLog.error("[ObsidianScout] Warning: Failed to save database credentials: ${e.message}")
+                null
+            }
+        }
+    }
+
     /** Writes [newConfig] as the redis section of app-config.json. Returns the saved config, or null if the write failed. */
     fun saveRedisConfig(newConfig: RedisConfig, path: Path = defaultPath): AppConfig? {
         synchronized(this) {
