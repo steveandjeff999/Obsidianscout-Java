@@ -45,7 +45,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
     private var port: Int = 26257
     private var isInsecure: Boolean = true
 
-    private val version = "v26.3.0"
+    private val version = "v26.4.2"
     private val linuxDownloadUrl = if (isArm) {
         "https://binaries.cockroachdb.com/cockroach-$version.linux-arm64.tgz"
     } else {
@@ -268,7 +268,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 consoleLog.info("[Cockroach] Local binary found and verified at ${binaryFile.absolutePath}")
                 return
             } else {
-                consoleLog.error("[Cockroach] Local binary execution check failed. Deleting stale binary to redownload with correct architecture...")
+                consoleLog.error("[Cockroach] Local binary is missing the expected version ($version) or failed to run. Deleting it to redownload...")
                 binaryFile.delete()
                 consoleLog.info("[Cockroach] Preserving existing CockroachDB data directory so the node keeps its persisted identity.")
             }
