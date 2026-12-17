@@ -519,6 +519,37 @@ document.addEventListener("DOMContentLoaded", async () => {
         window.addEventListener("obsidian:theme-changed", syncThemeSelect);
     }
 
+    function wirePersonalUiStyleWidget() {
+        const styleSelect = document.getElementById("personal-ui-style");
+        if (!styleSelect) return;
+        const themeSelect = document.getElementById("personal-theme-mode");
+        const navSelect = document.getElementById("personal-nav-layout");
+
+        const sync = () => {
+            const style = typeof Obsidianscout.getUiStyle === "function"
+                ? Obsidianscout.getUiStyle()
+                : (Obsidianscout.safeGetItem("obsidian-ui-style") || "standard");
+            styleSelect.value = style;
+            // The poster style brings its own colours and masthead; these two don't apply while it is on.
+            const poster = style !== "standard";
+            if (themeSelect) themeSelect.disabled = poster;
+            if (navSelect) navSelect.disabled = poster;
+        };
+        sync();
+
+        styleSelect.addEventListener("change", (e) => {
+            if (typeof Obsidianscout.setUiStyle === "function") {
+                Obsidianscout.setUiStyle(e.target.value);
+            } else {
+                Obsidianscout.safeSetItem("obsidian-ui-style", e.target.value);
+            }
+            sync();
+            Obsidianscout.showToast(Obsidianscout.t("config.ui_style_saved", "Interface style updated"), "success");
+        });
+
+        window.addEventListener("obsidian:ui-style-changed", sync);
+    }
+
     function wirePersonalFontWidget() {
         const fontSelect = document.getElementById("personal-font-preset");
         const customWrap = document.getElementById("personal-custom-font-wrap");
@@ -1064,6 +1095,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     wireLowBandwidthPrefWidget();
     wirePersonalNavLayoutWidget();
     wirePersonalThemeWidget();
+    wirePersonalUiStyleWidget();
     wirePersonalFontWidget();
     wirePersonalColorblindWidget();
     wirePersonalTutorialPrefWidget(me);

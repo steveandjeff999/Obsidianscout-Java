@@ -55,6 +55,9 @@
 @import url('./utilities/helpers.css');
 @import url('./utilities/animations.css');
 
+/* 7. Poster layer: 50s/60s screen-print look (halftone, inked outlines, off-register headlines). Loaded last. */
+@import url('./base/poster.css');
+
 /* Statbotics feature flag (config/FeatureFlags.kt "statbotics"): js/base/statbotics.js adds .statbotics-on to <html>
    when it is on. Until then, anything that needs Statbotics stays hidden and its neutral stand-in shows. */
 html:not(.statbotics-on) .needs-statbotics { display: none !important; }

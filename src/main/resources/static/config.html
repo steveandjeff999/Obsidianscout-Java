@@ -26,6 +26,14 @@
             try {
                 const raw = localStorage.getItem("obsidian-theme");
                 const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
+                const ui = localStorage.getItem("obsidian-ui-style");
+                if (ui === "poster-sheet" || ui === "poster-soda") {
+                    document.documentElement.classList.remove("theme-dark", "theme-default");
+                    document.body.classList.remove("theme-dark", "theme-default");
+                    document.documentElement.classList.add("ui-poster");
+                    document.body.classList.add("ui-poster", ui === "poster-soda" ? "poster-print-soda" : "poster-print-sheet");
+                    return;
+                }
                 if (saved !== "light") {
                     document.body.classList.add("theme-dark");
                     if (saved === "default") {
@@ -296,6 +304,22 @@
                         </select>
 
                         <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.theme_mode_hint">Choose the appearance for this device. New users start on the Default dark-grey theme.</p>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="personal-ui-style"><span data-i18n="config.ui_style">Interface Style</span></label>
+
+                        <select id="personal-ui-style">
+
+                            <option value="standard" data-i18n="config.ui_style_standard">Standard</option>
+
+                            <option value="poster-sheet" data-i18n="config.ui_style_poster_sheet">Poster UI (creme)</option>
+
+                            <option value="poster-soda" data-i18n="config.ui_style_poster_soda">Poster UI (green)</option>
+
+                        </select>
 
                     </div>
 

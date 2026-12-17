@@ -121,6 +121,8 @@ const setThemeMode = themeModule.setThemeMode || ((mode) => {
     return next;
 });
 const updateThemeToggleButtons = themeModule.updateThemeToggleButtons || (() => {});
+const getUiStyle = themeModule.getUiStyle || (() => "standard");
+const setUiStyle = themeModule.setUiStyle || ((style) => style);
 
 import {
     setUserBadge,
@@ -448,6 +450,8 @@ window.Obsidianscout = {
     normalizeThemeMode,
     getThemeMode,
     setThemeMode,
+    getUiStyle,
+    setUiStyle,
     toggleThemeMode,
     updateThemeToggleButtons,
     applyCustomTheme,
@@ -635,6 +639,8 @@ export {
     normalizeThemeMode,
     getThemeMode,
     setThemeMode,
+    getUiStyle,
+    setUiStyle,
     toggleThemeMode,
     updateThemeToggleButtons,
     applyCustomTheme,

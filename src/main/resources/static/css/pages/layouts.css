@@ -231,17 +231,6 @@ body[data-page="dashboard"] .dash-matches-empty {
     border: 1px dashed var(--border);
 }
 
-body[data-page="dashboard"] .dash-tile {
-    background: none;
-    border: 1px solid var(--border);
-    box-shadow: none;
-}
-
-body[data-page="dashboard"] .dash-tile:hover {
-    border-color: var(--accent);
-    background: var(--surface-2);
-}
-
 @media (max-width: 1180px) {
     body[data-page="dashboard"] .dashboard-metrics-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));

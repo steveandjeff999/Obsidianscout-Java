@@ -18,6 +18,48 @@ export function normalizeThemeMode(mode) {
     return "default";
 }
 
+/* Interface style is separate from the colour theme. "standard" is the normal UI; the two poster styles
+   (css/base/poster.css) are a 1950s/60s printed look that always sits on a light base, so the theme's dark
+   classes are left off while one is on. The inline bootstrap in each page reads the same key. */
+export const UI_STYLES = ["standard", "poster-sheet", "poster-soda"];
+const UI_STYLE_KEY = "obsidian-ui-style";
+
+export function normalizeUiStyle(style) {
+    return UI_STYLES.includes(style) ? style : "standard";
+}
+
+export function getUiStyle() {
+    return normalizeUiStyle(safeGetItem(UI_STYLE_KEY));
+}
+
+export function isPosterUi(style = getUiStyle()) {
+    return style === "poster-sheet" || style === "poster-soda";
+}
+
+function syncUiStyleClasses(style) {
+    if (typeof document === "undefined") return;
+    const poster = isPosterUi(style);
+    const soda = style === "poster-soda";
+    [document.documentElement, document.body].forEach((el) => {
+        if (!el || !el.classList) return;
+        el.classList.toggle("ui-poster", poster);
+        el.classList.toggle("poster-print-sheet", poster && !soda);
+        el.classList.toggle("poster-print-soda", poster && soda);
+    });
+}
+
+export function setUiStyle(style, { persist = true } = {}) {
+    const next = normalizeUiStyle(style);
+    if (persist) safeSetItem(UI_STYLE_KEY, next);
+    syncUiStyleClasses(next);
+    syncRootTheme(getThemeMode());
+    applyStoredCustomTheme();
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("obsidian:ui-style-changed", { detail: { style: next, poster: isPosterUi(next) } }));
+    }
+    return next;
+}
+
 export function getThemeMode() {
     return normalizeThemeMode(safeGetItem("obsidian-theme"));
 }
@@ -451,8 +493,9 @@ export function openColorblindModal() {
 function syncRootTheme(mode) {
     if (typeof document === "undefined") return;
     const normalized = normalizeThemeMode(mode);
-    const isDark = normalized !== "light";
-    const isDefault = normalized === "default";
+    const poster = isPosterUi();
+    const isDark = !poster && normalized !== "light";
+    const isDefault = !poster && normalized === "default";
     const root = document.documentElement;
     if (root) {
         root.classList.toggle("theme-dark", isDark);
@@ -536,7 +579,7 @@ export function setThemeMode(mode, { persist = true } = {}) {
     updateThemeToggleButtons(nextMode);
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
         window.dispatchEvent(new CustomEvent("obsidian:theme-changed", {
-            detail: { mode: nextMode, isDark: nextMode !== "light", isDefault: nextMode === "default" }
+            detail: { mode: nextMode, isDark: !isPosterUi() && nextMode !== "light", isDefault: !isPosterUi() && nextMode === "default" }
         }));
     }
     return nextMode;
@@ -544,6 +587,7 @@ export function setThemeMode(mode, { persist = true } = {}) {
 
 export function initTheme() {
     const mode = getThemeMode();
+    syncUiStyleClasses(getUiStyle());
     syncRootTheme(mode);
     if (typeof document !== "undefined" && document.body) {
         console.log("[Theme] Initialized theme:", mode, "| body classList:", Array.from(document.body.classList).join(" "));
@@ -556,6 +600,10 @@ export function initTheme() {
     if (typeof window !== "undefined" && !window._obsidianThemeStorageSync) {
         window._obsidianThemeStorageSync = true;
         window.addEventListener("storage", (e) => {
+            if (e.key === UI_STYLE_KEY) {
+                setUiStyle(e.newValue, { persist: false });
+                return;
+            }
             if (e.key !== "obsidian-theme") return;
             setThemeMode(normalizeThemeMode(e.newValue), { persist: false });
         });

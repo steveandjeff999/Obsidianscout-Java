@@ -12,7 +12,6 @@ const REVEAL_SELECTORS = [
     '.card',
     '.metric-card',
     '.dashboard-kpi-card',
-    '.dash-tile',
     '.dash-match-card',
     '.team-stat-card',
     '.record-card',

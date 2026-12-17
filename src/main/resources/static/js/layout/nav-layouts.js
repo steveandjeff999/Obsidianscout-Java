@@ -257,6 +257,8 @@ export function applyNavLayout(layout) {
     }
     if (pref === "sidebar") pref = "sidebar-left";
     if (pref === "topbar") pref = "topbar-top";
+    // The poster interface style is laid out around a masthead, so on desktop it always uses the top bar.
+    if (document.body.classList.contains("ui-poster") && window.innerWidth >= 900) pref = "topbar-top";
 
     const validLayouts = ["sidebar-left", "sidebar-right", "topbar-top", "topbar-bottom", "topbar-left", "topbar-right"];
     if (!validLayouts.includes(pref)) {
@@ -292,6 +294,10 @@ export function applyNavLayout(layout) {
 
 if (typeof window !== 'undefined' && !window._navLayoutResizeListenerAdded) {
     window._navLayoutResizeListenerAdded = true;
+    window.addEventListener("obsidian:ui-style-changed", () => {
+        applyNavLayout();
+        wireSidebarToggle();
+    });
     window.addEventListener("resize", () => {
         const isMobile = window.innerWidth < 900;
         if (isMobile !== window._lastWasMobile) {
