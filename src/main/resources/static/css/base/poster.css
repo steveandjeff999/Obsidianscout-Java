@@ -49,6 +49,7 @@ html.ui-poster,
 body.ui-poster {
     --pp-paper: #f4ead2;
     --pp-sheet: transparent;
+    --pp-notch-bg: var(--pp-paper);
     --pp-card: #fdf8ec;
     --pp-card-2: #f6eedb;
     --pp-card-stripe: #f9f3e3;
@@ -76,6 +77,7 @@ body.ui-poster {
     --pp-highlight-ink: #221c17;
     --pp-row-hover: rgba(245, 207, 46, 0.28);
     --pp-dot-color: rgba(34, 28, 23, 0.14);
+    --pp-bg-ornament: #2a6a33;
 
     --pp-masthead-title: #c83b24;
     --pp-masthead-shadow: rgba(42, 106, 51, 0.35);
@@ -166,6 +168,7 @@ html.ui-poster.poster-print-soda,
 body.ui-poster.poster-print-soda {
     --pp-paper: #153c28;
     --pp-sheet: #f5e7a8;
+    --pp-notch-bg: var(--pp-sheet);
     --pp-card: #fffaf0;
     --pp-card-2: #f7eed6;
     --pp-card-stripe: #faf3df;
@@ -174,6 +177,7 @@ body.ui-poster.poster-print-soda {
     --pp-masthead-title: #f5cf2e;
     --pp-masthead-shadow: #b8351f;
     --pp-dot-color: rgba(245, 207, 46, 0.14);
+    --pp-bg-ornament: #f5cf2e;
 
     --pp-accent: #b8321c;
     --pp-accent-hover: #962614;
@@ -225,6 +229,7 @@ body.ui-poster.poster-print-diner {
     --pp-highlight-ink: #1d2324;
     --pp-row-hover: rgba(28, 124, 125, 0.14);
     --pp-dot-color: rgba(21, 95, 96, 0.13);
+    --pp-bg-ornament: #1c7c7d;
 
     --pp-masthead-title: #c8372d;
     --pp-masthead-shadow: rgba(28, 124, 125, 0.42);
@@ -275,6 +280,7 @@ body.ui-poster.poster-print-blueprint {
     --pp-highlight-ink: #14263a;
     --pp-row-hover: rgba(29, 75, 122, 0.13);
     --pp-dot-color: rgba(29, 75, 122, 0.14);
+    --pp-bg-ornament: #1d4b7a;
 
     --pp-masthead-title: #143558;
     --pp-masthead-shadow: rgba(198, 75, 29, 0.35);
@@ -302,75 +308,76 @@ body.ui-poster.poster-print-blueprint {
     --pp-kpi-3-label: #14263a;
 }
 
-/* ---- Print 5: Dark Poster (Midnight Charcoal, Crisp Ivory, Crimson & Teal) ---- */
+/* ---- Print 5: Dark Poster (Diner Neon — Black, Cherry Red, Royal Blue, Turquoise & Tangerine) ---- */
 html.ui-poster[data-poster-print="jazz"],
 body.ui-poster[data-poster-print="jazz"],
 html.ui-poster.poster-print-jazz,
 body.ui-poster.poster-print-jazz {
     color-scheme: dark !important;
 
-    --pp-paper: #121316;
-    --pp-card: #1b1d22;
-    --pp-card-2: #23262d;
-    --pp-card-stripe: #1f2228;
-    --pp-input-bg: #131518;
-    --pp-input-ink: #f0eee9;
-    --pp-input-placeholder: #8e929b;
+    --pp-paper: #0d0f10;
+    --pp-card: #16191b;
+    --pp-card-2: #1f2427;
+    --pp-card-stripe: #1b1f22;
+    --pp-input-bg: #111416;
+    --pp-input-ink: #f3f7f6;
+    --pp-input-placeholder: #8f9b9c;
 
-    --pp-ink: #f0eee9;
-    --pp-ink-soft: #a6aab3;
-    --pp-border-ink: #474c57;
-    --pp-rule: rgba(240, 238, 233, 0.28);
-    --pp-rule-soft: rgba(240, 238, 233, 0.12);
-    --pp-on-field: #f0eee9;
-    --pp-on-field-soft: #a6aab3;
+    --pp-ink: #f3f7f6;
+    --pp-ink-soft: #a4b0b2;
+    --pp-border-ink: #3e464b;
+    --pp-rule: rgba(243, 247, 246, 0.28);
+    --pp-rule-soft: rgba(243, 247, 246, 0.13);
+    --pp-on-field: #f3f7f6;
+    --pp-on-field-soft: #a4b0b2;
     --pp-shadow-color: rgba(0, 0, 0, 0.55);
-    --pp-btn-shadow: rgba(0, 0, 0, 0.7);
+    --pp-btn-shadow: rgba(0, 0, 0, 0.72);
 
-    --pp-accent: #d14536;
-    --pp-accent-hover: #b6382b;
-    --pp-accent-text: #f0eee9;
-    --pp-accent-ink: #fffaf5;
-    --pp-secondary: #3c9b92;
-    --pp-secondary-ink: #0f1616;
-    --pp-highlight: #3c9b92;
-    --pp-highlight-ink: #ffffff;
-    --pp-row-hover: rgba(60, 155, 146, 0.15);
-    --pp-dot-color: rgba(240, 238, 233, 0.06);
+    --pp-accent: #e63946;
+    --pp-accent-hover: #c92a37;
+    --pp-accent-text: #f3f7f6;
+    --pp-accent-ink: #ffffff;
+    --pp-secondary: #14b8a6;
+    --pp-secondary-ink: #072623;
+    --pp-highlight: #38d9c0;
+    --pp-highlight-ink: #072623;
+    --pp-row-hover: rgba(56, 217, 192, 0.14);
+    --pp-dot-color: rgba(243, 247, 246, 0.06);
+    --pp-bg-ornament: #e63946;
 
-    --pp-masthead-title: #f0eee9;
-    --pp-masthead-shadow: #9e2a20;
+    --pp-masthead-title: #f3f7f6;
+    --pp-masthead-shadow: #c92a37;
 
-    --pp-header-bg: #1e232c;
-    --pp-header-ink: #f4f2ed;
-    --pp-header-muted: #b4bac4;
-    --pp-header-accent: #52b7ae;
-    --pp-header-shadow: #9e2a20;
-    --pp-header-rule: #475060;
+    --pp-header-bg: #1b3a6b;
+    --pp-header-ink: #ffffff;
+    --pp-header-muted: #d6e6ff;
+    --pp-header-accent: #38d9c0;
+    --pp-header-shadow: #8c1620;
+    --pp-header-rule: #38d9c0;
 
-    --pp-kpi-1-bg: #1f2a3c;
-    --pp-kpi-1-ink: #f0eee9;
-    --pp-kpi-1-val: #ffffff;
-    --pp-kpi-1-label: #b8c7dc;
+    --pp-kpi-1-bg: #14b8a6;
+    --pp-kpi-1-ink: #072623;
+    --pp-kpi-1-val: #051c1a;
+    --pp-kpi-1-label: #093530;
 
-    --pp-kpi-2-bg: #542120;
-    --pp-kpi-2-ink: #fff5f2;
+    --pp-kpi-2-bg: #e63946;
+    --pp-kpi-2-ink: #ffffff;
     --pp-kpi-2-val: #ffffff;
-    --pp-kpi-2-label: #f3c4be;
+    --pp-kpi-2-label: #ffe4e6;
 
-    --pp-kpi-3-bg: #193836;
-    --pp-kpi-3-ink: #eef7f6;
-    --pp-kpi-3-val: #ffffff;
-    --pp-kpi-3-label: #b7dedb;
+    --pp-kpi-3-bg: #f28c28;
+    --pp-kpi-3-ink: #1f0e02;
+    --pp-kpi-3-val: #1a0b01;
+    --pp-kpi-3-label: #3b1a04;
 
-    --danger: #f07171;
-    --danger-surface: rgba(240, 113, 113, 0.15);
-    --success: #4ec992;
-    --warning: #d99b43;
-    --alliance-red: #f06754;
-    --alliance-blue: #6aa4f8;
-    --alliance-red-surface: rgba(240, 103, 84, 0.16);
-    --alliance-blue-surface: rgba(106, 164, 248, 0.16);
+    --danger: #ff6b78;
+    --danger-surface: rgba(255, 107, 120, 0.16);
+    --success: #38d9c0;
+    --warning: #f28c28;
+    --alliance-red: #ff6b78;
+    --alliance-blue: #60a5fa;
+    --alliance-red-surface: rgba(255, 107, 120, 0.16);
+    --alliance-blue-surface: rgba(96, 165, 250, 0.16);
 }
 
 /* ==========================================================================
@@ -403,20 +410,21 @@ body.ui-poster::before {
         radial-gradient(ellipse 40% 35% at 0% 100%, #000 0%, transparent 75%);
 }
 
-/* Subtle paper grain behind content. */
+/* Small, non-distracting 1950s edge ornaments (atomic starbursts, registration marks, boomerangs) behind content. */
 body.ui-poster::after {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    opacity: 0.24;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.16 0 0 0 0.45 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 180px 180px;
+    background-color: var(--pp-bg-ornament);
+    opacity: 0.14;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 720' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23000'%3E%3Cpath d='M92 162 L95 171 L104 174 L95 177 L92 186 L89 177 L80 174 L89 171 Z'/%3E%3Cpath d='M1110 155 L1113 163 L1121 166 L1113 169 L1110 177 L1107 169 L1099 166 L1107 163 Z'/%3E%3Cpath d='M64 385 L66 392 L73 394 L66 396 L64 403 L62 396 L55 394 L62 392 Z'/%3E%3Cpath d='M1142 355 L1144 362 L1151 364 L1144 366 L1142 373 L1140 366 L1133 364 L1140 362 Z'/%3E%3Cpath d='M175 190 Q188 182 198 193 Q186 190 175 190 Z'/%3E%3Cpath d='M1025 210 Q1038 202 1048 213 Q1036 210 1025 210 Z'/%3E%3Cpolygon points='1095,430 1101,436 1095,442 1089,436'/%3E%3Cpolygon points='105,520 110,525 105,530 100,525'/%3E%3C/g%3E%3Cg stroke='%23000' stroke-width='1.5' fill='none'%3E%3Ccircle cx='48' cy='260' r='6'/%3E%3Cline x1='38' y1='260' x2='58' y2='260'/%3E%3Cline x1='48' y1='250' x2='48' y2='270'/%3E%3Ccircle cx='1152' cy='275' r='6'/%3E%3Cline x1='1142' y1='275' x2='1162' y2='275'/%3E%3Cline x1='1152' y1='265' x2='1152' y2='285'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 720' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23000'%3E%3Cpath d='M92 162 L95 171 L104 174 L95 177 L92 186 L89 177 L80 174 L89 171 Z'/%3E%3Cpath d='M1110 155 L1113 163 L1121 166 L1113 169 L1110 177 L1107 169 L1099 166 L1107 163 Z'/%3E%3Cpath d='M64 385 L66 392 L73 394 L66 396 L64 403 L62 396 L55 394 L62 392 Z'/%3E%3Cpath d='M1142 355 L1144 362 L1151 364 L1144 366 L1142 373 L1140 366 L1133 364 L1140 362 Z'/%3E%3Cpath d='M175 190 Q188 182 198 193 Q186 190 175 190 Z'/%3E%3Cpath d='M1025 210 Q1038 202 1048 213 Q1036 210 1025 210 Z'/%3E%3Cpolygon points='1095,430 1101,436 1095,442 1089,436'/%3E%3Cpolygon points='105,520 110,525 105,530 100,525'/%3E%3C/g%3E%3Cg stroke='%23000' stroke-width='1.5' fill='none'%3E%3Ccircle cx='48' cy='260' r='6'/%3E%3Cline x1='38' y1='260' x2='58' y2='260'/%3E%3Cline x1='48' y1='250' x2='48' y2='270'/%3E%3Ccircle cx='1152' cy='275' r='6'/%3E%3Cline x1='1142' y1='275' x2='1162' y2='275'/%3E%3Cline x1='1152' y1='265' x2='1152' y2='285'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat;
 }
 
 body.ui-poster[data-poster-tone="dark"]::after {
-    opacity: 0.14;
+    opacity: 0.10;
 }
 
 body.ui-poster ::selection {
@@ -515,21 +523,30 @@ body.ui-poster .dashboard-kpi-value {
 }
 
 /* ==========================================================================
-   Page Header: Compact 1950s Marquee Banner (keeps forms & tables above fold)
+   Page Header: Shape 3 — Concave-Corner Marquee Plaque
    ========================================================================== */
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) {
+body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)),
+body.ui-poster[data-page="dashboard"] .dashboard-hero {
     position: relative;
     isolation: isolate;
     text-align: center;
-    background: var(--pp-header-bg) !important;
+    background-color: var(--pp-header-bg) !important;
+    background-image:
+        radial-gradient(circle at 0 0, var(--pp-notch-bg) 0 13px, var(--pp-border-ink) 13px 15px, transparent 15.5px),
+        radial-gradient(circle at 100% 0, var(--pp-notch-bg) 0 13px, var(--pp-border-ink) 13px 15px, transparent 15.5px),
+        radial-gradient(circle at 0 100%, var(--pp-notch-bg) 0 13px, var(--pp-border-ink) 13px 15px, transparent 15.5px),
+        radial-gradient(circle at 100% 100%, var(--pp-notch-bg) 0 13px, var(--pp-border-ink) 13px 15px, transparent 15.5px) !important;
+    background-position: top left, top right, bottom left, bottom right !important;
+    background-size: 18px 18px !important;
+    background-repeat: no-repeat !important;
+    background-origin: border-box !important;
+    background-clip: border-box !important;
+    clip-path: none !important;
     color: var(--pp-header-ink) !important;
     border: 2px solid var(--pp-border-ink) !important;
-    box-shadow:
-        inset 0 0 0 3px var(--pp-header-bg),
-        inset 0 0 0 4.5px var(--pp-header-rule),
-        4px 4px 0 var(--pp-shadow-color) !important;
-    border-radius: 22px !important;
-    padding: 18px 24px 16px !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 20px 28px 18px !important;
     margin-bottom: 20px;
     overflow: visible;
     --ink: var(--pp-header-ink) !important;
@@ -539,6 +556,7 @@ body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textare
     --text-primary: var(--pp-header-ink) !important;
     --text-muted: var(--pp-header-muted) !important;
     --pp-ink-soft: var(--pp-header-muted);
+    --pp-accent-text: var(--pp-header-ink);
 }
 
 /* Override ::before/::after from generic design layers so no duplicate brand or green splotch renders. */
@@ -613,27 +631,30 @@ body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textare
 }
 
 /* ==========================================================================
-   Cards: 1950s/60s Molded Plastic & Fiberglass Curves with Chrome Trim
+   Cards: Rounded 1950s Molded Cardstock with Inset Hairline Trim
    ========================================================================== */
 body.ui-poster .card,
 body.ui-poster .auth-card,
-body.ui-poster .field-card,
-body.ui-poster .dashboard-hero {
+body.ui-poster .field-card {
     background-color: var(--pp-card);
     color: var(--pp-ink);
     border: 2px solid var(--pp-border-ink);
-    border-radius: var(--card-radius);
+    border-radius: 16px;
+    clip-path: none;
+    background-image: none;
     box-shadow:
         inset 0 0 0 3px var(--pp-card),
         inset 0 0 0 4px var(--pp-rule-soft),
         4px 4px 0 var(--pp-shadow-color);
 }
 
-/* A title card that also holds a whole form is drawn as a normal card. */
+/* A title card that also holds a whole form is drawn as a normal molded card. */
 body.ui-poster .main-content .card:has(h1):has(.field, form, table, textarea, .form-grid, .table-scroll) {
     background-color: var(--pp-card);
     border: 2px solid var(--pp-border-ink);
-    border-radius: var(--card-radius);
+    border-radius: 16px;
+    clip-path: none;
+    background-image: none;
     padding: 22px 24px;
     box-shadow:
         inset 0 0 0 3px var(--pp-card),
@@ -648,8 +669,10 @@ body.ui-poster .main-content .card:has(h1):has(.field, form, table, textarea, .f
 
 body.ui-poster .card.soft {
     background-color: var(--pp-card-2);
+    background-image: none;
+    clip-path: none;
     border: 1.5px dashed var(--pp-rule-soft);
-    border-radius: 16px;
+    border-radius: 14px;
     box-shadow: none;
 }
 
@@ -669,12 +692,12 @@ body.ui-poster .dashboard-section-header h2 {
 }
 
 /* ==========================================================================
-   Figures: 1950s Ticket-Stub KPI Cards (Container-Query Responsive)
+   Figures: Circular KPI Medallion Discs (Container-Query Responsive)
    ========================================================================== */
 body.ui-poster .dashboard-metrics-grid {
     container-type: inline-size;
     gap: 14px !important;
-    padding: 4px 2px !important;
+    padding: 6px 2px !important;
     border: none !important;
     background: transparent !important;
     box-shadow: none !important;
@@ -683,17 +706,53 @@ body.ui-poster .dashboard-metrics-grid {
 
 body.ui-poster .dashboard-kpi-card {
     position: relative;
-    overflow: hidden;
+    overflow: hidden !important;
     text-align: center;
     background: var(--pp-kpi-1-bg) !important;
+    background-image: none !important;
+    clip-path: none !important;
     color: var(--pp-kpi-1-ink) !important;
     border: 2px solid var(--pp-border-ink) !important;
-    border-radius: 20px !important;
+    border-radius: 999px !important;
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    max-width: 156px;
+    justify-self: center;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
     box-shadow: 3px 3px 0 var(--pp-shadow-color) !important;
-    padding: 14px 16px 16px !important;
+    padding: 14px !important;
     --pp-ticket-ink: var(--pp-kpi-1-ink);
     --pp-ticket-val: var(--pp-kpi-1-val);
     --pp-ticket-label: var(--pp-kpi-1-label);
+}
+
+body.ui-poster .dashboard-kpi-card::before {
+    content: "";
+    display: block !important;
+    position: absolute;
+    inset: 6px;
+    z-index: 1;
+    pointer-events: none;
+    background-color: var(--pp-ticket-label);
+    opacity: 0.42;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cellipse cx='60' cy='60' rx='50' ry='19' transform='rotate(-22 60 60)' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cellipse cx='60' cy='60' rx='50' ry='19' transform='rotate(-22 60 60)' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+body.ui-poster .dashboard-kpi-card::after {
+    content: none !important;
+    display: none !important;
+}
+
+body.ui-poster .dashboard-kpi-header,
+body.ui-poster .dashboard-kpi-value,
+body.ui-poster .dashboard-kpi-subtext {
+    position: relative;
+    z-index: 2;
 }
 
 body.ui-poster .dashboard-kpi-card:nth-child(3n + 2) {
@@ -716,12 +775,11 @@ body.ui-poster .dashboard-kpi-card * {
     color: var(--pp-ticket-ink) !important;
 }
 
-/* Ticket-stub perforation line under the header strip. */
 body.ui-poster .dashboard-kpi-header {
     justify-content: center !important;
-    padding-bottom: 8px;
-    margin-bottom: 8px;
-    border-bottom: 1.5px dashed currentColor;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-bottom: none;
 }
 
 body.ui-poster .dashboard-kpi-title {
@@ -747,12 +805,11 @@ body.ui-poster .dashboard-kpi-value {
     letter-spacing: -0.01em !important;
     color: var(--pp-ticket-val) !important;
     line-height: 1.1;
+    margin: 0 !important;
 }
 
 body.ui-poster .dashboard-kpi-subtext {
-    font-size: 13px;
-    font-weight: 500;
-    margin-top: 4px;
+    display: none !important;
 }
 
 body.ui-poster .dashboard-kpi-icon,
@@ -762,7 +819,8 @@ body.ui-poster .dashboard-kpi-arrow {
 
 @container (max-width: 560px) {
     body.ui-poster .dashboard-kpi-card {
-        padding: 12px 12px 14px !important;
+        max-width: 136px;
+        padding: 10px !important;
     }
 }
 
@@ -925,10 +983,10 @@ body.ui-poster .clickable-row:hover td {
     background-color: var(--pp-row-hover);
 }
 
-/* 1950s Rolodex / Manila File-Folder Tabs */
+/* Shape 4 — Tapered Trapezoid Folder Tabs */
 body.ui-poster .tab-row {
-    gap: 6px;
-    border-bottom: 2px solid var(--pp-ink);
+    gap: 4px;
+    border-bottom: 2px solid var(--pp-border-ink);
     padding-bottom: 0;
 }
 
@@ -940,13 +998,13 @@ body.ui-poster .tab-row .tab {
     font-size: 13px;
     letter-spacing: 0.06em;
     min-height: 42px;
-    padding: 8px 16px;
+    padding: 9px 22px;
     color: var(--pp-ink-soft);
     background: var(--pp-card-2);
-    border: 1.5px solid var(--pp-rule-soft);
-    border-bottom: none;
-    border-radius: 14px 14px 0 0;
-    margin-bottom: -2px;
+    border: none;
+    border-radius: 0;
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+    margin-bottom: 0;
 }
 
 body.ui-poster .tab-row .tab:hover {
@@ -957,13 +1015,12 @@ body.ui-poster .tab-row .tab:hover {
 body.ui-poster .tab-row .tab.active {
     color: var(--pp-accent-ink);
     background: var(--pp-accent);
-    border-color: var(--pp-ink);
-    border-bottom: 2px solid var(--pp-accent);
+    border-bottom: none;
     box-shadow: none;
 }
 
 /* ==========================================================================
-   Badges (1950s Rubber Stamps), Alerts, Toasts, Modals
+   Badges (Shape 5 — Googie Pennants), Alerts, Toasts, Modals
    ========================================================================== */
 body.ui-poster .status-badge,
 body.ui-poster .type-badge,
@@ -971,9 +1028,13 @@ body.ui-poster .role-badge,
 body.ui-poster .rank-badge,
 body.ui-poster .local-only-chip,
 body.ui-poster .stale-data-pill,
-body.ui-poster .next-assignment-chip {
-    border: 1.5px solid currentColor;
-    border-radius: 999px;
+body.ui-poster .next-assignment-chip,
+body.ui-poster.nav-layout-topbar .sidebar > .connection-widget {
+    border: none;
+    border-left: 4px solid currentColor;
+    border-radius: 0;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+    padding: 3px 16px 3px 10px;
     background: var(--pp-card);
     font-variant: normal;
     text-transform: uppercase;
@@ -1187,13 +1248,19 @@ body.ui-poster.nav-layout-topbar .sidebar-brand::after {
     text-shadow: 2.5px 2.5px 0 var(--pp-masthead-shadow);
 }
 
-/* Credits separators */
+/* Credits separators (8-point atomic asterisk) */
 body.ui-poster.nav-layout-topbar .sidebar-nav > * + *::before {
-    content: "·";
-    color: var(--pp-on-field);
+    content: "✳";
+    color: var(--pp-accent);
     font-weight: 700;
-    padding: 0 4px;
+    font-size: 11px;
+    padding: 0 5px;
     pointer-events: none;
+}
+
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .sidebar-nav > * + *::before,
+body.ui-poster.poster-print-soda.nav-layout-topbar .sidebar-nav > * + *::before {
+    color: var(--pp-highlight);
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-nav > .topbar-dropdown,
@@ -1435,17 +1502,18 @@ body.ui-poster.nav-layout-topbar .sidebar-search-empty {
     font-style: italic;
 }
 
-/* Account stamp button */
+/* Shape 6 — Scalloped Price-Seal Medallion account stamp */
 body.ui-poster.nav-layout-topbar .topbar-account-btn {
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
     padding: 0 !important;
     justify-content: center !important;
-    border-radius: 50% !important;
-    background: var(--pp-card) !important;
-    border: 2px solid var(--pp-border-ink) !important;
-    box-shadow: inset 0 0 0 2.5px var(--pp-card), inset 0 0 0 3.5px var(--pp-border-ink) !important;
+    border-radius: 0 !important;
+    background: var(--pp-accent) !important;
+    border: none !important;
+    box-shadow: none !important;
+    clip-path: polygon(50% 2%, 58% 10%, 69% 5%, 73% 16%, 85% 15%, 84% 27%, 95% 31%, 90% 42%, 98% 50%, 90% 58%, 95% 69%, 84% 73%, 85% 85%, 73% 84%, 69% 95%, 58% 90%, 50% 98%, 42% 90%, 31% 95%, 27% 84%, 15% 85%, 16% 73%, 5% 69%, 10% 58%, 2% 50%, 10% 42%, 5% 31%, 16% 27%, 15% 15%, 27% 16%, 31% 5%, 42% 10%) !important;
 }
 
 body.ui-poster.nav-layout-topbar #topbar-account-username,
