@@ -983,6 +983,8 @@
   "cluster.auto_refresh": "Auto-refresh",
   "cluster.badge_local": "Local Node",
   "cluster.badge_remote": "Remote Node",
+  "cluster.web_not_responding": "Web server not responding",
+  "cluster.web_not_responding_hint": "The database on this server answers, but its web server does not. Check its logs and restart the app.",
   "cluster.btn_force_reinstall": "Force Reinstall All",
   "cluster.btn_reboot_all": "Reboot Entire Cluster",
   "cluster.btn_refresh": "Refresh Server List",

@@ -983,6 +983,8 @@
   "cluster.auto_refresh": "Actualización automática",
   "cluster.badge_local": "Nodo Local",
   "cluster.badge_remote": "Nodo Remoto",
+  "cluster.web_not_responding": "El servidor web no responde",
+  "cluster.web_not_responding_hint": "La base de datos de este servidor responde, pero su servidor web no. Revisa sus registros y reinicia la aplicación.",
   "cluster.btn_force_reinstall": "Forzar Reinstalación de Todo",
   "cluster.btn_reboot_all": "Reiniciar Clúster Completo",
   "cluster.btn_refresh": "Actualizar Lista de Servidores",

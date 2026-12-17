@@ -860,8 +860,11 @@
 
             const modeLabelColor = rawMode.toLowerCase() === "native" ? "var(--accent)" : (rawMode.toLowerCase() === "jar" ? "var(--warning)" : "var(--muted)");
 
-            const isOffline = statusClass === "offline";
-            let uptimeStr = "Offline";
+            // Unresponsive: the database port answers but the web server doesn't.
+            const isUnresponsive = statusClass === "unresponsive";
+            const isOffline = statusClass === "offline" || isUnresponsive;
+            const downLabel = isUnresponsive ? t("cluster.web_not_responding", "Web server not responding") : "Offline";
+            let uptimeStr = downLabel;
             if (!isOffline) {
                 if (node.uptimeFormatted && node.uptimeFormatted !== "Unknown") {
                     uptimeStr = node.uptimeFormatted;
@@ -874,7 +877,7 @@
 
             let uptimeBadgeHtml = "";
             if (isOffline) {
-                uptimeBadgeHtml = `<span class="cm-pill danger" title="Uptime: Offline"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">schedule</span> Offline</span>`;
+                uptimeBadgeHtml = `<span class="cm-pill danger" title="${escapeHtml(isUnresponsive ? t("cluster.web_not_responding_hint", "The database on this server answers, but its web server does not. Check its logs and restart the app.") : "Uptime: Offline")}"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">${isUnresponsive ? "error" : "schedule"}</span> ${escapeHtml(downLabel)}</span>`;
             } else {
                 uptimeBadgeHtml = `<span class="cm-pill ok" title="Uptime: ${escapeHtml(uptimeStr)}"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 14px;">schedule</span> ${escapeHtml(uptimeStr)}</span>`;
             }
@@ -884,7 +887,7 @@
             html += `
                 <div class="server-item ${isSelected ? "active-selected" : ""}" data-ip="${escapeHtml(node.ip)}">
                     <div class="server-info-col">
-                        <span class="status-dot ${statusClass}" title="Status: ${escapeHtml(node.status)}"></span>
+                        <span class="status-dot ${statusClass}" title="Status: ${escapeHtml(isUnresponsive ? downLabel : node.status)}"></span>
                         <div>
                             <div class="server-ip-title">
                                 ${escapeHtml(node.ip)}

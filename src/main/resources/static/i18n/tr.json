@@ -983,6 +983,8 @@
   "cluster.auto_refresh": "Otomatik yenileme",
   "cluster.badge_local": "Yerel Düğüm",
   "cluster.badge_remote": "Uzak Düğüm",
+  "cluster.web_not_responding": "Web sunucusu yanıt vermiyor",
+  "cluster.web_not_responding_hint": "Bu sunucudaki veritabanı yanıt veriyor ancak web sunucusu yanıt vermiyor. Günlükleri kontrol edip uygulamayı yeniden başlatın.",
   "cluster.btn_force_reinstall": "Tümünü Yeniden Yüklemeye Zorla",
   "cluster.btn_reboot_all": "Tüm Kümeyi Yeniden Başlat",
   "cluster.btn_refresh": "Sunucu Listesini Yenile",

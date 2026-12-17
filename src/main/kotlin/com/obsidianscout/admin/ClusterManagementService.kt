@@ -269,12 +269,12 @@ object ClusterManagementService {
                         dbPort = dbPort,
                         appPort = appPort,
                         isLocal = false,
-                        status = if (probeResult.isOnline) "online" else "offline",
-                        isDbActive = probeResult.isOnline,
+                        status = probeResult.status,
+                        isDbActive = probeResult.status != NODE_OFFLINE,
                         serverVersion = probeResult.version,
                         executionMode = probeResult.executionMode,
                         uptimeSeconds = probeResult.uptimeSeconds,
-                        uptimeFormatted = if (probeResult.isOnline) (probeResult.uptimeFormatted ?: "Unknown") else "Offline",
+                        uptimeFormatted = probeResult.uptimeFormatted ?: "Unknown",
                         cloudflaredVersion = probeResult.cloudflaredVersion,
                         cloudflaredUpgradeState = probeResult.cloudflaredUpgradeState,
                         cloudflaredRollout = probeResult.cloudflaredRollout
@@ -293,8 +293,16 @@ object ClusterManagementService {
         )
     }
 
-    private data class NodeProbeDetails(
-        val isOnline: Boolean,
+    const val NODE_ONLINE = "online"
+    /** The machine and its CockroachDB answer, but the web server doesn't: hung, crashed or still starting. */
+    const val NODE_UNRESPONSIVE = "unresponsive"
+    const val NODE_OFFLINE = "offline"
+
+    /** Whether a node with this [status] can't serve requests. */
+    fun isNodeDown(status: String): Boolean = status == NODE_OFFLINE || status == NODE_UNRESPONSIVE
+
+    internal data class NodeProbeDetails(
+        val status: String,
         val version: String,
         val executionMode: String,
         val uptimeSeconds: Long? = null,
@@ -304,7 +312,7 @@ object ClusterManagementService {
         val cloudflaredRollout: String? = null
     )
 
-    private fun fetchNodeStatusAndVersion(ip: String, appPort: Int, dbPort: Int = 26257): NodeProbeDetails {
+    internal fun fetchNodeStatusAndVersion(ip: String, appPort: Int, dbPort: Int = 26257): NodeProbeDetails {
         // 1. HTTP Probe to ObsidianScout server port
         try {
             val req = HttpRequest.newBuilder()
@@ -338,7 +346,7 @@ object ClusterManagementService {
                     runCatching { it.jsonPrimitive.contentOrNull }.getOrNull()
                 }
                 return NodeProbeDetails(
-                    isOnline = true,
+                    status = NODE_ONLINE,
                     version = ver,
                     executionMode = mode,
                     uptimeSeconds = uptimeSec,
@@ -354,7 +362,8 @@ object ClusterManagementService {
             }
         }
 
-        // 2. Fallback: TCP Socket probe to CockroachDB port
+        // 2. The web server didn't answer. The CockroachDB port tells a dead web server from an unreachable machine;
+        // it never makes the node count as online.
         val isTcpAlive = try {
             java.net.Socket().use { socket ->
                 socket.connect(java.net.InetSocketAddress(ip, dbPort), 3000)
@@ -364,7 +373,8 @@ object ClusterManagementService {
             false
         }
 
-        return if (isTcpAlive) NodeProbeDetails(isOnline = true, version = "Unknown", executionMode = "Unknown", uptimeSeconds = null, uptimeFormatted = "Unknown") else NodeProbeDetails(isOnline = false, version = "Offline", executionMode = "Offline", uptimeSeconds = null, uptimeFormatted = "Offline")
+        return if (isTcpAlive) NodeProbeDetails(status = NODE_UNRESPONSIVE, version = "Unknown", executionMode = "Unknown", uptimeFormatted = "Unknown")
+        else NodeProbeDetails(status = NODE_OFFLINE, version = "Offline", executionMode = "Offline", uptimeFormatted = "Offline")
     }
 
     private fun fetchNodeVersionFromEndpoint(ip: String, appPort: Int): Pair<String, String>? {
@@ -387,7 +397,7 @@ object ClusterManagementService {
     }
 
     private fun isNodeResponsive(ip: String, appPort: Int, dbPort: Int = 26257): Boolean {
-        return fetchNodeStatusAndVersion(ip, appPort, dbPort).isOnline
+        return fetchNodeStatusAndVersion(ip, appPort, dbPort).status == NODE_ONLINE
     }
 
     fun probeNodeFromPeer(targetIp: String, appPort: Int, dbPort: Int): Boolean {
@@ -978,8 +988,8 @@ object ClusterManagementService {
         cluster.nodes.firstOrNull { CloudflaredService.isUpgradeBusy(it.cloudflaredUpgradeState) }?.let {
             return@withContext ActionResultResponse(false, "${it.ip} is already upgrading cloudflared; wait for it to finish.", "all-nodes")
         }
-        val online = cluster.nodes.filter { it.status != "offline" }.sortedBy { it.isLocal }
-        val offline = cluster.nodes.filter { it.status == "offline" }.map { it.ip }
+        val online = cluster.nodes.filterNot { isNodeDown(it.status) }.sortedBy { it.isLocal }
+        val offline = cluster.nodes.filter { isNodeDown(it.status) }.map { it.ip }
         synchronized(this@ClusterManagementService) {
             if (isRolloutBusy(cloudflaredRolloutState)) {
                 return@withContext ActionResultResponse(false, "A cloudflared rollout is already running from this server.", "all-nodes")

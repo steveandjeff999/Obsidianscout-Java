@@ -165,7 +165,8 @@ object NodeMonitoringService {
             val prevStatus = previousNodeStatuses[node.nodeId]
             val currentStatus = node.status
 
-            if (currentStatus == "offline") {
+            // A node whose web server is hung is down for its users even while its database port still answers.
+            if (ClusterManagementService.isNodeDown(currentStatus)) {
                 val failCount = (consecutiveFailures[node.nodeId] ?: 0) + 1
                 consecutiveFailures[node.nodeId] = failCount
 
@@ -259,7 +260,9 @@ object NodeMonitoringService {
 
         // 1. FCM Push Notifications
         val fcmTitle = "Cluster Node Down Alert"
-        val fcmBody = "Node ${node.ip} (${node.nodeId}) is offline or unreachable."
+        val webOnly = node.status == ClusterManagementService.NODE_UNRESPONSIVE
+        val fcmBody = if (webOnly) "Node ${node.ip} (${node.nodeId}) is up, but its web server is not responding."
+            else "Node ${node.ip} (${node.nodeId}) is offline or unreachable."
         try {
             FcmService.sendNotificationToUsers(
                 targetUserUuids = enrolledUuids,
@@ -293,7 +296,7 @@ object NodeMonitoringService {
                                 Cluster Node Offline Alert
                             </h2>
                             <p style="font-size: 16px;">
-                                Node <strong>${node.ip}</strong> (${node.nodeId}) on port <strong>${node.appPort}</strong> has gone <strong>OFFLINE</strong> or is unreachable.
+                                Node <strong>${node.ip}</strong> (${node.nodeId}) on port <strong>${node.appPort}</strong> ${if (webOnly) "is <strong>NOT RESPONDING</strong> to web requests. Its database port still answers." else "has gone <strong>OFFLINE</strong> or is unreachable."}
                             </p>
                             <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: #0f172a; border-radius: 8px; overflow: hidden;">
                                 <tr style="border-bottom: 1px solid #334155;">
@@ -310,7 +313,7 @@ object NodeMonitoringService {
                                 </tr>
                                 <tr>
                                     <td style="padding: 10px 16px; color: #94a3b8; font-weight: bold;">Status</td>
-                                    <td style="padding: 10px 16px; color: #ef4444; font-weight: bold;">OFFLINE</td>
+                                    <td style="padding: 10px 16px; color: #ef4444; font-weight: bold;">${if (webOnly) "WEB SERVER NOT RESPONDING" else "OFFLINE"}</td>
                                 </tr>
                             </table>
                             <p style="text-align: center; margin: 30px 0;">

@@ -983,6 +983,8 @@
   "cluster.auto_refresh": "רענון אוטומטי",
   "cluster.badge_local": "צומת מקומי",
   "cluster.badge_remote": "צומת מרוחק",
+  "cluster.web_not_responding": "שרת האינטרנט אינו מגיב",
+  "cluster.web_not_responding_hint": "מסד הנתונים בשרת זה מגיב, אך שרת האינטרנט שלו אינו מגיב. בדוק את היומנים והפעל מחדש את היישום.",
   "cluster.btn_force_reinstall": "כפה התקנה מחדש של הכל",
   "cluster.btn_reboot_all": "הפעל מחדש את כל האשכול",
   "cluster.btn_refresh": "רענן רשימת שרתים",
