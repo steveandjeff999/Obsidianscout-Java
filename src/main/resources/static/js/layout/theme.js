@@ -21,7 +21,14 @@ export function normalizeThemeMode(mode) {
 /* Interface style is separate from the colour theme. "standard" is the normal UI; the two poster styles
    (css/base/poster.css) are a 1950s/60s printed look that always sits on a light base, so the theme's dark
    classes are left off while one is on. The inline bootstrap in each page reads the same key. */
-export const UI_STYLES = ["standard", "poster-sheet", "poster-soda"];
+export const POSTER_PRINTS = {
+    "poster-sheet": { slug: "sheet", tone: "light" },
+    "poster-soda": { slug: "soda", tone: "light" },
+    "poster-diner": { slug: "diner", tone: "light" },
+    "poster-blueprint": { slug: "blueprint", tone: "light" },
+    "poster-jazz": { slug: "jazz", tone: "dark" }
+};
+export const UI_STYLES = ["standard", ...Object.keys(POSTER_PRINTS)];
 const UI_STYLE_KEY = "obsidian-ui-style";
 
 export function normalizeUiStyle(style) {
@@ -33,18 +40,27 @@ export function getUiStyle() {
 }
 
 export function isPosterUi(style = getUiStyle()) {
-    return style === "poster-sheet" || style === "poster-soda";
+    return Object.prototype.hasOwnProperty.call(POSTER_PRINTS, style);
 }
 
 function syncUiStyleClasses(style) {
     if (typeof document === "undefined") return;
-    const poster = isPosterUi(style);
-    const soda = style === "poster-soda";
+    const normalized = normalizeUiStyle(style);
+    const meta = isPosterUi(normalized) ? POSTER_PRINTS[normalized] : null;
+    const poster = Boolean(meta);
+    const printClasses = Object.values(POSTER_PRINTS).map((entry) => `poster-print-${entry.slug}`);
     [document.documentElement, document.body].forEach((el) => {
         if (!el || !el.classList) return;
         el.classList.toggle("ui-poster", poster);
-        el.classList.toggle("poster-print-sheet", poster && !soda);
-        el.classList.toggle("poster-print-soda", poster && soda);
+        el.classList.remove(...printClasses);
+        if (meta) {
+            el.classList.add(`poster-print-${meta.slug}`);
+            el.setAttribute("data-poster-print", meta.slug);
+            el.setAttribute("data-poster-tone", meta.tone);
+        } else {
+            el.removeAttribute("data-poster-print");
+            el.removeAttribute("data-poster-tone");
+        }
     });
 }
 
@@ -507,7 +523,9 @@ function syncRootTheme(mode) {
     }
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
-        meta.content = isDark ? "dark" : "light";
+        const posterMeta = poster ? POSTER_PRINTS[getUiStyle()] : null;
+        const posterDark = Boolean(posterMeta && posterMeta.tone === "dark");
+        meta.content = (isDark || posterDark) ? "dark" : "light";
     }
 }
 

@@ -741,7 +741,7 @@ function buildImageUpload(field) {
     const btnBrowse = document.createElement("button");
     btnBrowse.type = "button";
     btnBrowse.className = "btn";
-    btnBrowse.style.cssText = "background:rgba(255,255,255,0.08);color:#f8fafc;border:1px solid rgba(255,255,255,0.15);padding:8px 14px;border-radius:var(--radius);font-weight:600;font-size:0.85rem;display:flex;align-items:center;gap:6px;cursor:pointer;";
+    btnBrowse.style.cssText = "background:var(--surface-2);color:var(--ink);border:1px solid var(--border);padding:8px 14px;border-radius:var(--radius);font-weight:600;font-size:0.85rem;display:flex;align-items:center;gap:6px;cursor:pointer;";
     btnBrowse.innerHTML = `<span>Choose Image</span>`;
 
     btnRow.appendChild(btnCamera);
@@ -770,7 +770,7 @@ function buildImageUpload(field) {
     const btnRetake = document.createElement("button");
     btnRetake.type = "button";
     btnRetake.className = "btn btn-sm";
-    btnRetake.style.cssText = "background:rgba(255,255,255,0.08);color:#f8fafc;border:1px solid rgba(255,255,255,0.15);padding:4px 10px;border-radius:var(--radius-sm);font-size:0.8rem;cursor:pointer;";
+    btnRetake.style.cssText = "background:var(--surface-2);color:var(--ink);border:1px solid var(--border);padding:4px 10px;border-radius:var(--radius-sm);font-size:0.8rem;cursor:pointer;";
     btnRetake.textContent = "Change / Retake";
 
     const btnRemove = document.createElement("button");

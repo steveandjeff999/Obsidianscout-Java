@@ -328,30 +328,7 @@
     <link rel="manifest" href="/manifest.json" />
 </head>
 <body data-page="storage-manager">
-    <script>
-        (function() {
-            try {
-                const raw = localStorage.getItem("obsidian-theme");
-                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
-                const ui = localStorage.getItem("obsidian-ui-style");
-                if (ui === "poster-sheet" || ui === "poster-soda") {
-                    document.documentElement.classList.remove("theme-dark", "theme-default");
-                    document.body.classList.remove("theme-dark", "theme-default");
-                    document.documentElement.classList.add("ui-poster");
-                    document.body.classList.add("ui-poster", ui === "poster-soda" ? "poster-print-soda" : "poster-print-sheet");
-                    return;
-                }
-                if (saved !== "light") {
-                    document.body.classList.add("theme-dark");
-                    if (saved === "default") {
-                        document.body.classList.add("theme-default");
-                    }
-                }
-            } catch (e) {
-                console.warn("Theme storage access failed:", e);
-            }
-        })();
-    </script>
+    <script src="/js/boot-theme.js"></script>
 
     <div class="app-shell">
         <aside class="sidebar"></aside>

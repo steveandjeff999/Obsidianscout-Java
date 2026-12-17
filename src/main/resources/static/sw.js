@@ -118,6 +118,7 @@ const ASSETS = [
     '/css/components/canvas-form.css',
     '/css/components/action-bar.css',
     '/css/share-modal.css',
+    '/js/boot-theme.js',
     '/js/common.js',
     '/js/base/storage.js',
     '/js/base/idb-cache.js',

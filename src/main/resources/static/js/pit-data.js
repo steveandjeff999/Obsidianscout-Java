@@ -318,7 +318,7 @@ function renderDetail(state) {
                 <span class="icon" style="font-size:1.2rem;"><span class="material-symbols-outlined">warning</span></span>
                 <div style="flex:1;">
                     <div style="font-weight:700; color:#fbbf24;">Discrepancy Detected</div>
-                    <div style="font-size:0.85rem; margin-top:2px; color:#cbd5e1;">
+                    <div style="font-size:0.85rem; margin-top:2px; color:var(--ink);">
                         Different pit scouting data exists for this team from partner teams: <strong>${(selected.entry.conflictingTeams || []).join(", ")}</strong>.
                     </div>
                     ${canManagePit ? `<button id="btn-resolve-conflict" class="btn primary btn-sm" style="margin-top:8px; background:#eab308; color:#0f172a; font-weight:700; border:none; padding:5px 12px; border-radius:var(--radius-sm); cursor:pointer; font-size:0.8rem;">

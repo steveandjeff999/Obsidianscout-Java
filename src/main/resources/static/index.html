@@ -913,30 +913,7 @@
     </style>
 </head>
 <body data-page="landing" class="theme-dark theme-default">
-    <script>
-        (function() {
-            try {
-                const raw = localStorage.getItem("obsidian-theme");
-                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
-                const ui = localStorage.getItem("obsidian-ui-style");
-                if (ui === "poster-sheet" || ui === "poster-soda") {
-                    document.documentElement.classList.remove("theme-dark", "theme-default");
-                    document.body.classList.remove("theme-dark", "theme-default");
-                    document.documentElement.classList.add("ui-poster");
-                    document.body.classList.add("ui-poster", ui === "poster-soda" ? "poster-print-soda" : "poster-print-sheet");
-                    return;
-                }
-                const isDark = saved !== "light";
-                const isDefault = saved === "default";
-                document.documentElement.classList.toggle("theme-dark", isDark);
-                document.documentElement.classList.toggle("theme-default", isDefault);
-                document.body.classList.toggle("theme-dark", isDark);
-                document.body.classList.toggle("theme-default", isDefault);
-            } catch (e) {
-                console.warn("Theme storage access failed:", e);
-            }
-        })();
-    </script>
+    <script src="/js/boot-theme.js"></script>
     <!-- Header -->
     <header class="site-header">
         <a href="/" class="header-brand">
@@ -1088,14 +1065,14 @@
                 </div>
             </div>
             <div id="role-content" class="role-detail-box">
-                <h3 id="role-title">For Student Scouts</h3>
+                <h3 id="role-title">For student scouts</h3>
                 <p id="role-desc">
-                    Focus entirely on the robot on the field without fumbling through complex forms. Large tap targets, clear phase transitions, and offline persistence ensure reliable data collection match after match.
+                    Watch the robot, not the screen. Big buttons, clear match phases, and offline saving mean you can log a full match without missing a cycle.
                 </p>
                 <ul id="role-bullets">
-                    <li>Fast, intuitive touch controls designed for rapid competition play.</li>
-                    <li>No data loss from screen timeouts, app restarts, or lack of cellular service.</li>
-                    <li>High-contrast dark mode tailored for indoor arena lighting conditions.</li>
+                    <li>Large touch buttons built for fast two-minute matches.</li>
+                    <li>Entries save on your device first, so no signal or a screen lock won't lose your data.</li>
+                    <li>Dark mode that's easy to read under bright arena lights.</li>
                 </ul>
             </div>
         </section>
@@ -1122,7 +1099,7 @@
                 <span class="footer-badge" id="footer-version"></span>
             </div>
             <p class="footer-description">
-                Engineered for competition robotics scouting, live arena analysis, and match strategy.
+                Open-source scouting and match planning for FRC and FTC teams.
             </p>
 
             <div class="footer-links-grid">
@@ -1387,30 +1364,30 @@
             // Role Explorer
             const roles = {
                 scout: {
-                    title: "For Student Scouts",
-                    desc: "Focus entirely on the robot on the field without fumbling through complex forms. Large tap targets, clear phase transitions, and offline persistence ensure reliable data collection match after match.",
+                    title: "For student scouts",
+                    desc: "Watch the robot, not the screen. Big buttons, clear match phases, and offline saving mean you can log a full match without missing a cycle.",
                     bullets: [
-                        "Fast, intuitive touch controls designed for rapid competition play.",
-                        "No data loss from screen timeouts, app restarts, or lack of cellular service.",
-                        "High-contrast dark mode tailored for indoor arena lighting conditions."
+                        "Large touch buttons built for fast two-minute matches.",
+                        "Entries save on your device first, so no signal or a screen lock won't lose your data.",
+                        "Dark mode that's easy to read under bright arena lights."
                     ]
                 },
                 coach: {
-                    title: "For Drive Coaches",
-                    desc: "Review high-conviction opponent tendencies before queuing for a qualification match. Confirm opponent autonomous scoring patterns, defense vulnerability, and endgame execution reliability at a glance.",
+                    title: "For drive coaches",
+                    desc: "Check who you're playing before you queue. See how each opponent scores in auto, handles defense, and finishes endgame.",
                     bullets: [
-                        "Simulated 3v3 match projections with component score spreads.",
-                        "Clear empirical talking points for pre-match strategy alignment with alliance partners.",
-                        "Cycle speed rankings and defensive disruption metrics."
+                        "3v3 match predictions with score breakdowns.",
+                        "Quick notes and averages to share with your alliance partners before the match.",
+                        "Cycle counts and defense notes in one place."
                     ]
                 },
                 strategy: {
-                    title: "For Strategy Leads",
-                    desc: "Eliminate manual spreadsheet consolidation on Friday night. ObsidianScout automatically aggregates all scout entries, flags human data discrepancies, and maintains an interactive playoff draft board.",
+                    title: "For strategy leads",
+                    desc: "Skip the Friday-night spreadsheet merge. Every scout's entries land in one table, conflicts get flagged automatically, and your pick list stays live.",
                     bullets: [
-                        "Interactive draft board with live team crossing-off and weighted role filters.",
-                        "Continuous background sync with The Blue Alliance (TBA).",
-                        "One-click data pipeline export to CSV, JSON, or custom team algorithms."
+                        "Live alliance selection board with cross-offs and role filters.",
+                        "Automatic schedule and score sync with The Blue Alliance.",
+                        "Export raw data to CSV or JSON whenever you need it."
                     ]
                 }
             };

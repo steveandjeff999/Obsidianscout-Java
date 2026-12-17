@@ -199,7 +199,7 @@ export function openConflictResolutionModal(options) {
         border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px;
     `;
     actionsCard.innerHTML = `
-        <div style="font-weight: 700; font-size: 0.9rem; color: #e2e8f0; margin-bottom: 4px;">Resolution Options:</div>
+        <div style="font-weight: 700; font-size: 0.9rem; color: var(--ink); margin-bottom: 4px;">Resolution Options:</div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
             ${conflictingEntries.map((entry, idx) => {
                 const rawId = entry.originalId || entry.id || '';

@@ -1,23 +1,17 @@
 /* ==========================================================================
-   Vintage Poster interface style
-   Opt-in from Settings > Interface Style (js/layout/theme.js sets .ui-poster and
-   .poster-print-sheet or .poster-print-soda on <html>/<body>). Nothing here
-   applies to the standard UI.
+   Vintage 1950s Poster Interface Style
+   Opt-in from Settings > Interface Style (js/boot-theme.js and js/layout/theme.js
+   set .ui-poster, .poster-print-<slug>, data-poster-print, and data-poster-tone).
+   Nothing here applies to the standard UI.
 
-   Modelled on 1950s printed matter: sheet-music covers (cream stock, hand-lettered
-   red titles, green splotches, sparkle ornaments, credits set in small capitals)
-   and soda-fountain ads (deep green field, yellow blobs, brush script, confetti).
-
-   Readability rules this file keeps to:
-   - Body text, tables, forms and buttons stay in the plain sans at full contrast.
-   - Script (Yellowtail) and the heavy italic (Shrikhand) are only for headings,
-     short labels and the masthead; never for paragraphs or data.
-   - Dot screens and grain sit behind cards, never over text.
-   - Nothing that has to be read is rotated.
-
-   The poster styles always render on a light base: theme.js leaves the dark theme
-   classes off while one is on. Tokens use !important so a team's saved theme
-   preset (inline custom properties) cannot pull the page out of the palette.
+   Architecture:
+   - Token-driven print palettes: Sheet Music (cream), Soda Fountain (green),
+     Atomic Diner (turquoise), Technical Manual (blueprint), Jazz LP (dark).
+   - Lightweight CSS Ben-Day dot screen & paper grain (no heavy contrast filters).
+   - Compact CSS Grid masthead on desktop + compact operational page banners
+     so forms, tables, and controls stay above the fold.
+   - Crisp 1950s ticket-stub KPIs, Rolodex folder tabs, rubber-stamp badges,
+     and sticky ledger tables with tabular numerals.
    ========================================================================== */
 
 /* ---- Fonts (self-hosted for the CSP; licenses in vendor/fonts) ---- */
@@ -49,30 +43,67 @@
 }
 
 /* ==========================================================================
-   Palette
+   Semantic Print Tokens (default: 1950s Sheet Music — Cream)
    ========================================================================== */
 html.ui-poster,
 body.ui-poster {
     --pp-paper: #f4ead2;
+    --pp-sheet: transparent;
     --pp-card: #fdf8ec;
-    --pp-card-2: #f7efdb;
+    --pp-card-2: #f6eedb;
+    --pp-card-stripe: #f9f3e3;
+    --pp-input-bg: #fffdf7;
+    --pp-input-ink: #221c17;
+    --pp-input-placeholder: #7a6c5e;
+
     --pp-ink: #221c17;
-    --pp-ink-soft: #574b3f;
-    --pp-red: #d8432b;
-    --pp-red-text: #a9321d;
-    --pp-green: #3d8a45;
-    --pp-green-deep: #2a6a33;
-    --pp-yellow: #f5cf2e;
-    --pp-blue: #2f62a3;
+    --pp-ink-soft: #4e4236;
+    --pp-border-ink: var(--pp-ink);
     --pp-rule: rgba(34, 28, 23, 0.85);
     --pp-rule-soft: rgba(34, 28, 23, 0.22);
     --pp-on-field: var(--pp-ink);
     --pp-on-field-soft: var(--pp-ink-soft);
-    --pp-masthead-title: var(--pp-red);
-    --pp-blob-a: var(--pp-yellow);
-    --pp-blob-a-ink: var(--pp-ink);
-    --pp-blob-a-figure: var(--pp-red-text);
-    --pp-blob-a-label: var(--pp-green-deep);
+    --pp-shadow-color: rgba(34, 28, 23, 0.18);
+    --pp-btn-shadow: var(--pp-ink);
+
+    --pp-accent: #c83b24;
+    --pp-accent-hover: #a72d19;
+    --pp-accent-text: #a52e1a;
+    --pp-accent-ink: #fffaf0;
+    --pp-secondary: #2a6a33;
+    --pp-secondary-ink: #fffaf0;
+    --pp-highlight: #f5cf2e;
+    --pp-highlight-ink: #221c17;
+    --pp-row-hover: rgba(245, 207, 46, 0.28);
+    --pp-dot-color: rgba(34, 28, 23, 0.14);
+
+    --pp-masthead-title: #c83b24;
+    --pp-masthead-shadow: rgba(42, 106, 51, 0.35);
+
+    --pp-header-bg: #2a5a31;
+    --pp-header-ink: #fdf8ec;
+    --pp-header-muted: #e4ead8;
+    --pp-header-accent: #f5cf2e;
+    --pp-header-shadow: #c0331d;
+    --pp-header-rule: #f5cf2e;
+
+    --pp-kpi-1-bg: #f5cf2e;
+    --pp-kpi-1-ink: #221c17;
+    --pp-kpi-1-val: #9e2b18;
+    --pp-kpi-1-label: #1e4f25;
+
+    --pp-kpi-2-bg: #2a6a33;
+    --pp-kpi-2-ink: #fdf8ec;
+    --pp-kpi-2-val: #f5cf2e;
+    --pp-kpi-2-label: #fdf8ec;
+
+    --pp-kpi-3-bg: #b8351f;
+    --pp-kpi-3-ink: #fff8ea;
+    --pp-kpi-3-val: #fff8ea;
+    --pp-kpi-3-label: #fde9a8;
+
+    --pp-content-max: none;
+
     --font-script: 'Yellowtail', 'Brush Script MT', cursive;
     --font-poster: 'Shrikhand', 'Newsreader', Georgia, serif;
     --font-program: 'Newsreader', Georgia, 'Times New Roman', serif;
@@ -89,33 +120,34 @@ body.ui-poster {
     --surface: var(--pp-card) !important;
     --surface-1: var(--pp-card) !important;
     --surface-2: var(--pp-card-2) !important;
-    --surface-3: #efe3c6 !important;
+    --surface-3: var(--pp-card-stripe) !important;
     --card-bg: var(--pp-card) !important;
     --bg-card: var(--pp-card) !important;
     --card-hover-bg: var(--pp-card-2) !important;
     --surface-glass: var(--pp-card) !important;
-    --accent: var(--pp-red) !important;
-    --accent-2: var(--pp-green) !important;
-    --accent-3: var(--pp-yellow) !important;
+    --accent: var(--pp-accent) !important;
+    --accent-2: var(--pp-secondary) !important;
+    --accent-3: var(--pp-highlight) !important;
     --accent-glow: transparent !important;
-    --primary: var(--pp-red) !important;
-    --primary-light: #e4684f !important;
-    --secondary-light: var(--pp-green) !important;
-    --on-primary: #fffaf0 !important;
+    --primary: var(--pp-accent) !important;
+    --primary-light: var(--pp-accent-hover) !important;
+    --secondary-light: var(--pp-secondary) !important;
+    --on-primary: var(--pp-accent-ink) !important;
     --border: var(--pp-rule) !important;
     --border-color: var(--pp-rule) !important;
     --border-glass: var(--pp-rule) !important;
     --border-subtle: var(--pp-rule-soft) !important;
-    --border-focus: var(--pp-yellow) !important;
+    --border-focus: var(--pp-highlight) !important;
     --shadow-sm: none !important;
-    --shadow: 3px 3px 0 rgba(34, 28, 23, 0.14) !important;
-    --shadow-hover: 4px 4px 0 rgba(34, 28, 23, 0.2) !important;
-    --radius: 3px !important;
-    --radius-sm: 3px !important;
+    --shadow: 3px 3px 0 var(--pp-shadow-color) !important;
+    --shadow-hover: 4px 4px 0 var(--pp-shadow-color) !important;
+    --radius: 18px !important;
+    --radius-sm: 12px !important;
     --radius-pill: 999px !important;
-    --card-radius: 3px !important;
+    --card-radius: 18px !important;
     --btn-radius: 999px !important;
     --font-serif: var(--font-program) !important;
+
     /* Status colours stay overridable by the colour-vision profiles (no !important). */
     --danger: #b8321c;
     --danger-surface: rgba(184, 50, 28, 0.1);
@@ -127,25 +159,222 @@ body.ui-poster {
     --alliance-blue-surface: rgba(47, 98, 163, 0.1);
 }
 
-/* Soda fountain: the page is the deep green field and the masthead is printed on
-   it in yellow. The content sits on a yellow panel, like the "Serve" blob, with
-   green and red as the accents; cream is kept to the card faces. */
+/* ---- Print 2: 1950s Soda Fountain (Green field, calm warm butter sheet) ---- */
+html.ui-poster[data-poster-print="soda"],
+body.ui-poster[data-poster-print="soda"],
 html.ui-poster.poster-print-soda,
 body.ui-poster.poster-print-soda {
-    --pp-paper: #163f2a;
+    --pp-paper: #153c28;
+    --pp-sheet: #f5e7a8;
+    --pp-card: #fffaf0;
+    --pp-card-2: #f7eed6;
+    --pp-card-stripe: #faf3df;
     --pp-on-field: #f5cf2e;
-    --pp-on-field-soft: #e8d27a;
+    --pp-on-field-soft: #e8d483;
     --pp-masthead-title: #f5cf2e;
-    --pp-blob-a: #2a6a33;
-    --pp-blob-a-ink: #fdf8ec;
-    --pp-blob-a-figure: #f5cf2e;
-    --pp-blob-a-label: #fdf8ec;
-    --pp-sheet: #f8de6e;
-    --bg: #163f2a !important;
+    --pp-masthead-shadow: #b8351f;
+    --pp-dot-color: rgba(245, 207, 46, 0.14);
+
+    --pp-accent: #b8321c;
+    --pp-accent-hover: #962614;
+    --pp-accent-text: #8f2a17;
+    --pp-secondary: #1e5638;
+
+    --pp-header-bg: #1b4d33;
+    --pp-header-ink: #fdf8ec;
+    --pp-header-muted: #e0ead9;
+    --pp-header-accent: #f5cf2e;
+    --pp-header-shadow: #b8321c;
+    --pp-header-rule: #f5cf2e;
+
+    --pp-kpi-1-bg: #2a6a33;
+    --pp-kpi-1-ink: #fdf8ec;
+    --pp-kpi-1-val: #f5cf2e;
+    --pp-kpi-1-label: #fdf8ec;
+
+    --pp-kpi-2-bg: #b8351f;
+    --pp-kpi-2-ink: #fff8ea;
+    --pp-kpi-2-val: #fff8ea;
+    --pp-kpi-2-label: #fde9a8;
+
+    --pp-kpi-3-bg: #153c28;
+    --pp-kpi-3-ink: #fdf8ec;
+    --pp-kpi-3-val: #f5cf2e;
+    --pp-kpi-3-label: #fdf8ec;
+}
+
+/* ---- Print 3: 1950s Atomic Diner (Ivory, Turquoise & Cherry) ---- */
+html.ui-poster[data-poster-print="diner"],
+body.ui-poster[data-poster-print="diner"],
+html.ui-poster.poster-print-diner,
+body.ui-poster.poster-print-diner {
+    --pp-paper: #f6f1e6;
+    --pp-card: #fffdf8;
+    --pp-card-2: #eaf4f3;
+    --pp-card-stripe: #f3f8f7;
+    --pp-ink: #1d2324;
+    --pp-ink-soft: #435052;
+    --pp-rule: rgba(29, 35, 36, 0.85);
+    --pp-rule-soft: rgba(29, 35, 36, 0.2);
+
+    --pp-accent: #c8372d;
+    --pp-accent-hover: #a42820;
+    --pp-accent-text: #a12920;
+    --pp-secondary: #155f60;
+    --pp-highlight: #ffd147;
+    --pp-highlight-ink: #1d2324;
+    --pp-row-hover: rgba(28, 124, 125, 0.14);
+    --pp-dot-color: rgba(21, 95, 96, 0.13);
+
+    --pp-masthead-title: #c8372d;
+    --pp-masthead-shadow: rgba(28, 124, 125, 0.42);
+
+    --pp-header-bg: #155f60;
+    --pp-header-ink: #fffdf8;
+    --pp-header-muted: #d7ecec;
+    --pp-header-accent: #ffd147;
+    --pp-header-shadow: #c8372d;
+    --pp-header-rule: #ffd147;
+
+    --pp-kpi-1-bg: #1c7c7d;
+    --pp-kpi-1-ink: #fffdf8;
+    --pp-kpi-1-val: #ffd147;
+    --pp-kpi-1-label: #e4f5f5;
+
+    --pp-kpi-2-bg: #c8372d;
+    --pp-kpi-2-ink: #fffdf8;
+    --pp-kpi-2-val: #fffdf8;
+    --pp-kpi-2-label: #ffe8a3;
+
+    --pp-kpi-3-bg: #ffd147;
+    --pp-kpi-3-ink: #1d2324;
+    --pp-kpi-3-val: #a12920;
+    --pp-kpi-3-label: #155f60;
+}
+
+/* ---- Print 4: 1950s Technical Manual / Blueprint (Manila, Prussian Blue & Signal Orange) ---- */
+html.ui-poster[data-poster-print="blueprint"],
+body.ui-poster[data-poster-print="blueprint"],
+html.ui-poster.poster-print-blueprint,
+body.ui-poster.poster-print-blueprint {
+    --pp-paper: #efe8d6;
+    --pp-card: #faf6eb;
+    --pp-card-2: #e9eff6;
+    --pp-card-stripe: #f2f5fa;
+    --pp-ink: #14263a;
+    --pp-ink-soft: #3a4f66;
+    --pp-rule: rgba(20, 53, 88, 0.88);
+    --pp-rule-soft: rgba(20, 53, 88, 0.22);
+    --pp-shadow-color: rgba(20, 53, 88, 0.18);
+
+    --pp-accent: #c64b1d;
+    --pp-accent-hover: #a13a14;
+    --pp-accent-text: #a13a14;
+    --pp-secondary: #1d4b7a;
+    --pp-highlight: #f2c249;
+    --pp-highlight-ink: #14263a;
+    --pp-row-hover: rgba(29, 75, 122, 0.13);
+    --pp-dot-color: rgba(29, 75, 122, 0.14);
+
+    --pp-masthead-title: #143558;
+    --pp-masthead-shadow: rgba(198, 75, 29, 0.35);
+
+    --pp-header-bg: #143558;
+    --pp-header-ink: #faf6eb;
+    --pp-header-muted: #d3e1f0;
+    --pp-header-accent: #f2c249;
+    --pp-header-shadow: #c64b1d;
+    --pp-header-rule: #f2c249;
+
+    --pp-kpi-1-bg: #1d4b7a;
+    --pp-kpi-1-ink: #faf6eb;
+    --pp-kpi-1-val: #f2c249;
+    --pp-kpi-1-label: #d8e6f5;
+
+    --pp-kpi-2-bg: #c64b1d;
+    --pp-kpi-2-ink: #fffaf0;
+    --pp-kpi-2-val: #fffaf0;
+    --pp-kpi-2-label: #ffe4b5;
+
+    --pp-kpi-3-bg: #f2c249;
+    --pp-kpi-3-ink: #14263a;
+    --pp-kpi-3-val: #143558;
+    --pp-kpi-3-label: #14263a;
+}
+
+/* ---- Print 5: Dark Poster (Midnight Charcoal, Crisp Ivory, Crimson & Teal) ---- */
+html.ui-poster[data-poster-print="jazz"],
+body.ui-poster[data-poster-print="jazz"],
+html.ui-poster.poster-print-jazz,
+body.ui-poster.poster-print-jazz {
+    color-scheme: dark !important;
+
+    --pp-paper: #121316;
+    --pp-card: #1b1d22;
+    --pp-card-2: #23262d;
+    --pp-card-stripe: #1f2228;
+    --pp-input-bg: #131518;
+    --pp-input-ink: #f0eee9;
+    --pp-input-placeholder: #8e929b;
+
+    --pp-ink: #f0eee9;
+    --pp-ink-soft: #a6aab3;
+    --pp-border-ink: #474c57;
+    --pp-rule: rgba(240, 238, 233, 0.28);
+    --pp-rule-soft: rgba(240, 238, 233, 0.12);
+    --pp-on-field: #f0eee9;
+    --pp-on-field-soft: #a6aab3;
+    --pp-shadow-color: rgba(0, 0, 0, 0.55);
+    --pp-btn-shadow: rgba(0, 0, 0, 0.7);
+
+    --pp-accent: #d14536;
+    --pp-accent-hover: #b6382b;
+    --pp-accent-text: #f0eee9;
+    --pp-accent-ink: #fffaf5;
+    --pp-secondary: #3c9b92;
+    --pp-secondary-ink: #0f1616;
+    --pp-highlight: #3c9b92;
+    --pp-highlight-ink: #ffffff;
+    --pp-row-hover: rgba(60, 155, 146, 0.15);
+    --pp-dot-color: rgba(240, 238, 233, 0.06);
+
+    --pp-masthead-title: #f0eee9;
+    --pp-masthead-shadow: #9e2a20;
+
+    --pp-header-bg: #1e232c;
+    --pp-header-ink: #f4f2ed;
+    --pp-header-muted: #b4bac4;
+    --pp-header-accent: #52b7ae;
+    --pp-header-shadow: #9e2a20;
+    --pp-header-rule: #475060;
+
+    --pp-kpi-1-bg: #1f2a3c;
+    --pp-kpi-1-ink: #f0eee9;
+    --pp-kpi-1-val: #ffffff;
+    --pp-kpi-1-label: #b8c7dc;
+
+    --pp-kpi-2-bg: #542120;
+    --pp-kpi-2-ink: #fff5f2;
+    --pp-kpi-2-val: #ffffff;
+    --pp-kpi-2-label: #f3c4be;
+
+    --pp-kpi-3-bg: #193836;
+    --pp-kpi-3-ink: #eef7f6;
+    --pp-kpi-3-val: #ffffff;
+    --pp-kpi-3-label: #b7dedb;
+
+    --danger: #f07171;
+    --danger-surface: rgba(240, 113, 113, 0.15);
+    --success: #4ec992;
+    --warning: #d99b43;
+    --alliance-red: #f06754;
+    --alliance-blue: #6aa4f8;
+    --alliance-red-surface: rgba(240, 103, 84, 0.16);
+    --alliance-blue-surface: rgba(106, 164, 248, 0.16);
 }
 
 /* ==========================================================================
-   Paper, dot screen and grain (all behind the content)
+   Paper, Lightweight Ben-Day Dot Screen, and Grain (all behind content)
    ========================================================================== */
 html.ui-poster,
 body.ui-poster {
@@ -156,84 +385,78 @@ body.ui-poster {
     color: var(--pp-ink);
 }
 
-/* Halftone in two corners: a dot grid multiplied over a gradient and pushed
-   through a contrast filter, so the dots swell toward the corner. */
+/* Lightweight static Ben-Day dot screen (no heavy filter: contrast() pass). */
 body.ui-poster::before {
     content: "";
     display: block !important;
     position: fixed;
-    inset: -20px;
+    inset: 0;
     z-index: -1;
     pointer-events: none;
-    background:
-        radial-gradient(closest-side, #8a8a8a, #fff) 0 0 / 10px 10px,
-        radial-gradient(ellipse 60% 55% at 100% 0%, #000 0%, #fff 72%),
-        radial-gradient(ellipse 50% 45% at 0% 100%, #111 0%, #fff 70%);
-    background-blend-mode: multiply;
-    filter: contrast(18);
-    mix-blend-mode: multiply;
-    opacity: 0.09;
+    background-image: radial-gradient(circle, var(--pp-dot-color) 1.25px, transparent 1.5px);
+    background-size: 10px 10px;
+    -webkit-mask-image:
+        radial-gradient(ellipse 45% 40% at 100% 0%, #000 0%, transparent 75%),
+        radial-gradient(ellipse 40% 35% at 0% 100%, #000 0%, transparent 75%);
+    mask-image:
+        radial-gradient(ellipse 45% 40% at 100% 0%, #000 0%, transparent 75%),
+        radial-gradient(ellipse 40% 35% at 0% 100%, #000 0%, transparent 75%);
 }
 
-body.ui-poster.poster-print-soda::before {
-    filter: contrast(18) invert(1);
-    mix-blend-mode: screen;
-    opacity: 0.07;
-}
-
-/* Paper grain, also behind the content. Both layers use z-index -1 so the page
-   itself needs no stacking context of its own: one would trap the phone menu
-   drawer under its dimming overlay. */
+/* Subtle paper grain behind content. */
 body.ui-poster::after {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    opacity: 0.35;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.16 0 0 0 0.5 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.24;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.16 0 0 0 0.45 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     background-size: 180px 180px;
 }
 
+body.ui-poster[data-poster-tone="dark"]::after {
+    opacity: 0.14;
+}
+
 body.ui-poster ::selection {
-    background: var(--pp-yellow);
-    color: var(--pp-ink);
+    background: var(--pp-highlight);
+    color: var(--pp-highlight-ink);
 }
 
 body.ui-poster :focus-visible {
-    outline: 3px solid var(--pp-yellow);
+    outline: 3px solid var(--pp-highlight);
     outline-offset: 2px;
     box-shadow: 0 0 0 5px var(--pp-ink);
 }
 
-/* The poster style has fixed colours, so the light/dark switch has nothing to do. */
+/* Poster styles define their own palette, so standard light/dark toggle is hidden. */
 body.ui-poster [data-action="toggle-theme"] {
     display: none !important;
 }
 
 /* ==========================================================================
-   Type
+   Typography: Crisp 1950s Editorial + High-Speed Scannability
    ========================================================================== */
 body.ui-poster {
-    font-size: 15.5px;
-    line-height: 1.55;
+    font-size: 15px;
+    line-height: 1.5;
 }
 
 body.ui-poster a {
-    color: var(--pp-red-text);
+    color: var(--pp-accent-text);
     text-decoration-thickness: 1.5px;
     text-underline-offset: 3px;
 }
 
 body.ui-poster h1 {
-    font-family: var(--font-poster);
-    font-weight: 400;
-    color: var(--pp-red);
-    letter-spacing: 0.01em;
-    line-height: 1.08;
+    font-family: var(--font-program);
+    font-weight: 800;
+    color: var(--pp-accent-text);
+    letter-spacing: -0.01em;
+    line-height: 1.1;
     text-transform: none;
-    /* A faint green plate printed slightly off-register. */
-    text-shadow: 2px 2px 0 rgba(61, 138, 69, 0.35);
+    text-shadow: 2px 2px 0 var(--pp-masthead-shadow);
 }
 
 body.ui-poster h2,
@@ -241,12 +464,11 @@ body.ui-poster .card > h2,
 body.ui-poster .card > .card-header h2,
 body.ui-poster .card-title {
     font-family: var(--font-program);
-    font-weight: 700;
-    font-variant: small-caps;
-    font-size: 1.45rem;
-    letter-spacing: 0.035em;
+    font-weight: 800;
+    font-size: 1.3rem;
+    letter-spacing: 0.01em;
     text-transform: none;
-    color: var(--pp-red-text);
+    color: var(--pp-accent-text);
     line-height: 1.2;
 }
 
@@ -258,24 +480,21 @@ body.ui-poster h4 {
     color: var(--pp-ink);
 }
 
-/* Credits-style labels: small capitals in the plain sans, still easy to read.
-   :where() keeps these weaker than any component's own label styles (buttons
-   made from <label>, for one). */
+/* Tracked uppercase labels & table headers scan faster than faux small-caps. */
 :where(body.ui-poster) label,
 :where(body.ui-poster) .table th,
 :where(body.ui-poster) .sidebar-section-title {
-    font-variant: small-caps;
-    text-transform: none;
-    letter-spacing: 0.06em;
+    font-variant: normal;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
 }
 
 :where(body.ui-poster) label {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     color: var(--pp-ink-soft);
 }
 
-/* Icon fonts draw by ligature; small capitals would break the glyph names. */
 body.ui-poster .material-symbols-outlined {
     font-variant: normal !important;
     letter-spacing: normal !important;
@@ -288,36 +507,54 @@ body.ui-poster .notice {
 
 body.ui-poster .mono,
 body.ui-poster .team-number,
-body.ui-poster .team-num {
+body.ui-poster .team-num,
+body.ui-poster .table td,
+body.ui-poster .metric-value,
+body.ui-poster .dashboard-kpi-value {
     font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
-   Page header: a centred title card, like the top of a sheet-music cover.
-   Only cards that hold the title and its controls get this; a page whose whole
-   form sits in the title's card (Settings, for one) keeps a normal layout.
+   Page Header: Compact 1950s Marquee Banner (keeps forms & tables above fold)
    ========================================================================== */
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) {
     position: relative;
     isolation: isolate;
     text-align: center;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-    padding: 36px 48px 32px !important;
-    margin-bottom: 30px;
+    background: var(--pp-header-bg) !important;
+    color: var(--pp-header-ink) !important;
+    border: 2px solid var(--pp-border-ink) !important;
+    box-shadow:
+        inset 0 0 0 3px var(--pp-header-bg),
+        inset 0 0 0 4.5px var(--pp-header-rule),
+        4px 4px 0 var(--pp-shadow-color) !important;
+    border-radius: 22px !important;
+    padding: 18px 24px 16px !important;
+    margin-bottom: 20px;
     overflow: visible;
+    --ink: var(--pp-header-ink) !important;
+    --muted: var(--pp-header-muted) !important;
+    --text: var(--pp-header-ink) !important;
+    --text-color: var(--pp-header-ink) !important;
+    --text-primary: var(--pp-header-ink) !important;
+    --text-muted: var(--pp-header-muted) !important;
+    --pp-ink-soft: var(--pp-header-muted);
 }
 
-/* Every wrapper between the card and its <h1> becomes a centred column, and the
-   rows of controls beside the title drop underneath it, centred too. */
+/* Override ::before/::after from generic design layers so no duplicate brand or green splotch renders. */
+body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::before,
+body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::after {
+    content: none !important;
+    display: none !important;
+}
+
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) div:has(h1) {
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
     text-align: center;
+    gap: 6px;
 }
 
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) div:has(h1) > div:not(:has(h1)),
@@ -325,41 +562,27 @@ body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textare
     justify-content: center !important;
 }
 
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) input,
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) select,
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) textarea {
-    text-align: left;
-}
-
-/* The brand in script above every page title. */
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::before {
-    content: "ObsidianScout";
-    display: block !important;
-    font-family: var(--font-script);
-    font-size: 1.7rem;
-    line-height: 1;
-    color: var(--pp-green-deep);
-    margin-bottom: 4px;
-}
-
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1 {
     display: block;
     text-align: center;
-    font-size: clamp(2.3rem, 4.4vw, 3.9rem);
-    margin: 0 0 12px;
+    font-size: clamp(1.65rem, 3vw, 2.35rem);
+    margin: 0 0 6px;
+    color: var(--pp-header-ink);
+    text-shadow: 2px 2px 0 var(--pp-header-shadow);
 }
 
-/* Sparkle ornaments either side of the title. */
+/* 1950s atomic 4-point starburst ornaments beside page titles via mask-image. */
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1::before,
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1::after {
     content: "";
     display: inline-block;
-    vertical-align: 0.12em;
-    margin: 0 0.3em;
-    width: 0.55em;
-    height: 0.55em;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23221c17' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Cpath d='M12 1v22M1 12h22M5 5l2.5 2.5M16.5 16.5L19 19M19 5l-2.5 2.5M7.5 16.5L5 19'/%3E%3C/svg%3E") center / contain no-repeat;
-    opacity: 0.85;
+    vertical-align: 0.08em;
+    margin: 0 0.35em;
+    width: 0.52em;
+    height: 0.52em;
+    background-color: var(--pp-header-accent);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M12 0L14.8 9.2L24 12L14.8 14.8L12 24L9.2 14.8L0 12L9.2 9.2Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1 svg {
@@ -369,89 +592,28 @@ body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textare
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) .notice {
     font-family: var(--font-program);
     font-style: italic;
-    font-size: 18px;
-    line-height: 1.5;
-    color: var(--pp-ink-soft);
-    max-width: 62ch;
-    margin: 0 auto 18px;
-}
-
-/* A soft green splotch behind the title, with a few flecks of snow. */
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::after {
-    content: "";
-    /* Forced on: the cream title text depends on this backing, and some page
-       styles hide their header card's ::after. */
-    display: block !important;
-    position: absolute;
-    z-index: -1;
-    left: 50%;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    transform: translateX(-50%);
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200' preserveAspectRatio='none'%3E%3Cpath fill='%232a5a31' d='M16 20C64 6 132 12 202 8s148 0 182 12 12 54 8 90 10 56-14 66-118 2-180 4-150 6-182-6S0 150 4 108-2 28 16 20Z'/%3E%3Cg fill='%23fdf8ec' fill-opacity='0.9'%3E%3Ccircle cx='60' cy='60' r='3'/%3E%3Ccircle cx='340' cy='52' r='2.5'/%3E%3Ccircle cx='320' cy='150' r='3'/%3E%3Ccircle cx='80' cy='148' r='2.5'/%3E%3Ccircle cx='372' cy='104' r='2'/%3E%3Ccircle cx='30' cy='100' r='2'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
-    pointer-events: none;
-}
-
-/* The splotch is a solid dark green in both prints, so everything printed on it
-   (title, description, labels, plain text) switches to cream. Fields and buttons
-   keep their own faces and colours. */
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) {
-    --ink: #fdf8ec !important;
-    --muted: #e4ead8 !important;
-    --text: #fdf8ec !important;
-    --text-color: #fdf8ec !important;
-    --text-primary: #fdf8ec !important;
-    --text-muted: #e4ead8 !important;
-    --pp-ink-soft: #e4ead8;
-    --pp-red-text: #ffc2b3;
-    color: #fdf8ec;
-}
-
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1 {
-    color: #fdf8ec;
-    text-shadow: 3px 3px 0 #c0331d;
-}
-
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::before {
-    color: #f5cf2e;
-}
-
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) .notice {
-    color: #e4ead8;
+    font-size: 15.5px;
+    line-height: 1.4;
+    color: var(--pp-header-muted);
+    max-width: 64ch;
+    margin: 0 auto 8px;
 }
 
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) [class*="badge"] {
-    color: #fdf8ec !important;
-}
-
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1::before,
-body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) h1::after {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5cf2e' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Cpath d='M12 1v22M1 12h22M5 5l2.5 2.5M16.5 16.5L19 19M19 5l-2.5 2.5M7.5 16.5L5 19'/%3E%3C/svg%3E");
+    color: var(--pp-header-ink) !important;
+    border-color: var(--pp-header-accent) !important;
+    background: rgba(0, 0, 0, 0.16) !important;
 }
 
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) input,
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) select,
 body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll)) textarea {
-    color: #221c17 !important;
-}
-
-/* Confetti in the corner of the soda print's title card. */
-body.ui-poster.poster-print-soda .main-content::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 260px;
-    height: 150px;
-    z-index: -1;
-    pointer-events: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 150'%3E%3Cg stroke-width='3' stroke-linecap='round' fill='none'%3E%3Cpath stroke='%23f5cf2e' d='M30 30c8-6 14 6 22 0'/%3E%3Cpath stroke='%233d8a45' d='M120 18c6 8 16-2 22 6'/%3E%3Cpath stroke='%23d8432b' d='M200 40c8-4 10 8 18 4'/%3E%3Cpath stroke='%2369c3d0' d='M80 80c6 6 14-4 20 2'/%3E%3Cpath stroke='%23f5cf2e' d='M170 100c8-2 8 10 16 6'/%3E%3Cpath stroke='%233d8a45' d='M230 120c4 8 14 0 18 8'/%3E%3C/g%3E%3Cg%3E%3Crect x='60' y='50' width='7' height='4' fill='%23d8432b' transform='rotate(30 63 52)'/%3E%3Crect x='150' y='60' width='7' height='4' fill='%23f5cf2e' transform='rotate(-20 153 62)'/%3E%3Crect x='225' y='75' width='7' height='4' fill='%233d8a45' transform='rotate(50 228 77)'/%3E%3Crect x='110' y='120' width='7' height='4' fill='%2369c3d0' transform='rotate(10 113 122)'/%3E%3Crect x='20' y='110' width='7' height='4' fill='%233d8a45' transform='rotate(-40 23 112)'/%3E%3C/g%3E%3C/svg%3E") no-repeat;
-    opacity: 0.9;
+    color: var(--pp-input-ink) !important;
+    text-align: left;
 }
 
 /* ==========================================================================
-   Cards: cream stock with a printed double-rule frame
+   Cards: 1950s/60s Molded Plastic & Fiberglass Curves with Chrome Trim
    ========================================================================== */
 body.ui-poster .card,
 body.ui-poster .auth-card,
@@ -459,36 +621,35 @@ body.ui-poster .field-card,
 body.ui-poster .dashboard-hero {
     background-color: var(--pp-card);
     color: var(--pp-ink);
-    /* The printed frame is a double rule drawn by the border itself (not inset
-       shadows), so a page that strips a card's border for a compact counter or
-       chip strips the frame with it and nothing gets drawn over its text. */
-    border: 4px double var(--pp-rule);
+    border: 2px solid var(--pp-border-ink);
     border-radius: var(--card-radius);
-    box-shadow: none;
+    box-shadow:
+        inset 0 0 0 3px var(--pp-card),
+        inset 0 0 0 4px var(--pp-rule-soft),
+        4px 4px 0 var(--pp-shadow-color);
 }
 
 /* A title card that also holds a whole form is drawn as a normal card. */
 body.ui-poster .main-content .card:has(h1):has(.field, form, table, textarea, .form-grid, .table-scroll) {
     background-color: var(--pp-card);
-    border: 4px double var(--pp-rule);
+    border: 2px solid var(--pp-border-ink);
     border-radius: var(--card-radius);
-    padding: 28px 30px;
-    box-shadow: none;
+    padding: 22px 24px;
+    box-shadow:
+        inset 0 0 0 3px var(--pp-card),
+        inset 0 0 0 4px var(--pp-rule-soft),
+        4px 4px 0 var(--pp-shadow-color);
 }
 
 body.ui-poster .main-content .card:has(h1):has(.field, form, table, textarea, .form-grid, .table-scroll) h1 {
-    font-size: clamp(2rem, 3.4vw, 3rem);
-    margin-bottom: 10px;
-}
-
-body.ui-poster.poster-print-soda .main-content :is(.card, .auth-card, .field-card) {
-    --pp-red-text: #a9321d;
-    background-color: #fffaf0;
+    font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+    margin-bottom: 8px;
 }
 
 body.ui-poster .card.soft {
     background-color: var(--pp-card-2);
-    border-style: dashed;
+    border: 1.5px dashed var(--pp-rule-soft);
+    border-radius: 16px;
     box-shadow: none;
 }
 
@@ -497,115 +658,101 @@ body.ui-poster .modal-container .card {
     box-shadow: none;
 }
 
-/* Section titles get a double rule across the card, like a programme. */
+/* Section titles get a twin rule across the card, like a 1950s programme. */
 body.ui-poster .card > h2,
 body.ui-poster .card > .card-header h2,
 body.ui-poster .card-title,
 body.ui-poster .dashboard-section-header h2 {
     padding-bottom: 8px;
-    border-bottom: 3px double var(--pp-red);
+    border-bottom: 3px double var(--pp-accent);
     margin-bottom: 14px;
 }
 
 /* ==========================================================================
-   Figures: the dashboard's KPI cards become printed blobs. Generic metric
-   cards are left as cards: many pages shrink them into compact counters.
+   Figures: 1950s Ticket-Stub KPI Cards (Container-Query Responsive)
    ========================================================================== */
+body.ui-poster .dashboard-metrics-grid {
+    container-type: inline-size;
+    gap: 14px !important;
+    padding: 4px 2px !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+}
+
 body.ui-poster .dashboard-kpi-card {
     position: relative;
     overflow: hidden;
     text-align: center;
-    background: var(--pp-blob-a) !important;
-    color: var(--pp-blob-a-ink) !important;
-    border: none !important;
-    box-shadow: 3px 4px 0 rgba(34, 28, 23, 0.16) !important;
-    border-radius: 58% 42% 55% 45% / 45% 55% 45% 55% !important;
-    padding: 30px 26px 36px !important;
+    background: var(--pp-kpi-1-bg) !important;
+    color: var(--pp-kpi-1-ink) !important;
+    border: 2px solid var(--pp-border-ink) !important;
+    border-radius: 20px !important;
+    box-shadow: 3px 3px 0 var(--pp-shadow-color) !important;
+    padding: 14px 16px 16px !important;
+    --pp-ticket-ink: var(--pp-kpi-1-ink);
+    --pp-ticket-val: var(--pp-kpi-1-val);
+    --pp-ticket-label: var(--pp-kpi-1-label);
 }
 
 body.ui-poster .dashboard-kpi-card:nth-child(3n + 2) {
-    border-radius: 42% 58% 46% 54% / 55% 42% 58% 45% !important;
+    background: var(--pp-kpi-2-bg) !important;
+    color: var(--pp-kpi-2-ink) !important;
+    --pp-ticket-ink: var(--pp-kpi-2-ink);
+    --pp-ticket-val: var(--pp-kpi-2-val);
+    --pp-ticket-label: var(--pp-kpi-2-label);
 }
 
 body.ui-poster .dashboard-kpi-card:nth-child(3n) {
-    border-radius: 50% 50% 40% 60% / 60% 45% 55% 40% !important;
-}
-
-/* Sheet music alternates yellow, green and red blobs; text colours on each stay
-   above 4.5:1. */
-body.ui-poster.poster-print-sheet .dashboard-kpi-card:nth-child(3n + 2) {
-    background: var(--pp-green-deep) !important;
-    --pp-blob-a-ink: #fdf8ec;
-    --pp-blob-a-figure: #f5cf2e;
-    --pp-blob-a-label: #fdf8ec;
-}
-
-body.ui-poster.poster-print-sheet .dashboard-kpi-card:nth-child(3n) {
-    background: #b8351f !important;
-    --pp-blob-a-ink: #fff8ea;
-    --pp-blob-a-figure: #fff8ea;
-    --pp-blob-a-label: #fde9a8;
-}
-
-body.ui-poster.poster-print-soda .dashboard-kpi-card:nth-child(3n + 2) {
-    background: #b8351f !important;
-    --pp-blob-a-ink: #fff8ea;
-    --pp-blob-a-figure: #fff8ea;
-    --pp-blob-a-label: #fde9a8;
-}
-
-body.ui-poster.poster-print-soda .dashboard-kpi-card:nth-child(3n) {
-    background: #163f2a !important;
+    background: var(--pp-kpi-3-bg) !important;
+    color: var(--pp-kpi-3-ink) !important;
+    --pp-ticket-ink: var(--pp-kpi-3-ink);
+    --pp-ticket-val: var(--pp-kpi-3-val);
+    --pp-ticket-label: var(--pp-kpi-3-label);
 }
 
 body.ui-poster .dashboard-kpi-card * {
-    color: var(--pp-blob-a-ink) !important;
+    color: var(--pp-ticket-ink) !important;
 }
 
-/* A dot screen fading out from one edge of each blob, kept clear of the figures. */
-body.ui-poster .dashboard-kpi-card::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(circle, rgba(34, 28, 23, 0.22) 1.5px, transparent 2px) 0 0 / 8px 8px;
-    -webkit-mask-image: linear-gradient(115deg, #000 0%, transparent 32%);
-    mask-image: linear-gradient(115deg, #000 0%, transparent 32%);
-}
-
+/* Ticket-stub perforation line under the header strip. */
 body.ui-poster .dashboard-kpi-header {
     justify-content: center !important;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1.5px dashed currentColor;
 }
 
 body.ui-poster .dashboard-kpi-title {
-    font-family: var(--font-script) !important;
-    font-weight: 400 !important;
-    font-size: 1.55rem !important;
-    letter-spacing: 0 !important;
-    text-transform: none !important;
-    color: var(--pp-blob-a-label) !important;
-    line-height: 1.1;
+    font-family: var(--font-sans) !important;
+    font-weight: 700 !important;
+    font-size: 12px !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    color: var(--pp-ticket-label) !important;
+    line-height: 1.2;
 }
 
-/* Plain figures use the narrower programme serif so they fit wherever the page
-   put them; only the dashboard blobs get the heavy display face. */
 body.ui-poster .metric-value {
     font-family: var(--font-program);
-    font-weight: 700;
-    color: var(--pp-red-text);
+    font-weight: 800;
+    color: var(--pp-accent-text);
 }
 
 body.ui-poster .dashboard-kpi-value {
-    font-family: var(--font-poster) !important;
-    font-weight: 400 !important;
-    letter-spacing: 0.01em !important;
-    color: var(--pp-blob-a-figure) !important;
+    font-family: var(--font-program) !important;
+    font-weight: 800 !important;
+    font-size: clamp(1.75rem, 2.6vw, 2.3rem) !important;
+    letter-spacing: -0.01em !important;
+    color: var(--pp-ticket-val) !important;
     line-height: 1.1;
 }
 
 body.ui-poster .dashboard-kpi-subtext {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
+    margin-top: 4px;
 }
 
 body.ui-poster .dashboard-kpi-icon,
@@ -613,17 +760,25 @@ body.ui-poster .dashboard-kpi-arrow {
     display: none !important;
 }
 
+@container (max-width: 560px) {
+    body.ui-poster .dashboard-kpi-card {
+        padding: 12px 12px 14px !important;
+    }
+}
+
 /* ==========================================================================
-   Buttons
+   Buttons: Clear Primary vs. Cardstock Utility Hierarchy
    ========================================================================== */
 body.ui-poster .btn,
-body.ui-poster .btn.primary,
-body.ui-poster .dash-btn-primary {
-    background: #c0331d !important;
-    color: #fffaf0 !important;
-    border: 2px solid var(--pp-ink) !important;
+body.ui-poster .btn.secondary,
+body.ui-poster .btn.ghost,
+body.ui-poster .btn-secondary,
+body.ui-poster .dash-btn-secondary {
+    background: var(--pp-card) !important;
+    color: var(--pp-ink) !important;
+    border: 1.5px solid var(--pp-border-ink) !important;
     border-radius: 999px !important;
-    box-shadow: 2px 2px 0 var(--pp-ink) !important;
+    box-shadow: 2px 2px 0 var(--pp-shadow-color) !important;
     font-family: var(--font-sans);
     font-weight: 700;
     font-size: 14px;
@@ -631,46 +786,51 @@ body.ui-poster .dash-btn-primary {
     text-transform: none;
     opacity: 1;
     filter: none;
+    min-height: 38px;
     transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
 }
 
 body.ui-poster .btn:hover,
-body.ui-poster .btn.primary:hover,
-body.ui-poster .dash-btn-primary:hover {
-    background: #a72a16 !important;
-    color: #fffaf0 !important;
-    transform: translate(-1px, -1px);
-    box-shadow: 3px 3px 0 var(--pp-ink) !important;
-}
-
-body.ui-poster .btn:active,
-body.ui-poster .dash-btn-primary:active {
-    transform: translate(1px, 1px);
-    box-shadow: 1px 1px 0 var(--pp-ink) !important;
-}
-
-body.ui-poster .btn.secondary,
-body.ui-poster .btn.ghost,
-body.ui-poster .btn-secondary,
-body.ui-poster .dash-btn-secondary {
-    background: var(--pp-card) !important;
-    color: var(--pp-green-deep) !important;
-    border: 2px solid var(--pp-ink) !important;
-    border-radius: 999px !important;
-    box-shadow: 2px 2px 0 var(--pp-ink) !important;
-}
-
 body.ui-poster .btn.secondary:hover,
 body.ui-poster .btn.ghost:hover,
 body.ui-poster .btn-secondary:hover,
 body.ui-poster .dash-btn-secondary:hover {
-    background: var(--pp-yellow) !important;
-    color: var(--pp-ink) !important;
+    background: var(--pp-highlight) !important;
+    color: var(--pp-highlight-ink) !important;
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--pp-shadow-color) !important;
+}
+
+/* Primary CTA: bold inked vermilion/accent pill. */
+body.ui-poster .btn.primary,
+body.ui-poster .dash-btn-primary,
+body.ui-poster button[type="submit"].btn:not(.secondary):not(.ghost):not(.danger) {
+    background: var(--pp-accent) !important;
+    color: var(--pp-accent-ink) !important;
+    border: 2px solid var(--pp-border-ink) !important;
+    border-radius: 999px !important;
+    box-shadow: 2px 2px 0 var(--pp-btn-shadow) !important;
+}
+
+body.ui-poster .btn.primary:hover,
+body.ui-poster .dash-btn-primary:hover,
+body.ui-poster button[type="submit"].btn:not(.secondary):not(.ghost):not(.danger):hover {
+    background: var(--pp-accent-hover) !important;
+    color: var(--pp-accent-ink) !important;
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--pp-btn-shadow) !important;
+}
+
+body.ui-poster .btn:active,
+body.ui-poster .dash-btn-primary:active,
+body.ui-poster .dash-btn-secondary:active {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 var(--pp-btn-shadow) !important;
 }
 
 body.ui-poster .btn.dark {
-    background: var(--pp-green-deep) !important;
-    color: #fffaf0 !important;
+    background: var(--pp-secondary) !important;
+    color: var(--pp-secondary-ink) !important;
 }
 
 body.ui-poster .btn.danger {
@@ -679,8 +839,8 @@ body.ui-poster .btn.danger {
 }
 
 body.ui-poster .btn.active {
-    background: var(--pp-yellow) !important;
-    color: var(--pp-ink) !important;
+    background: var(--pp-highlight) !important;
+    color: var(--pp-highlight-ink) !important;
 }
 
 body.ui-poster .btn:disabled,
@@ -691,17 +851,18 @@ body.ui-poster .btn[disabled] {
 }
 
 /* ==========================================================================
-   Form controls: plain, high-contrast fields
+   Form Controls: Crisp, High-Contrast, Easy to Tap
    ========================================================================== */
 body.ui-poster input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]),
 body.ui-poster select,
 body.ui-poster textarea {
-    background-color: #fffdf6;
-    color: var(--pp-ink);
+    background-color: var(--pp-input-bg);
+    color: var(--pp-input-ink);
     border: 1.5px solid var(--pp-rule);
-    border-radius: 3px;
+    border-radius: 12px;
     box-shadow: none;
     font-size: 15px;
+    min-height: 40px;
 }
 
 body.ui-poster input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):focus,
@@ -709,69 +870,100 @@ body.ui-poster select:focus,
 body.ui-poster textarea:focus {
     border-color: var(--pp-ink);
     outline: none;
-    box-shadow: 0 0 0 3px var(--pp-yellow);
+    box-shadow: 0 0 0 3px var(--pp-highlight);
 }
 
 body.ui-poster input::placeholder,
 body.ui-poster textarea::placeholder {
-    color: #85776a;
+    color: var(--pp-input-placeholder);
 }
 
 body.ui-poster input[type="checkbox"],
 body.ui-poster input[type="radio"],
 body.ui-poster input[type="range"] {
-    accent-color: #c0331d;
+    accent-color: var(--pp-accent);
 }
 
 body.ui-poster input:checked + .slider {
-    background-color: var(--pp-green-deep);
+    background-color: var(--pp-secondary);
 }
 
 /* ==========================================================================
-   Tables: set like a credits page
+   Tables & Rolodex Tabs: Sticky Ledger Headers + Crisp Folder Tabs
    ========================================================================== */
+body.ui-poster .table-scroll {
+    border: 1.5px solid var(--pp-rule-soft);
+    border-radius: 14px;
+    overflow: auto;
+    box-shadow: none;
+}
+
 body.ui-poster .table th {
-    background: transparent !important;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--pp-card-2) !important;
     color: var(--pp-ink) !important;
-    font-family: var(--font-program);
+    font-family: var(--font-sans);
     font-weight: 700;
-    font-size: 15px;
+    font-size: 12px;
     border-top: 2px solid var(--pp-ink);
-    border-bottom: 1px solid var(--pp-ink);
+    border-bottom: 3px double var(--pp-ink);
+}
+
+body.ui-poster .table tbody tr:nth-child(even) td {
+    background-color: var(--pp-card-stripe);
 }
 
 body.ui-poster .table td {
-    border-bottom: 1px dotted rgba(34, 28, 23, 0.4);
+    border-bottom: 1px dotted var(--pp-rule-soft);
     color: var(--pp-ink);
 }
 
 body.ui-poster .table tbody tr:hover td,
 body.ui-poster .clickable-row:hover td {
-    background-color: rgba(245, 207, 46, 0.28);
+    background-color: var(--pp-row-hover);
 }
 
-body.ui-poster .table-scroll {
-    border: none;
-    box-shadow: none;
+/* 1950s Rolodex / Manila File-Folder Tabs */
+body.ui-poster .tab-row {
+    gap: 6px;
+    border-bottom: 2px solid var(--pp-ink);
+    padding-bottom: 0;
 }
 
 body.ui-poster .tab-row .tab {
-    font-family: var(--font-program);
-    font-variant: small-caps;
+    font-family: var(--font-sans);
+    font-variant: normal;
+    text-transform: uppercase;
     font-weight: 700;
-    font-size: 16px;
-    letter-spacing: 0.04em;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    min-height: 42px;
+    padding: 8px 16px;
     color: var(--pp-ink-soft);
+    background: var(--pp-card-2);
+    border: 1.5px solid var(--pp-rule-soft);
+    border-bottom: none;
+    border-radius: 14px 14px 0 0;
+    margin-bottom: -2px;
+}
+
+body.ui-poster .tab-row .tab:hover {
+    color: var(--pp-ink);
+    background: var(--pp-card);
 }
 
 body.ui-poster .tab-row .tab.active {
-    color: var(--pp-red-text);
-    background: transparent;
-    box-shadow: inset 0 -3px 0 var(--pp-red);
+    color: var(--pp-accent-ink);
+    background: var(--pp-accent);
+    border-color: var(--pp-ink);
+    border-bottom: 2px solid var(--pp-accent);
+    box-shadow: none;
 }
 
 /* ==========================================================================
-   Badges, alerts, toasts, modals
+   Badges (1950s Rubber Stamps), Alerts, Toasts, Modals
    ========================================================================== */
 body.ui-poster .status-badge,
 body.ui-poster .type-badge,
@@ -783,8 +975,10 @@ body.ui-poster .next-assignment-chip {
     border: 1.5px solid currentColor;
     border-radius: 999px;
     background: var(--pp-card);
-    font-variant: small-caps;
-    letter-spacing: 0.05em;
+    font-variant: normal;
+    text-transform: uppercase;
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
     font-weight: 700;
 }
 
@@ -797,90 +991,65 @@ body.ui-poster .draft-restore-box {
     color: var(--pp-ink);
     border: 1.5px solid var(--pp-rule);
     border-left-width: 6px;
-    border-radius: 3px;
-    box-shadow: 3px 3px 0 rgba(34, 28, 23, 0.16);
+    border-radius: 14px;
+    box-shadow: 3px 3px 0 var(--pp-shadow-color);
 }
 
 body.ui-poster .alert-danger { border-left-color: var(--danger); }
-body.ui-poster .alert-warning { border-left-color: #d39a12; }
+body.ui-poster .alert-warning { border-left-color: var(--warning); }
 body.ui-poster .alert-success { border-left-color: var(--success); }
-body.ui-poster .alert-info { border-left-color: var(--pp-blue); }
+body.ui-poster .alert-info { border-left-color: var(--pp-secondary); }
 
 body.ui-poster .modal-backdrop {
-    background-color: rgba(34, 28, 23, 0.55);
+    background-color: rgba(20, 18, 15, 0.62);
 }
 
 body.ui-poster .modal-container {
     background: var(--pp-card);
     color: var(--pp-ink);
-    border: 2px solid var(--pp-ink);
-    border-radius: 3px;
+    border: 2px solid var(--pp-border-ink);
+    border-radius: 20px;
     box-shadow:
-        inset 0 0 0 5px var(--pp-card),
-        inset 0 0 0 6px var(--pp-rule-soft),
-        6px 6px 0 rgba(34, 28, 23, 0.25);
+        inset 0 0 0 4px var(--pp-card),
+        inset 0 0 0 5px var(--pp-rule-soft),
+        6px 6px 0 var(--pp-shadow-color);
 }
 
 body.ui-poster .modal-header {
-    border-bottom: 3px double var(--pp-red);
+    border-bottom: 3px double var(--pp-accent);
 }
 
 body.ui-poster .modal-title {
-    font-family: var(--font-poster);
-    font-weight: 400;
-    color: var(--pp-red);
-    letter-spacing: 0.01em;
+    font-family: var(--font-program);
+    font-weight: 800;
+    color: var(--pp-accent-text);
+    letter-spacing: 0;
 }
 
 /* ==========================================================================
-   Dashboard specifics
+   Dashboard Specifics: Flagship 1950s Cover Greeting
    ========================================================================== */
-body.ui-poster .dashboard-hero-greeting {
-    font-family: var(--font-poster) !important;
+body.ui-poster[data-page="dashboard"] .dashboard-hero {
+    padding: 22px 26px !important;
 }
 
-/* The KPI row loses its box so each blob floats on the paper. */
-body.ui-poster .dashboard-metrics-grid {
-    gap: 18px !important;
-    padding: 6px 4px !important;
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    overflow: visible !important;
+body.ui-poster .dashboard-hero-greeting {
+    font-family: var(--font-poster) !important;
+    font-weight: 400 !important;
 }
 
 body.ui-poster .dashboard-filter-title {
-    font-family: var(--font-program);
-    font-variant: small-caps;
+    font-family: var(--font-sans);
+    text-transform: uppercase;
     font-weight: 700;
-    font-size: 17px !important;
-    letter-spacing: 0.04em;
-    color: var(--pp-red-text);
+    font-size: 13px !important;
+    letter-spacing: 0.06em;
+    color: var(--pp-accent-text);
 }
 
 /* ==========================================================================
-   Masthead: on desktop the navigation is the top of a poster
-   (nav-layouts.js always uses the top bar while this style is on)
+   Masthead: Compact Self-Balancing CSS Grid Topbar (Desktop >= 900px)
    ========================================================================== */
-body.ui-poster.nav-layout-topbar .sidebar {
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    position: relative !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 6px !important;
-    padding: 18px 24px 0 !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    color: var(--pp-on-field);
-}
-
-/* Until nav-layouts.js has turned the sidebar into the masthead, keep it out of
-   sight in a box the masthead's height, so the vertical sidebar never flashes
-   and the page doesn't jump when the masthead appears. */
 @media (min-width: 900px) {
     body.ui-poster .app-shell {
         flex-direction: column !important;
@@ -890,9 +1059,9 @@ body.ui-poster.nav-layout-topbar .sidebar {
         visibility: hidden !important;
         flex: none !important;
         width: 100% !important;
-        height: 193px !important;
-        min-height: 193px !important;
-        max-height: 193px !important;
+        height: 108px !important;
+        min-height: 108px !important;
+        max-height: 108px !important;
         position: relative !important;
         overflow: hidden !important;
         border: none !important;
@@ -903,13 +1072,99 @@ body.ui-poster.nav-layout-topbar .sidebar {
     body.ui-poster .sidebar {
         transition: none !important;
     }
+
+    body.ui-poster .main-content {
+        width: 100%;
+        max-width: var(--pp-content-max);
+        padding-inline: 28px;
+        margin: 0;
+        position: relative;
+    }
 }
 
-/* The brand, set as a hand-lettered title. */
-body.ui-poster.nav-layout-topbar .sidebar-header {
+body.ui-poster.nav-layout-topbar .sidebar {
+    display: grid !important;
+    grid-template-columns: minmax(120px, 1fr) auto minmax(120px, 1fr);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+        "status brand account"
+        "bar bar bar";
+    align-items: center !important;
+    row-gap: 6px !important;
+    column-gap: 12px !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    position: relative !important;
+    padding: 10px 24px 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: var(--pp-on-field);
+}
+
+body.ui-poster.nav-layout-topbar .sidebar > .connection-widget {
+    grid-area: status;
+    justify-self: start;
+    width: auto !important;
+    margin: 0 !important;
+}
+
+body.ui-poster.nav-layout-topbar .sidebar > .sidebar-header {
+    grid-area: brand;
+    justify-self: center;
     display: flex !important;
     justify-content: center !important;
+    width: auto !important;
+    padding: 0 !important;
+}
+
+body.ui-poster.nav-layout-topbar .sidebar > .sidebar-footer {
+    grid-area: account;
+    justify-self: end;
+    position: static !important;
+    flex: 0 0 auto;
+}
+
+/* Row 2: Credits line + Search pill share the full-width twin-ruled bar. */
+body.ui-poster.nav-layout-topbar .sidebar > .sidebar-nav {
+    grid-area: bar;
+    justify-self: stretch;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 0 !important;
     width: 100%;
+    padding: 5px 220px 7px 0 !important;
+    border-top: 2px solid var(--pp-on-field);
+    border-bottom: 4px double var(--pp-on-field);
+    position: relative !important;
+    min-width: 0;
+}
+
+body.ui-poster.nav-layout-topbar .sidebar > .sidebar-search {
+    grid-area: bar;
+    justify-self: end;
+    align-self: center !important;
+    display: flex !important;
+    align-items: center;
+    width: 204px !important;
+    height: auto !important;
+    position: relative !important;
+    z-index: 2;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+}
+
+@media (min-width: 1200px) {
+    body.ui-poster.nav-layout-topbar .sidebar > .sidebar-nav {
+        padding-left: 220px !important;
+    }
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-brand img,
@@ -922,37 +1177,17 @@ body.ui-poster.nav-layout-topbar .sidebar-brand {
     justify-content: center !important;
 }
 
-/* The credits line uses its own separators, so the dropdown arrows go. */
-body.ui-poster.nav-layout-topbar .sidebar-nav .topbar-dropdown-arrow {
-    display: none !important;
-}
-
 body.ui-poster.nav-layout-topbar .sidebar-brand::after {
     content: "ObsidianScout";
     font-family: var(--font-poster);
-    font-size: 2.6rem;
-    line-height: 1.1;
+    font-size: 2rem;
+    line-height: 1.05;
     color: var(--pp-masthead-title);
     letter-spacing: 0.01em;
-    text-shadow: 3px 3px 0 rgba(61, 138, 69, 0.35);
+    text-shadow: 2.5px 2.5px 0 var(--pp-masthead-shadow);
 }
 
-body.ui-poster.poster-print-soda.nav-layout-topbar .sidebar-brand::after {
-    text-shadow: 3px 3px 0 #b8351f;
-}
-
-/* Navigation as a line of credits: SCOUTING · DATA & ANALYTICS · STRATEGY */
-body.ui-poster.nav-layout-topbar .sidebar-nav {
-    flex: 0 0 auto !important;
-    flex-wrap: wrap !important;
-    justify-content: center !important;
-    gap: 0 !important;
-    width: 100%;
-    padding: 6px 0 10px !important;
-    border-top: 1px solid var(--pp-on-field);
-    border-bottom: 4px double var(--pp-on-field);
-}
-
+/* Credits separators */
 body.ui-poster.nav-layout-topbar .sidebar-nav > * + *::before {
     content: "·";
     color: var(--pp-on-field);
@@ -965,15 +1200,15 @@ body.ui-poster.nav-layout-topbar .sidebar-nav > .topbar-dropdown,
 body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link {
     display: inline-flex !important;
     align-items: center !important;
+    position: static !important;
 }
 
 body.ui-poster.nav-layout-topbar .topbar-dropdown-btn,
 body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link {
     font-family: var(--font-program) !important;
-    font-variant: small-caps;
     font-weight: 700 !important;
-    font-size: 17px !important;
-    letter-spacing: 0.05em;
+    font-size: 15px !important;
+    letter-spacing: 0.03em;
     color: var(--pp-on-field) !important;
     background: transparent !important;
     border: none !important;
@@ -981,33 +1216,44 @@ body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link {
     padding: 4px 8px !important;
 }
 
+/* Keep dropdown arrows visible so interactive menus are unmistakable. */
+body.ui-poster.nav-layout-topbar .sidebar-nav .topbar-dropdown-arrow {
+    display: inline-block !important;
+    font-size: 11px;
+    opacity: 0.78;
+    margin-left: 3px;
+}
+
 body.ui-poster.nav-layout-topbar .topbar-dropdown-btn:hover,
 body.ui-poster.nav-layout-topbar .topbar-dropdown.open .topbar-dropdown-btn,
 body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link:hover {
-    color: var(--pp-red-text) !important;
+    color: var(--pp-accent-text) !important;
     background: transparent !important;
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 5px;
 }
 
-body.ui-poster.poster-print-soda.nav-layout-topbar .topbar-dropdown-btn:hover,
-body.ui-poster.poster-print-soda.nav-layout-topbar .topbar-dropdown.open .topbar-dropdown-btn,
-body.ui-poster.poster-print-soda.nav-layout-topbar .sidebar-nav > .sidebar-link:hover {
-    color: #fdf8ec !important;
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .topbar-dropdown-btn:hover,
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .topbar-dropdown.open .topbar-dropdown-btn,
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .sidebar-nav > .sidebar-link:hover,
+body.ui-poster[data-poster-tone="dark"].nav-layout-topbar .topbar-dropdown-btn:hover,
+body.ui-poster[data-poster-tone="dark"].nav-layout-topbar .topbar-dropdown.open .topbar-dropdown-btn,
+body.ui-poster[data-poster-tone="dark"].nav-layout-topbar .sidebar-nav > .sidebar-link:hover {
+    color: var(--pp-highlight) !important;
 }
 
 body.ui-poster.nav-layout-topbar .topbar-dropdown-btn.active-category,
 body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link.active {
-    color: var(--pp-red-text) !important;
+    color: var(--pp-accent-text) !important;
     background: transparent !important;
-    box-shadow: inset 0 -3px 0 var(--pp-red);
+    box-shadow: inset 0 -3px 0 var(--pp-accent);
 }
 
-body.ui-poster.poster-print-soda.nav-layout-topbar .topbar-dropdown-btn.active-category,
-body.ui-poster.poster-print-soda.nav-layout-topbar .sidebar-nav > .sidebar-link.active {
-    color: #163f2a !important;
-    background: var(--pp-yellow) !important;
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .topbar-dropdown-btn.active-category,
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .sidebar-nav > .sidebar-link.active {
+    color: #153c28 !important;
+    background: var(--pp-highlight) !important;
     border-radius: 999px !important;
     box-shadow: none;
 }
@@ -1017,27 +1263,16 @@ body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link .sidebar-link-icon
     display: none !important;
 }
 
-/* Dropdown menus are little programme cards. */
+/* Dropdown menus: programme cards centered under the credits bar. */
 body.ui-poster .topbar-dropdown-menu {
     background: var(--pp-card) !important;
-    border: 1.5px solid var(--pp-ink) !important;
-    border-radius: 3px !important;
+    border: 1.5px solid var(--pp-border-ink) !important;
+    border-radius: 16px !important;
     box-shadow:
         inset 0 0 0 4px var(--pp-card),
         inset 0 0 0 5px var(--pp-rule-soft),
-        4px 4px 0 rgba(34, 28, 23, 0.2) !important;
+        4px 4px 0 var(--pp-shadow-color) !important;
     padding: 10px !important;
-}
-
-/* Menus hang from the middle of the credits line, not from their own button, so
-   even the long ones (Admin & System) sit fully on screen. Longer menus spread
-   into two or three columns and scroll if the window is very short. */
-body.ui-poster.nav-layout-topbar .sidebar-nav {
-    position: relative !important;
-}
-
-body.ui-poster.nav-layout-topbar .sidebar-nav > .topbar-dropdown {
-    position: static !important;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-nav .topbar-dropdown-menu {
@@ -1047,7 +1282,7 @@ body.ui-poster.nav-layout-topbar .sidebar-nav .topbar-dropdown-menu {
     min-width: 0 !important;
     width: max-content;
     max-width: calc(100vw - 48px);
-    max-height: calc(100vh - 200px);
+    max-height: calc(100vh - 160px);
     overflow-y: auto;
     grid-template-columns: repeat(1, minmax(190px, 230px));
     gap: 2px 10px !important;
@@ -1065,141 +1300,95 @@ body.ui-poster.nav-layout-topbar .sidebar-nav .topbar-dropdown-menu:has(> :nth-c
     grid-template-columns: repeat(3, minmax(190px, 230px));
 }
 
-/* ---- Page search: the last entry on the credits line, inside the same rules ----
-   The masthead wraps as a row: brand on its own line, then the nav and the search
-   box side by side, both drawing the same rules so they read as one line. */
-body.ui-poster.nav-layout-topbar .sidebar {
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: stretch !important;
-    align-content: flex-start !important;
-    row-gap: 6px !important;
-    column-gap: 0 !important;
+body.ui-poster .topbar-dropdown-menu .sidebar-link {
+    color: var(--pp-ink) !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    font-family: var(--font-sans) !important;
+    font-variant: normal;
+    text-transform: none;
+    letter-spacing: 0;
+    text-align: left;
 }
 
-body.ui-poster.nav-layout-topbar .sidebar > * {
-    order: 1;
-    flex: 0 0 100%;
+body.ui-poster .topbar-dropdown-menu .sidebar-link:hover {
+    background: var(--pp-row-hover) !important;
+    color: var(--pp-ink) !important;
 }
 
-body.ui-poster.nav-layout-topbar .sidebar > .sidebar-header {
-    order: 0;
+body.ui-poster .topbar-dropdown-menu .sidebar-link.active {
+    background: var(--pp-accent) !important;
+    color: var(--pp-accent-ink) !important;
 }
 
-body.ui-poster.poster-print-soda.nav-layout-topbar .sidebar > .connection-widget {
+body.ui-poster .topbar-dropdown-menu .sidebar-link svg {
+    stroke: currentColor;
+}
+
+/* Connection widget on field */
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .sidebar > .connection-widget,
+body.ui-poster[data-poster-tone="dark"].nav-layout-topbar .sidebar > .connection-widget {
     background: transparent !important;
     border: 1.5px solid var(--pp-on-field) !important;
     color: var(--pp-on-field) !important;
 }
 
-body.ui-poster.poster-print-soda.nav-layout-topbar .sidebar > .connection-widget * {
+body.ui-poster[data-poster-print="soda"].nav-layout-topbar .sidebar > .connection-widget *,
+body.ui-poster[data-poster-tone="dark"].nav-layout-topbar .sidebar > .connection-widget * {
     color: var(--pp-on-field) !important;
 }
 
-/* The connection status stays a small tag centred under the brand. */
-body.ui-poster.nav-layout-topbar .sidebar > .connection-widget {
-    flex: 0 0 auto !important;
-    margin: 0 calc(50% - 60px) !important;
-    width: 120px !important;
-    justify-content: center !important;
-}
-
-body.ui-poster.nav-layout-topbar .sidebar > .sidebar-nav {
-    order: 2;
-    /* Exactly the line minus the search box, so nothing else can share it. */
-    flex: 0 0 calc(100% - 210px) !important;
-    min-width: 0;
-}
-
-body.ui-poster.nav-layout-topbar .sidebar > .sidebar-footer {
-    flex: 0 0 auto;
-}
-
-body.ui-poster.nav-layout-topbar .sidebar-search {
-    order: 3;
-    display: flex !important;
-    align-items: center;
-    flex: 0 0 210px !important;
-    height: auto !important;
-    align-self: stretch !important;
-    position: relative !important;
-    margin: 0 !important;
-    padding: 6px 0 10px 12px !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    border-left: none !important;
-    border-right: none !important;
-    border-radius: 0 !important;
-    border-top: 1px solid var(--pp-on-field);
-    border-bottom: 4px double var(--pp-on-field);
-}
-
-/* On laptop widths the credits tighten up so they stay on one line beside the
-   search box. */
-@media (max-width: 1599px) {
-    body.ui-poster.nav-layout-topbar .topbar-dropdown-btn,
-    body.ui-poster.nav-layout-topbar .sidebar-nav > .sidebar-link {
-        font-size: 15px !important;
-        padding: 4px 5px !important;
-        letter-spacing: 0.03em;
-    }
-
-    body.ui-poster.nav-layout-topbar .sidebar-nav > * + *::before {
-        padding: 0 2px;
-    }
-
-    body.ui-poster.nav-layout-topbar .sidebar-search {
-        flex-basis: 180px !important;
-    }
-
-    body.ui-poster.nav-layout-topbar .sidebar > .sidebar-nav {
-        flex-basis: calc(100% - 180px) !important;
-    }
-}
-
-/* Room on the left to match the search box, so the credits stay centred under
-   the brand. */
-@media (min-width: 1280px) {
-    body.ui-poster.nav-layout-topbar .sidebar > .sidebar-nav {
-        padding-left: 210px !important;
-    }
-}
-
-/* One pill: the magnifier sits inside the field, and the shortcut hint goes. */
+/* Search pill + 1950s typewriter keycap shortcut hint */
 body.ui-poster.nav-layout-topbar .sidebar-search > :first-child:not(input) {
     position: absolute !important;
-    left: 24px;
+    left: 11px;
     z-index: 1;
     pointer-events: none;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-search-kbd {
-    display: none !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    position: absolute !important;
+    right: 8px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--pp-input-ink) !important;
+    background: var(--pp-card-2);
+    border: 1px solid var(--pp-rule);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    pointer-events: none;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-search-clear {
     position: absolute !important;
-    right: 8px;
+    right: 32px;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-search-input {
     width: 100%;
     height: 32px;
+    min-height: 32px;
     padding-left: 32px !important;
-    background: #fffdf6 !important;
-    color: #221c17 !important;
-    border: 1.5px solid var(--pp-ink) !important;
+    padding-right: 34px !important;
+    background: var(--pp-input-bg) !important;
+    color: var(--pp-input-ink) !important;
+    border: 1.5px solid var(--pp-border-ink) !important;
     border-radius: 999px !important;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar-search-icon,
-body.ui-poster.nav-layout-topbar .sidebar-search-kbd,
 body.ui-poster.nav-layout-topbar .sidebar-search-clear {
-    color: #574b3f !important;
+    color: var(--pp-input-placeholder) !important;
 }
 
-/* While searching, the menus fold away and every matching page is listed on the
-   credits line itself, so nothing is hidden inside a closed menu. */
+/* While searching, matching pages expand inline as crisp pills. */
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav .topbar-dropdown-btn,
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav > *::before,
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav .sidebar-link.sidebar-search-hidden {
@@ -1213,25 +1402,27 @@ body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav .topbar
 
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav {
     gap: 6px 8px !important;
-    padding: 10px 0 12px !important;
+    padding: 10px 220px 10px 0 !important;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav .sidebar-link:not(.sidebar-search-hidden) {
     display: inline-flex !important;
     width: auto !important;
     background: var(--pp-card) !important;
-    color: #221c17 !important;
-    border: 1.5px solid var(--pp-ink) !important;
+    color: var(--pp-ink) !important;
+    border: 1.5px solid var(--pp-border-ink) !important;
     border-radius: 999px !important;
-    padding: 5px 14px !important;
+    padding: 4px 13px !important;
     font-family: var(--font-sans) !important;
     font-variant: normal;
-    font-size: 14px !important;
+    text-transform: none;
+    font-size: 13.5px !important;
     letter-spacing: 0;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav .sidebar-link.sidebar-search-selected {
-    background: var(--pp-yellow) !important;
+    background: var(--pp-highlight) !important;
+    color: var(--pp-highlight-ink) !important;
 }
 
 body.ui-poster.nav-layout-topbar .sidebar.sidebar-searching .sidebar-nav .sidebar-link .sidebar-link-icon {
@@ -1244,46 +1435,17 @@ body.ui-poster.nav-layout-topbar .sidebar-search-empty {
     font-style: italic;
 }
 
-body.ui-poster .topbar-dropdown-menu .sidebar-link {
-    color: var(--pp-ink) !important;
-    font-size: 14.5px !important;
-    font-weight: 500 !important;
-    font-family: var(--font-sans) !important;
-    font-variant: normal;
-    letter-spacing: 0;
-    text-align: left;
-}
-
-body.ui-poster .topbar-dropdown-menu .sidebar-link:hover {
-    background: #fff1bf !important;
-    color: var(--pp-ink) !important;
-}
-
-body.ui-poster .topbar-dropdown-menu .sidebar-link.active {
-    background: #c0331d !important;
-    color: #fffaf0 !important;
-}
-
-body.ui-poster .topbar-dropdown-menu .sidebar-link svg {
-    stroke: currentColor;
-}
-
-/* The account button is the round price stamp in the corner of the cover. */
-body.ui-poster.nav-layout-topbar .sidebar-footer {
-    position: absolute !important;
-    top: 16px;
-    right: 24px;
-}
-
+/* Account stamp button */
 body.ui-poster.nav-layout-topbar .topbar-account-btn {
-    width: 58px;
-    height: 58px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
     padding: 0 !important;
     justify-content: center !important;
     border-radius: 50% !important;
     background: var(--pp-card) !important;
-    border: 2px solid var(--pp-ink) !important;
-    box-shadow: inset 0 0 0 3px var(--pp-card), inset 0 0 0 4px var(--pp-ink) !important;
+    border: 2px solid var(--pp-border-ink) !important;
+    box-shadow: inset 0 0 0 2.5px var(--pp-card), inset 0 0 0 3.5px var(--pp-border-ink) !important;
 }
 
 body.ui-poster.nav-layout-topbar #topbar-account-username,
@@ -1294,7 +1456,7 @@ body.ui-poster.nav-layout-topbar .topbar-footer-actions {
 
 body.ui-poster.nav-layout-topbar .topbar-account-btn:hover,
 body.ui-poster.nav-layout-topbar .topbar-account-dropdown.open .topbar-account-btn {
-    background: var(--pp-yellow) !important;
+    background: var(--pp-highlight) !important;
     text-decoration: none;
 }
 
@@ -1312,48 +1474,38 @@ body.ui-poster .topbar-account-menu .btn {
     border-width: 1.5px !important;
 }
 
-/* With the masthead on top, the page reads down a single centred column. */
-@media (min-width: 900px) {
-    body.ui-poster .main-content {
-        width: 100%;
-        max-width: 1220px;
-        margin: 0 auto;
-        position: relative;
-    }
-}
-
-/* Soda fountain: the yellow panel the content is printed on. Text set straight
-   on it uses the darker red, which keeps above 4.5:1 on the yellow. */
+/* Soda Fountain inner sheet panel */
+body.ui-poster[data-poster-print="soda"] .main-content,
 body.ui-poster.poster-print-soda .main-content {
     position: relative;
     isolation: isolate;
-    --pp-red-text: #8f2a17;
-    --pp-ink-soft: #4a3f33;
     background-color: var(--pp-sheet);
-    background-image: radial-gradient(circle, rgba(143, 42, 23, 0.12) 1px, transparent 1.5px);
-    background-size: 9px 9px;
     border: 2px solid var(--pp-ink);
     border-radius: 4px;
-    box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.28);
+    box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.28);
 }
 
 @media (min-width: 900px) {
+    body.ui-poster[data-poster-print="soda"] .main-content,
     body.ui-poster.poster-print-soda .main-content {
-        margin: 22px auto 48px;
-        width: calc(100% - 48px);
+        margin: 16px 24px 40px;
+        width: auto;
+        border-radius: 24px;
     }
 }
 
 @media (max-width: 899px) {
+    body.ui-poster[data-poster-print="soda"] .main-content,
     body.ui-poster.poster-print-soda .main-content {
-        margin: 12px;
+        margin: 10px;
         border-width: 1.5px;
+        border-radius: 18px;
         box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.28);
     }
 }
 
 /* ==========================================================================
-   Phone and narrow screens: a slim masthead bar and a paper drawer
+   Phone and Narrow Screens: Slim Masthead Bar & Paper Drawer
    ========================================================================== */
 body.ui-poster .mobile-topbar {
     background: var(--pp-paper) !important;
@@ -1365,7 +1517,7 @@ body.ui-poster .mobile-topbar {
 body.ui-poster .mobile-topbar-brand {
     font-family: var(--font-poster) !important;
     font-weight: 400 !important;
-    font-size: 22px !important;
+    font-size: 20px !important;
     color: var(--pp-masthead-title) !important;
     text-transform: none !important;
     letter-spacing: 0.01em !important;
@@ -1375,7 +1527,6 @@ body.ui-poster .mobile-topbar a {
     color: var(--pp-on-field);
 }
 
-/* Buttons in the bar sit on their own cream face, so their icons use ink. */
 body.ui-poster .mobile-topbar button {
     color: var(--pp-ink);
     background: var(--pp-card);
@@ -1384,24 +1535,24 @@ body.ui-poster .mobile-topbar button {
 
 body.ui-poster:not(.nav-layout-topbar) .sidebar {
     background: var(--pp-card) !important;
-    border-right: 2px solid var(--pp-ink) !important;
-    box-shadow: 4px 0 0 rgba(34, 28, 23, 0.15) !important;
+    border-right: 2px solid var(--pp-border-ink) !important;
+    box-shadow: 4px 0 0 var(--pp-shadow-color) !important;
 }
 
 body.ui-poster:not(.nav-layout-topbar) .sidebar-brand,
 body.ui-poster:not(.nav-layout-topbar) .sidebar-brand-text {
     font-family: var(--font-poster) !important;
     font-weight: 400 !important;
-    color: var(--pp-red) !important;
+    color: var(--pp-accent-text) !important;
     text-transform: none !important;
     font-size: 22px !important;
 }
 
 body.ui-poster:not(.nav-layout-topbar) .sidebar-section-title {
-    font-family: var(--font-program);
+    font-family: var(--font-sans);
     font-weight: 700;
-    font-size: 14px;
-    color: var(--pp-red-text);
+    font-size: 12px;
+    color: var(--pp-accent-text);
     border-bottom: 1px solid var(--pp-rule-soft);
     padding-bottom: 2px;
 }
@@ -1413,12 +1564,12 @@ body.ui-poster:not(.nav-layout-topbar) .sidebar-link {
 }
 
 body.ui-poster:not(.nav-layout-topbar) .sidebar-link:hover {
-    background: #fff1bf !important;
+    background: var(--pp-row-hover) !important;
 }
 
 body.ui-poster:not(.nav-layout-topbar) .sidebar-link.active {
-    background: #c0331d !important;
-    color: #fffaf0 !important;
+    background: var(--pp-accent) !important;
+    color: var(--pp-accent-ink) !important;
 }
 
 body.ui-poster:not(.nav-layout-topbar) .sidebar-link.active svg,
@@ -1427,13 +1578,48 @@ body.ui-poster:not(.nav-layout-topbar) .sidebar-link.active .sidebar-link-icon s
 }
 
 /* ==========================================================================
-   Fine print
+   Page Balance Overrides (Top-Masthead Layout)
+   Keep wide forms full-width and center narrow single-column feeds/callouts
+   instead of shoving them against the left edge.
+   ========================================================================== */
+body.ui-poster .form-grid {
+    align-items: start;
+}
+
+body.ui-poster[data-page="settings"] #personal-panel,
+body.ui-poster[data-page="pit-scout"] #pit-scouting-form,
+body.ui-poster[data-page="prescout-pit"] #pit-scouting-form,
+body.ui-poster[data-page="users"] #user-form,
+body.ui-poster[data-page="banners"] #banner-form,
+body.ui-poster[data-page="alliances"] .sharing-notice {
+    max-width: none;
+}
+
+@media (min-width: 1100px) {
+    body.ui-poster[data-page="settings"] #personal-panel > .form-grid:not([style]) {
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        align-items: start;
+    }
+}
+
+body.ui-poster[data-page="event-info"] .ei-composer,
+body.ui-poster[data-page="event-info"] .ei-feed {
+    max-width: 1040px;
+    margin-inline: auto;
+}
+
+body.ui-poster :is(#assistant-disabled, #battery-disabled, #checklist-disabled) {
+    margin-inline: auto;
+}
+
+/* ==========================================================================
+   Fine Print
    ========================================================================== */
 body.ui-poster .main-content[data-last-updated]::after {
-    font-family: var(--font-program);
-    font-variant: small-caps;
+    font-family: var(--font-sans);
+    text-transform: uppercase;
     letter-spacing: 0.08em;
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     color: var(--pp-ink-soft);
     border-top: 1px solid currentColor;
     padding-top: 10px;
@@ -1443,7 +1629,7 @@ body.ui-poster .main-content[data-last-updated]::after {
 }
 
 /* ==========================================================================
-   Accessibility and print
+   Accessibility & Print
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
     body.ui-poster .btn,
@@ -1455,9 +1641,7 @@ body.ui-poster .main-content[data-last-updated]::after {
 }
 
 body.ui-poster.cb-high-contrast::before,
-body.ui-poster.cb-high-contrast::after,
-body.ui-poster.cb-high-contrast .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::after,
-body.ui-poster.cb-high-contrast .main-content::before {
+body.ui-poster.cb-high-contrast::after {
     display: none !important;
 }
 
@@ -1468,9 +1652,7 @@ body.ui-poster.cb-high-contrast .sidebar-brand::after {
 
 @media print {
     body.ui-poster::before,
-    body.ui-poster::after,
-    body.ui-poster .main-content::before,
-    body.ui-poster .main-content .card:has(h1):not(:has(.field, form, table, textarea, .form-grid, .table-scroll))::after {
+    body.ui-poster::after {
         display: none !important;
     }
 }

@@ -21,30 +21,7 @@
 </head>
 
 <body data-page="settings">
-    <script>
-        (function() {
-            try {
-                const raw = localStorage.getItem("obsidian-theme");
-                const saved = (raw === "dark" || raw === "light" || raw === "default") ? raw : "default";
-                const ui = localStorage.getItem("obsidian-ui-style");
-                if (ui === "poster-sheet" || ui === "poster-soda") {
-                    document.documentElement.classList.remove("theme-dark", "theme-default");
-                    document.body.classList.remove("theme-dark", "theme-default");
-                    document.documentElement.classList.add("ui-poster");
-                    document.body.classList.add("ui-poster", ui === "poster-soda" ? "poster-print-soda" : "poster-print-sheet");
-                    return;
-                }
-                if (saved !== "light") {
-                    document.body.classList.add("theme-dark");
-                    if (saved === "default") {
-                        document.body.classList.add("theme-default");
-                    }
-                }
-            } catch (e) {
-                console.warn("Theme storage access failed:", e);
-            }
-        })();
-    </script>
+    <script src="/js/boot-theme.js"></script>
 
     <div class="orb orb-3"></div>
 
@@ -315,9 +292,15 @@
 
                             <option value="standard" data-i18n="config.ui_style_standard">Standard</option>
 
-                            <option value="poster-sheet" data-i18n="config.ui_style_poster_sheet">Poster UI (creme)</option>
+                            <option value="poster-sheet" data-i18n="config.ui_style_poster_sheet">Poster (Cream)</option>
 
-                            <option value="poster-soda" data-i18n="config.ui_style_poster_soda">Poster UI (green)</option>
+                            <option value="poster-soda" data-i18n="config.ui_style_poster_soda">Poster (Green)</option>
+
+                            <option value="poster-diner" data-i18n="config.ui_style_poster_diner">Poster (Teal)</option>
+
+                            <option value="poster-blueprint" data-i18n="config.ui_style_poster_blueprint">Poster (Blue)</option>
+
+                            <option value="poster-jazz" data-i18n="config.ui_style_poster_jazz">Poster (Dark)</option>
 
                         </select>
 

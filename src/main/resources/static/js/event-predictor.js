@@ -369,8 +369,8 @@ function renderPredictionsList() {
                 detailsHtml = `
                     <div class="score-comp">
                         <div class="score-row" style="font-size: 0.75rem;">
-                            <span style="color: #f87171; font-weight: 500;">Scouted:</span>
-                            <span style="font-weight: 600; color: #e2e8f0;">R ${redScouted.toFixed(1)} - B ${blueScouted.toFixed(1)}</span>
+                            <span style="color: var(--alliance-red); font-weight: 500;">Scouted:</span>
+                            <span style="font-weight: 600; color: var(--ink);">R ${redScouted.toFixed(1)} - B ${blueScouted.toFixed(1)}</span>
                         </div>
                         ${epaRowHtml}
                         ${xPRowHtml}
