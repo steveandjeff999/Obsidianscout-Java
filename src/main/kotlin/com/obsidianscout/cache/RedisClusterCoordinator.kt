@@ -25,6 +25,7 @@ object RedisClusterCoordinator {
     private const val RENEW_INTERVAL_MS = 5_000L
     private const val DEAD_MAN_TIMEOUT_MS = 8_000L
     private const val DEFAULT_PORT = 6379
+    internal const val POOL_MAX_WAIT_MS = 2_000L
     private const val REPLICA_MIN_BACKOFF_MS = 10_000L
     private const val REPLICA_MAX_BACKOFF_MS = 10 * 60_000L
     /** A replica that stays up this long is healthy, so earlier failures stop counting. */
@@ -438,14 +439,19 @@ object RedisClusterCoordinator {
         return DEFAULT_PORT + 10
     }
 
+    internal fun newPoolConfig() = ConnectionPoolConfig().apply {
+        maxTotal = 64
+        maxIdle = 16
+        minIdle = 4
+        testOnBorrow = false
+        testWhileIdle = true
+        // The default is to wait forever, which turns an exhausted pool into a hung server: every request thread
+        // ends up parked here. Failing instead lets callers fall back the way they do when Redis is down.
+        setMaxWait(java.time.Duration.ofMillis(POOL_MAX_WAIT_MS))
+    }
+
     private fun updatePool(host: String, port: Int) {
-        val poolConfig = ConnectionPoolConfig().apply {
-            maxTotal = 64
-            maxIdle = 16
-            minIdle = 4
-            testOnBorrow = false
-            testWhileIdle = true
-        }
+        val poolConfig = newPoolConfig()
         val oldPool = jedisPool
         val password = getEffectivePassword().ifBlank { null }
         val clientConfig = DefaultJedisClientConfig.builder()

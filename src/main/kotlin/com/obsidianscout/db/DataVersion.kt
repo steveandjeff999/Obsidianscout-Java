@@ -273,11 +273,7 @@ object DataVersion {
                     authBumpOwed = false
                 }
                 if (tables.isNotEmpty() || raw) {
-                    val pipe = jedis.pipelined()
-                    tables.forEach { pipe.hincrBy(VERSIONS_KEY, it, 1) }
-                    if (raw) pipe.hincrBy(VERSIONS_KEY, RAW, 1)
-                    pipe.hincrBy(VERSIONS_KEY, ANY, 1)
-                    pipe.sync()
+                    bumpCounters(jedis, tables, raw)
                     owedTables.removeAll(tables)
                     if (raw) rawBumpOwed = false
                     jedis.publish(RedisPubSubListener.INVALIDATION_CHANNEL, "$CHANGED_MESSAGE:" + (if (raw) RAW else tables.joinToString(",")))
@@ -285,6 +281,16 @@ object DataVersion {
             }
         } catch (e: Exception) {
             log.warn("Data version bump failed, retrying: {}", e.message)
+        }
+    }
+
+    /** Closing the pipeline is what returns its connection to the pool; left open, every call would lose one for good. */
+    internal fun bumpCounters(jedis: redis.clients.jedis.UnifiedJedis, tables: Set<String>, raw: Boolean) {
+        jedis.pipelined().use { pipe ->
+            tables.forEach { pipe.hincrBy(VERSIONS_KEY, it, 1) }
+            if (raw) pipe.hincrBy(VERSIONS_KEY, RAW, 1)
+            pipe.hincrBy(VERSIONS_KEY, ANY, 1)
+            pipe.sync()
         }
     }
 
