@@ -4,7 +4,6 @@ import com.obsidianscout.integrations.TeamCacheOverrideService
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
 import com.obsidianscout.auth.ApiException
-import com.obsidianscout.auth.UserRole
 import com.obsidianscout.auth.UserSession
 import com.obsidianscout.config.ConfigService
 import com.obsidianscout.config.JsonSupport
@@ -102,11 +101,9 @@ object ValidationService {
             // Fetch scouting entries
             val entriesQuery = ScoutingEntries.selectAll()
             entriesQuery.andWhere { ScoutingEntries.program eq session.program }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = com.obsidianscout.scouting.AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                entriesQuery.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = com.obsidianscout.scouting.AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            entriesQuery.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
 
             val rawEntries = entriesQuery.map { row ->
                 val data = JsonSupport.json.parseToJsonElement(row[ScoutingEntries.dataJson]).jsonObject

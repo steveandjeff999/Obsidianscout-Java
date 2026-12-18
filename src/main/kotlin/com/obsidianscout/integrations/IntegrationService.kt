@@ -22,7 +22,6 @@ import com.obsidianscout.routes.TeamRecord
 import com.obsidianscout.routes.SummaryResponse
 import com.obsidianscout.routes.StatsHistoryResponse
 import com.obsidianscout.auth.UserSession
-import com.obsidianscout.auth.UserRole
 import com.obsidianscout.config.ConfigService
 import com.obsidianscout.scouting.AllianceService
 import com.obsidianscout.scouting.ScoutingEntryRecord
@@ -760,9 +759,7 @@ object IntegrationService {
                     (ScoutingEntries.program eq session.program) and
                     (ScoutingEntries.targetTeamNumber inList teamNumbers)
                 }
-                if (session.role != UserRole.SUPERADMIN) {
-                    entriesQuery.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
-                }
+                entriesQuery.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
                 entriesQuery.andWhere { (ScoutingEntries.eventKey eq eventKey) or (ScoutingEntries.isPrescout eq true) }
 
                 val entries = entriesQuery.map { row ->
@@ -1147,40 +1144,26 @@ object IntegrationService {
     ): SummaryResponse {
         return try {
             readTransaction {
-                val isSuperAdmin = session?.role == UserRole.SUPERADMIN
                 val userTeamNumber = session?.teamNumber ?: 0
                 val program = session?.program ?: "FRC"
 
                 // Available teams calculation
-                val availableTeams: List<Int> = if (isSuperAdmin) {
-                    val teamsFromUsers = Users.select(Users.teamNumber).mapNotNull { it[Users.teamNumber].takeIf { t -> t > 0 } }
-                    val teamsFromEntries = ScoutingEntries.select(ScoutingEntries.ownerTeamNumber).mapNotNull { it[ScoutingEntries.ownerTeamNumber].takeIf { t -> t > 0 } }
-                    val teamsFromPit = PitScoutingEntries.select(PitScoutingEntries.ownerTeamNumber).mapNotNull { it[PitScoutingEntries.ownerTeamNumber].takeIf { t -> t > 0 } }
-                    val teamsFromQual = QualitativeScoutingEntries.select(QualitativeScoutingEntries.ownerTeamNumber).mapNotNull { it[QualitativeScoutingEntries.ownerTeamNumber].takeIf { t -> t > 0 } }
-                    val teamsFromSettings = AppSettings.select(AppSettings.teamNumber).mapNotNull { it[AppSettings.teamNumber].takeIf { t -> t > 0 } }
-                    (teamsFromUsers + teamsFromEntries + teamsFromPit + teamsFromQual + teamsFromSettings)
-                        .distinct()
-                        .sorted()
-                } else if (session != null && userTeamNumber > 0) {
+                val availableTeams: List<Int> = if (session != null && userTeamNumber > 0) {
                     val partnerTeams = AllianceService.getAlliancePartnerTeams(userTeamNumber, session.program)
                     (listOf(userTeamNumber) + partnerTeams).distinct().sorted()
-                } else if (targetTeamNumber != null && targetTeamNumber > 0) {
+                } else if (session == null && targetTeamNumber != null && targetTeamNumber > 0) {
                     listOf(targetTeamNumber)
                 } else {
                     emptyList()
                 }
 
                 // Determine whether to run in global mode or scoped to specific scouting team(s)
-                val isGlobal = if (isSuperAdmin) {
-                    targetTeamNumber == 0 || (targetTeamNumber == null && userTeamNumber == 0)
-                } else {
-                    session == null && targetTeamNumber == null
-                }
+                val isGlobal = session == null && targetTeamNumber == null
 
                 val activeScoutingTeam: Int? = if (isGlobal) {
                     null
                 } else if (targetTeamNumber != null && targetTeamNumber > 0) {
-                    if (isSuperAdmin || availableTeams.contains(targetTeamNumber)) targetTeamNumber else userTeamNumber
+                    if (availableTeams.contains(targetTeamNumber)) targetTeamNumber else userTeamNumber.takeIf { it > 0 }
                 } else if (userTeamNumber > 0) {
                     userTeamNumber
                 } else {
@@ -1216,15 +1199,15 @@ object IntegrationService {
                         availableTeams = availableTeams
                     )
                 } else {
-                    val entriesCount = ScoutingEntries.select(ScoutingEntries.id).where {
+                    val entriesCount = if (targetTeams.isEmpty()) 0 else ScoutingEntries.select(ScoutingEntries.id).where {
                         (ScoutingEntries.ownerTeamNumber inList targetTeams) and (ScoutingEntries.program eq program)
                     }.count().toInt()
 
-                    val pitCount = PitScoutingEntries.select(PitScoutingEntries.id).where {
+                    val pitCount = if (targetTeams.isEmpty()) 0 else PitScoutingEntries.select(PitScoutingEntries.id).where {
                         (PitScoutingEntries.ownerTeamNumber inList targetTeams) and (PitScoutingEntries.program eq program)
                     }.count().toInt()
 
-                    val qualCount = QualitativeScoutingEntries.select(QualitativeScoutingEntries.id).where {
+                    val qualCount = if (targetTeams.isEmpty()) 0 else QualitativeScoutingEntries.select(QualitativeScoutingEntries.id).where {
                         (QualitativeScoutingEntries.ownerTeamNumber inList targetTeams) and (QualitativeScoutingEntries.program eq program)
                     }.count().toInt()
 

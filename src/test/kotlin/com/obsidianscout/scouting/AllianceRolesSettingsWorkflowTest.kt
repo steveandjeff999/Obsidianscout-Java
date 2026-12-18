@@ -505,7 +505,7 @@ class AllianceRolesSettingsWorkflowTest {
         // Promote Team B to alliance admin -> now bAdmin can edit alliance config
         assertEquals(204, aAdmin.post("/api/alliances/$allianceId/members/$teamB/promote").status)
         assertEquals(204, bAdmin.put("/api/alliances/$allianceId/config/game", sharedCfgPayload).status)
-        assertEquals(204, superAdmin.put("/api/alliances/$allianceId/config/game", sharedCfgPayload).status)
+        assertEquals(403, superAdmin.put("/api/alliances/$allianceId/config/game", sharedCfgPayload).status)
 
         // 3) Shared Scouting Data, Analytics, Pick Lists, Mobile API
         val aListAlliance = aAnalytics.get("/api/scouting?eventKey=$eventKey").jsonArr()

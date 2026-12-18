@@ -65,8 +65,7 @@ object ScoutingService {
     }
     /**
      * Lists scouting entries visible to the caller.
-     * SUPERADMIN sees all entries across all teams.
-     * Everyone else sees their own team's entries PLUS entries from accepted alliance partner teams.
+     * Every caller (including SUPERADMIN) sees their own team's entries PLUS entries from accepted alliance partner teams.
      */
     fun listEntries(session: UserSession, includePrescout: Boolean = false, all: Boolean = false, eventKey: String? = null): List<ScoutingEntryRecord> {
         return readTransaction {
@@ -78,11 +77,9 @@ object ScoutingService {
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { ScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase() }
             }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
             resolveEntriesList(buildRecords(query.orderBy(ScoutingEntries.createdAt, SortOrder.DESC).toList(), session.teamNumber, session.program), session.teamNumber, all)
         }
     }
@@ -94,11 +91,9 @@ object ScoutingService {
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { ScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase() }
             }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
             resolveEntriesList(buildRecords(query.orderBy(ScoutingEntries.createdAt, SortOrder.DESC).toList(), session.teamNumber, session.program), session.teamNumber, all)
         }
     }
@@ -111,11 +106,9 @@ object ScoutingService {
         return readTransaction {
             val query = ScoutingEntries.selectAll()
             query.andWhere { ScoutingEntries.program eq session.program }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { ScoutingEntries.ownerTeamNumber inList visibleTeams }
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { (ScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase()) or (ScoutingEntries.isPrescout eq true) }
             }
@@ -468,8 +461,7 @@ object ScoutingService {
 
             val isSubmitter = row[ScoutingEntries.submittedByUserId].value.toString() == session.userId
             val isTeamAdmin = (ownerTeam == session.teamNumber && session.role.isAtLeast(UserRole.ADMIN))
-            val hasPermission = session.role == UserRole.SUPERADMIN ||
-                                (entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN))))
+            val hasPermission = entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN)))
 
             if (!hasPermission) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to edit this entry")
@@ -543,8 +535,7 @@ object ScoutingService {
 
             val isSubmitter = row[ScoutingEntries.submittedByUserId].value.toString() == session.userId
             val isTeamAdmin = (ownerTeam == session.teamNumber && session.role.isAtLeast(UserRole.ADMIN))
-            val hasPermission = session.role == UserRole.SUPERADMIN ||
-                                (entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN))))
+            val hasPermission = entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN)))
 
             if (!hasPermission) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to delete this entry")

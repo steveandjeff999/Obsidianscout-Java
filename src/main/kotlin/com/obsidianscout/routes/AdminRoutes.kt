@@ -1749,11 +1749,9 @@ fun Route.adminRoutes() {
                 })
             }
 }
-/** Admins report on their own team; superadmins may pick any team with `?teamNumber=`. */
-private fun scouterReportTeam(session: UserSession, requested: String?): Int {
-    val team = requested?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()
-    return if (team != null && session.role == UserRole.SUPERADMIN) team else session.teamNumber
-}
+/** Scouter reports are always scoped to the caller's own team. */
+private fun scouterReportTeam(session: UserSession, @Suppress("UNUSED_PARAMETER") requested: String?): Int =
+    session.teamNumber
 
 
 private fun ApiKeysPayload.toApiKeys() = com.obsidianscout.integrations.ApiKeys(

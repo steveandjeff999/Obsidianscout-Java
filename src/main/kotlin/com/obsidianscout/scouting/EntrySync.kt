@@ -1,7 +1,6 @@
 package com.obsidianscout.scouting
 
 import com.obsidianscout.auth.ApiException
-import com.obsidianscout.auth.UserRole
 import com.obsidianscout.auth.UserSession
 import com.obsidianscout.config.JsonSupport
 import com.obsidianscout.db.EntryTombstones
@@ -119,14 +118,12 @@ object EntrySync {
         }.getOrNull()
     }
 
-    /** Teams whose entries the caller sees, or null for SUPERADMIN (every team). */
-    private fun visibleTeams(session: UserSession): List<Int>? {
-        if (session.role == UserRole.SUPERADMIN) return null
-        return (AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program) + session.teamNumber).distinct().sorted()
-    }
+    /** Teams whose entries the caller sees (own team plus accepted alliance partners). */
+    private fun visibleTeams(session: UserSession): List<Int> =
+        (AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program) + session.teamNumber).distinct().sorted()
 
-    private fun scopeOf(session: UserSession, teams: List<Int>?, eventKey: String?): String {
-        val text = "${session.program}|${teams?.joinToString(",") ?: "*"}|${eventKey.orEmpty()}"
+    private fun scopeOf(session: UserSession, teams: List<Int>, eventKey: String?): String {
+        val text = "${session.program}|${teams.joinToString(",")}|${eventKey.orEmpty()}"
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
         return digest.take(8).joinToString("") { "%02x".format(it) }
     }
@@ -186,18 +183,15 @@ object EntrySync {
             .any()
     }
 
-    private fun deletedSince(kind: String, since: Instant, program: String, teams: List<Int>?): List<String> = readTransaction {
-        val query = EntryTombstones.selectAll().where {
+    private fun deletedSince(kind: String, since: Instant, program: String, teams: List<Int>): List<String> = readTransaction {
+        EntryTombstones.selectAll().where {
             (EntryTombstones.kind eq kind) and (EntryTombstones.deletedAt greaterEq since) and
-                ((EntryTombstones.program eq program) or (EntryTombstones.program eq KIND_ALL))
-        }
-        if (teams != null) {
-            query.andWhere { (EntryTombstones.ownerTeamNumber inList teams) or (EntryTombstones.ownerTeamNumber eq 0) }
-        }
-        query.map { it[EntryTombstones.entryId] }.distinct()
+                ((EntryTombstones.program eq program) or (EntryTombstones.program eq KIND_ALL)) and
+                ((EntryTombstones.ownerTeamNumber inList teams) or (EntryTombstones.ownerTeamNumber eq 0))
+        }.map { it[EntryTombstones.entryId] }.distinct()
     }
 
-    private fun countVisible(kind: String, program: String, teams: List<Int>?, eventKey: String?): Long = readTransaction {
+    private fun countVisible(kind: String, program: String, teams: List<Int>, eventKey: String?): Long = readTransaction {
         fun <T : org.jetbrains.exposed.v1.core.Table> count(
             table: T,
             programCol: Column<String>,
@@ -205,8 +199,7 @@ object EntrySync {
             eventCol: Column<String?>,
             prescoutCol: Column<Boolean>
         ): Long {
-            var op: Op<Boolean> = programCol eq program
-            if (teams != null) op = op and (ownerCol inList teams)
+            var op: Op<Boolean> = (programCol eq program) and (ownerCol inList teams)
             if (eventKey != null) op = op and ((eventCol.lowerCase() eq eventKey.lowercase()) or (prescoutCol eq true))
             return table.selectAll().where { op }.count()
         }

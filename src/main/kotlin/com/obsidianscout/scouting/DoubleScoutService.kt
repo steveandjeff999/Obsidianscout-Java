@@ -1,7 +1,6 @@
 package com.obsidianscout.scouting
 
 import com.obsidianscout.auth.ApiException
-import com.obsidianscout.auth.UserRole
 import com.obsidianscout.auth.UserSession
 import com.obsidianscout.config.FeatureFlags
 import com.obsidianscout.config.JsonSupport
@@ -295,7 +294,7 @@ object DoubleScoutService {
         val program = session.program.uppercase()
         val scope = req.scope.trim().lowercase()
         if (scope !in setOf("all", "ours", "playoffs", "picklist", "list")) throw ApiException(HttpStatusCode.BadRequest, "Unknown scope")
-        val owner = if (session.role == UserRole.SUPERADMIN && session.teamNumber == 0) 0 else session.teamNumber
+        val owner = session.teamNumber
 
         val matches = IntegrationService.listMatches(eventKey, program, session.teamNumber)
         val teamsByMatch = matches.associate { m ->
@@ -314,10 +313,10 @@ object DoubleScoutService {
             if (rows.isEmpty()) return@transaction DoubleScoutPlanResponse(0, 0, "Make the normal match assignments first, then add second scouts.")
 
             val requested = req.scouterUserIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
-            // Only people on this team and program can be given its assignments (superadmins may pick anyone in the program).
+            // Only people on this team and program can be given its assignments.
             val allowed = if (requested.isEmpty()) emptySet() else Users.select(Users.id).where {
                 (Users.id inList requested) and (Users.program.lowerCase() eq program.lowercase()) and
-                    (if (session.role == UserRole.SUPERADMIN) Users.teamNumber eq Users.teamNumber else Users.teamNumber eq owner)
+                    (Users.teamNumber eq owner)
             }.map { it[Users.id].value }.toSet()
             if (requested.isNotEmpty() && allowed.size < requested.size) {
                 throw ApiException(HttpStatusCode.BadRequest, "Some of the chosen scouts aren't on your team.")

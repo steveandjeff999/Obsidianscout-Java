@@ -274,17 +274,13 @@ object ScoutingAssignmentService {
 
         val now = Instant.now()
         val createdId = transaction {
-            // Verify target user belongs to the same team and program (or superadmin)
+            // Verify target user belongs to the same team and program
             val userRow = Users.selectAll().where {
                 (Users.id eq targetUserUuid) and (Users.program.lowerCase() eq session.program.lowercase().trim()) and
-                (if (session.role != UserRole.SUPERADMIN) Users.teamNumber eq session.teamNumber else Users.teamNumber eq Users.teamNumber)
+                (Users.teamNumber eq session.teamNumber)
             }.firstOrNull() ?: throw ApiException(HttpStatusCode.BadRequest, "Assigned user not found on team.")
 
-            val effectiveOwnerTeam = if (session.role == UserRole.SUPERADMIN && session.teamNumber == 0) {
-                userRow[Users.teamNumber]
-            } else {
-                session.teamNumber
-            }
+            val effectiveOwnerTeam = session.teamNumber
 
             ScoutingAssignments.insertAndGetId {
                 it[ownerTeamNumber] = effectiveOwnerTeam
@@ -335,21 +331,17 @@ object ScoutingAssignmentService {
             val userIds = request.assignments.mapNotNull { runCatching { UUID.fromString(it.assignedUserId) }.getOrNull() }.distinct()
             val validUsers = Users.selectAll().where {
                 (Users.id inList userIds) and (Users.program.lowerCase() eq session.program.lowercase().trim()) and
-                (if (session.role != UserRole.SUPERADMIN) Users.teamNumber eq session.teamNumber else Users.teamNumber eq Users.teamNumber)
+                (Users.teamNumber eq session.teamNumber)
             }.associateBy { it[Users.id].value }
 
             val validItems = mutableListOf<ValidatedBulkItem>()
             for (item in request.assignments) {
                 val targetUuid = runCatching { UUID.fromString(item.assignedUserId) }.getOrNull() ?: continue
-                val uRow = validUsers[targetUuid] ?: continue
+                if (!validUsers.containsKey(targetUuid)) continue
                 val typeClean = item.assignmentType.trim().uppercase()
                 if (typeClean !in listOf("MATCH", "PIT", "QUALITATIVE")) continue
 
-                val effectiveOwnerTeam = if (session.role == UserRole.SUPERADMIN && session.teamNumber == 0) {
-                    uRow[Users.teamNumber]
-                } else {
-                    session.teamNumber
-                }
+                val effectiveOwnerTeam = session.teamNumber
                 validItems.add(ValidatedBulkItem(item, targetUuid, typeClean, effectiveOwnerTeam))
             }
 
@@ -411,7 +403,7 @@ object ScoutingAssignmentService {
         val teamUserIds = if (requestedIds.isEmpty()) emptySet() else readTransaction {
             Users.selectAll().where {
                 (Users.id inList requestedIds) and (Users.program eq prog) and
-                (if (session.role != UserRole.SUPERADMIN) Users.teamNumber eq session.teamNumber else Users.teamNumber eq Users.teamNumber)
+                (Users.teamNumber eq session.teamNumber)
             }.map { it[Users.id].value.toString() }.toSet()
         }
 
@@ -810,7 +802,7 @@ object ScoutingAssignmentService {
         val validIds = if (requestedIds.isEmpty()) emptySet() else readTransaction {
             Users.selectAll().where {
                 (Users.id inList requestedIds) and (Users.program eq prog) and
-                (if (session.role != UserRole.SUPERADMIN) Users.teamNumber eq session.teamNumber else Users.teamNumber eq Users.teamNumber)
+                (Users.teamNumber eq session.teamNumber)
             }.map { it[Users.id].value.toString() }.toSet()
         }
         if (picked.any { it.lowercase() !in validIds }) {
@@ -910,7 +902,7 @@ object ScoutingAssignmentService {
             val userRows = Users.selectAll().where {
                 (Users.id inList rawUserIds) and
                 (Users.program eq prog) and
-                (if (session.role != UserRole.SUPERADMIN) Users.teamNumber eq session.teamNumber else Users.teamNumber eq Users.teamNumber)
+                (Users.teamNumber eq session.teamNumber)
             }.toList()
 
             if (userRows.isEmpty()) {
@@ -919,22 +911,15 @@ object ScoutingAssignmentService {
 
             // Map user UUID to effective owner team
             val userOwnerMap = userRows.associate {
-                val ownerTeam = if (session.role == UserRole.SUPERADMIN && session.teamNumber == 0) {
-                    it[Users.teamNumber]
-                } else {
-                    session.teamNumber
-                }
-                it[Users.id].value to ownerTeam
+                it[Users.id].value to session.teamNumber
             }
             val scouterPool = userRows.map { it[Users.id].value }
 
             // Existing assignments query
             val existingQuery = ScoutingAssignments.selectAll().where {
                 (ScoutingAssignments.program eq prog) and
-                (ScoutingAssignments.eventKey eq eventKeyClean)
-            }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                existingQuery.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+                (ScoutingAssignments.eventKey eq eventKeyClean) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             val existingAssignments = existingQuery.toList()
 
@@ -1377,16 +1362,19 @@ object ScoutingAssignmentService {
         val prog = session.program.uppercase().trim()
         val now = Instant.now()
         transaction {
-            val query = ScoutingAssignments.selectAll().where { (ScoutingAssignments.id eq assignmentUuid) and (ScoutingAssignments.program eq prog) }
-            if (session.role != UserRole.SUPERADMIN && session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+            val query = ScoutingAssignments.selectAll().where {
+                (ScoutingAssignments.id eq assignmentUuid) and
+                (ScoutingAssignments.program eq prog) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             val existing = query.firstOrNull() ?: throw ApiException(HttpStatusCode.NotFound, "Assignment not found.")
 
             val newTargetUser = if (!request.assignedUserId.isNullOrBlank()) {
                 val userUuid = runCatching { UUID.fromString(request.assignedUserId) }.getOrNull()
                     ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID.")
-                val userExists = Users.selectAll().where { (Users.id eq userUuid) and (Users.program eq prog) }.count() > 0
+                val userExists = Users.selectAll().where {
+                    (Users.id eq userUuid) and (Users.program eq prog) and (Users.teamNumber eq session.teamNumber)
+                }.count() > 0
                 if (!userExists) throw ApiException(HttpStatusCode.BadRequest, "Assigned user not found.")
                 userUuid
             } else null
@@ -1440,13 +1428,10 @@ object ScoutingAssignmentService {
         val now = Instant.now()
         transaction {
             val query = ScoutingAssignments.selectAll().where {
-                (ScoutingAssignments.id eq assignmentUuid) and (ScoutingAssignments.program eq prog)
-            }
-            if (session.role != UserRole.SUPERADMIN) {
-                query.andWhere {
-                    (ScoutingAssignments.ownerTeamNumber eq session.teamNumber) and
-                    (if (session.role == UserRole.SCOUT || session.role == UserRole.ANALYTICS || session.role == UserRole.CUSTOM) ScoutingAssignments.assignedUserId eq userUuid else ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
-                }
+                (ScoutingAssignments.id eq assignmentUuid) and
+                (ScoutingAssignments.program eq prog) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber) and
+                (if (session.role == UserRole.SCOUT || session.role == UserRole.ANALYTICS || session.role == UserRole.CUSTOM) ScoutingAssignments.assignedUserId eq userUuid else ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             val existing = query.firstOrNull() ?: throw ApiException(HttpStatusCode.NotFound, "Assignment not found or unauthorized.")
 
@@ -1475,10 +1460,9 @@ object ScoutingAssignmentService {
 
         val prog = session.program.uppercase().trim()
         return transaction {
-            val query = (ScoutingAssignments.id eq assignmentUuid) and (ScoutingAssignments.program eq prog)
-            val fullQuery = if (session.role != UserRole.SUPERADMIN && session.teamNumber != 0) {
-                query and (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
-            } else query
+            val fullQuery = (ScoutingAssignments.id eq assignmentUuid) and
+                (ScoutingAssignments.program eq prog) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
 
             ScoutingAssignments.deleteWhere { fullQuery } > 0
         }
@@ -1489,10 +1473,9 @@ object ScoutingAssignmentService {
         val prog = session.program.uppercase().trim()
         return readTransaction {
             val query = ScoutingAssignments.selectAll().where {
-                (ScoutingAssignments.id eq assignmentUuid) and (ScoutingAssignments.program eq prog)
-            }
-            if (session.role != UserRole.SUPERADMIN && session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+                (ScoutingAssignments.id eq assignmentUuid) and
+                (ScoutingAssignments.program eq prog) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             val row = query.firstOrNull() ?: return@readTransaction null
             mapRowToRecord(row)
@@ -1526,9 +1509,9 @@ object ScoutingAssignmentService {
         val prog = session.program.uppercase().trim()
         if (!eventKey.isNullOrBlank()) reconcileCompleted(prog, listOf(eventKey))
         return readTransaction {
-            val query = ScoutingAssignments.selectAll().where { ScoutingAssignments.program eq prog }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+            val query = ScoutingAssignments.selectAll().where {
+                (ScoutingAssignments.program eq prog) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { ScoutingAssignments.eventKey eq eventKey.trim().lowercase() }
@@ -1576,10 +1559,8 @@ object ScoutingAssignmentService {
         return readTransaction {
             val query = ScoutingAssignments.selectAll().where {
                 (ScoutingAssignments.assignedUserId eq userUuid) and
-                (ScoutingAssignments.program eq prog)
-            }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+                (ScoutingAssignments.program eq prog) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { ScoutingAssignments.eventKey eq eventKey.trim().lowercase() }
@@ -1605,11 +1586,9 @@ object ScoutingAssignmentService {
             val query = ScoutingAssignments.selectAll().where {
                 (ScoutingAssignments.program eq prog) and
                 (ScoutingAssignments.eventKey eq eKey) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber) and
                 (ScoutingAssignments.status neq "SKIPPED") and
                 (ScoutingAssignments.status neq "CANCELLED")
-            }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
             }
 
             if (!assignmentType.isNullOrBlank()) {
@@ -1768,10 +1747,8 @@ object ScoutingAssignmentService {
         return readTransaction {
             val query = ScoutingAssignments.selectAll().where {
                 (ScoutingAssignments.program eq prog) and
-                (ScoutingAssignments.eventKey eq eKey)
-            }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+                (ScoutingAssignments.eventKey eq eKey) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             val rows = query.toList()
             val userIds = rows.map { it[ScoutingAssignments.assignedUserId].value }.distinct()
@@ -1849,10 +1826,8 @@ object ScoutingAssignmentService {
         return transaction {
             val query = ScoutingAssignments.selectAll().where {
                 (ScoutingAssignments.program eq prog) and
-                (ScoutingAssignments.eventKey eq eventKeyClean)
-            }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
+                (ScoutingAssignments.eventKey eq eventKeyClean) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber)
             }
             if (!assignmentType.isNullOrBlank()) {
                 query.andWhere { ScoutingAssignments.assignmentType eq assignmentType.trim().uppercase() }
@@ -1881,11 +1856,9 @@ object ScoutingAssignmentService {
             val query = ScoutingAssignments.selectAll().where {
                 (ScoutingAssignments.program eq prog) and
                 (ScoutingAssignments.eventKey eq eventKeyClean) and
+                (ScoutingAssignments.ownerTeamNumber eq session.teamNumber) and
                 (ScoutingAssignments.status neq "SKIPPED") and
                 (ScoutingAssignments.status neq "CANCELLED")
-            }
-            if (session.role != UserRole.SUPERADMIN || session.teamNumber != 0) {
-                query.andWhere { ScoutingAssignments.ownerTeamNumber eq session.teamNumber }
             }
             val rows = query.toList()
             if (rows.isEmpty()) {

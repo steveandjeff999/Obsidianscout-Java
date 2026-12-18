@@ -643,7 +643,7 @@ object ShareService {
             val isOwner = target[SharedLinks.createdByUsername].equals(session.username, ignoreCase = true)
             val isAdmin = session.role.isAtLeast(com.obsidianscout.auth.UserRole.ADMIN)
             val sameTeam = target[SharedLinks.ownerTeamNumber] == session.teamNumber && target[SharedLinks.program].equals(session.program, ignoreCase = true)
-            if (session.role != com.obsidianscout.auth.UserRole.SUPERADMIN && (!sameTeam || (!isOwner && !isAdmin))) {
+            if (!sameTeam || (!isOwner && !isAdmin)) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to revoke this link")
             }
 
@@ -666,7 +666,7 @@ object ShareService {
             val isOwner = target[SharedLinks.createdByUsername].equals(session.username, ignoreCase = true)
             val isAdmin = session.role.isAtLeast(com.obsidianscout.auth.UserRole.ADMIN)
             val sameTeam = target[SharedLinks.ownerTeamNumber] == session.teamNumber && target[SharedLinks.program].equals(session.program, ignoreCase = true)
-            if (session.role != com.obsidianscout.auth.UserRole.SUPERADMIN && (!sameTeam || (!isOwner && !isAdmin))) {
+            if (!sameTeam || (!isOwner && !isAdmin)) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to update this link")
             }
 
@@ -729,7 +729,7 @@ object ShareService {
             val isOwner = target[SharedLinks.createdByUsername].equals(session.username, ignoreCase = true)
             val isAdmin = session.role.isAtLeast(com.obsidianscout.auth.UserRole.ADMIN)
             val sameTeam = target[SharedLinks.ownerTeamNumber] == session.teamNumber && target[SharedLinks.program].equals(session.program, ignoreCase = true)
-            if (session.role != com.obsidianscout.auth.UserRole.SUPERADMIN && (!sameTeam || (!isOwner && !isAdmin))) {
+            if (!sameTeam || (!isOwner && !isAdmin)) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to delete this link")
             }
 

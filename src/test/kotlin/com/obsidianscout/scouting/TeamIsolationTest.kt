@@ -706,4 +706,133 @@ class TeamIsolationTest {
             ShareService.updateShare(open.token, UpdateShareRequest(accessScope = "pin"), admin)
         }
     }
+
+    @Test
+    fun testSuperadminIsScopedToOwnTeamAndAlliances(): Unit = runBlocking {
+        val superAdmin100 = createUser("super_100", 100, "FRC", UserRole.SUPERADMIN)
+        val partnerAdmin200 = createUser("admin_200", 200, "FRC", UserRole.ADMIN)
+        val unrelatedAdmin300 = createUser("admin_300", 300, "FRC", UserRole.ADMIN)
+        val config = ScoutingConfig(title = "Test", fields = emptyList())
+
+        // Team 100 and Team 200 form an accepted scouting alliance; Team 300 has its own separate alliance.
+        val ownAlliance = AllianceService.createAlliance(superAdmin100, "Alliance 100", "2026txhou", null)
+        AllianceService.inviteTeam(superAdmin100, ownAlliance.id, 200)
+        AllianceService.respondToInvite(partnerAdmin200, ownAlliance.id, accept = true)
+
+        val otherAlliance = AllianceService.createAlliance(unrelatedAdmin300, "Alliance 300", "2026txhou", null)
+
+        val m100 = ScoutingService.createEntry(superAdmin100, ScoutingEntryRequest(scoutingData(1)), config)
+        val m200 = ScoutingService.createEntry(partnerAdmin200, ScoutingEntryRequest(scoutingData(2)), config)
+        val m300 = ScoutingService.createEntry(unrelatedAdmin300, ScoutingEntryRequest(scoutingData(3)), config)
+
+        val pitData = { photo: String ->
+            parseJsonObj("""{"targetTeamNumber":254,"eventKey":"2026txhou","photo":"$photo"}""")
+        }
+        val validPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        val p100 = PitScoutingService.createEntry(superAdmin100, ScoutingEntryRequest(pitData(validPng)), config)
+        val p200 = PitScoutingService.createEntry(partnerAdmin200, ScoutingEntryRequest(pitData(validPng)), config)
+        val p300 = PitScoutingService.createEntry(unrelatedAdmin300, ScoutingEntryRequest(pitData(validPng)), config)
+
+        val q100 = QualitativeScoutingService.createEntry(superAdmin100, ScoutingEntryRequest(scoutingData(1)), config)
+        val q200 = QualitativeScoutingService.createEntry(partnerAdmin200, ScoutingEntryRequest(scoutingData(2)), config)
+        val q300 = QualitativeScoutingService.createEntry(unrelatedAdmin300, ScoutingEntryRequest(scoutingData(3)), config)
+
+        // Match, Pit, Qualitative listEntries & listChangedEntries only include Team 100 + partner Team 200
+        assertEquals(setOf(m100.id, m200.id), ScoutingService.listEntries(superAdmin100, all = true).map { it.id }.toSet())
+        assertEquals(setOf(m100.id, m200.id), ScoutingService.listChangedEntries(superAdmin100, since = null).map { it.id }.toSet())
+        assertEquals(setOf(p100.id, p200.id), PitScoutingService.listEntries(superAdmin100, all = true).map { it.id }.toSet())
+        assertEquals(setOf(p100.id, p200.id), PitScoutingService.listChangedEntries(superAdmin100, since = null).map { it.id }.toSet())
+        assertEquals(setOf(q100.id, q200.id), QualitativeScoutingService.listEntries(superAdmin100, all = true).map { it.id }.toSet())
+        assertEquals(setOf(q100.id, q200.id), QualitativeScoutingService.listChangedEntries(superAdmin100, since = null).map { it.id }.toSet())
+
+        // EntrySync.changes total & entries exclude Team 300
+        val syncResp = EntrySync.changes(superAdmin100, EntrySync.KIND_MATCH, cursorParam = null, compact = false)
+        assertEquals(2L, syncResp["total"]?.toString()?.toLong())
+
+        // PhotoHistoryService only includes Team 100 + partner Team 200
+        assertEquals(setOf(p100.id, p200.id), PhotoHistoryService.photosFor(superAdmin100, 254).map { it.entryId }.toSet())
+
+        // SUPERADMIN cannot edit/delete unrelated Team 300's entries
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            ScoutingService.updateEntry(superAdmin100, m300.id, ScoutingEntryRequest(scoutingData(9)), config)
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            ScoutingService.deleteEntry(superAdmin100, m300.id)
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            PitScoutingService.deleteEntry(superAdmin100, p300.id)
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            QualitativeScoutingService.deleteEntry(superAdmin100, q300.id)
+        }.status)
+
+        // Alliances: SUPERADMIN only sees alliances their team belongs to and cannot view/admin unrelated alliances
+        assertEquals(listOf(ownAlliance.id), AllianceService.listAlliances(superAdmin100).map { it.id })
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            AllianceService.getAlliance(superAdmin100, otherAlliance.id)
+        }.status)
+
+        // Analytics Reports: SUPERADMIN only sees Team 100's reports, not Team 300's
+        val r100 = AnalyticsReportService.createReport(superAdmin100, CreateReportRequest(title = "R100", configJson = "{}", isShared = true))
+        val r300 = AnalyticsReportService.createReport(unrelatedAdmin300, CreateReportRequest(title = "R300", configJson = "{}", isShared = true))
+        assertEquals(listOf(r100.id), AnalyticsReportService.listReports(superAdmin100).map { it.id })
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            AnalyticsReportService.getReport(r300.id, superAdmin100)
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            AnalyticsReportService.deleteReport(r300.id, superAdmin100)
+        }.status)
+
+        // Scouting Assignments: SUPERADMIN cannot assign Team 300 users or view/update/delete Team 300 assignments
+        assertEquals(HttpStatusCode.BadRequest, assertFailsWith<ApiException> {
+            ScoutingAssignmentService.createAssignment(
+                superAdmin100,
+                CreateAssignmentRequest(
+                    assignedUserId = unrelatedAdmin300.userId,
+                    assignmentType = "MATCH",
+                    eventKey = "2026txhou",
+                    matchNumber = 1,
+                    targetTeamNumber = 254
+                )
+            )
+        }.status)
+        val a300 = ScoutingAssignmentService.createAssignment(
+            unrelatedAdmin300,
+            CreateAssignmentRequest(
+                assignedUserId = unrelatedAdmin300.userId,
+                assignmentType = "MATCH",
+                eventKey = "2026txhou",
+                matchNumber = 1,
+                targetTeamNumber = 254
+            )
+        )
+        assertTrue(ScoutingAssignmentService.listAssignments(superAdmin100, eventKey = "2026txhou").none { it.id == a300.id })
+        assertNull(ScoutingAssignmentService.getAssignmentById(superAdmin100, a300.id))
+        assertEquals(HttpStatusCode.NotFound, assertFailsWith<ApiException> {
+            ScoutingAssignmentService.updateAssignment(superAdmin100, a300.id, UpdateAssignmentRequest(notes = "hijack"))
+        }.status)
+        assertFalse(ScoutingAssignmentService.deleteAssignment(superAdmin100, a300.id))
+
+        // Share Links: SUPERADMIN cannot update/revoke/delete unrelated Team 300's share links
+        val share300 = ShareService.createShare(
+            unrelatedAdmin300,
+            CreateShareRequest(
+                title = "Team 300 Share",
+                resourceType = "event_overview",
+                targetEventKey = "2026txhou",
+                shareMode = "snapshot",
+                queryConfigJson = "{}",
+                snapshotDataJson = """{"teams":[]}"""
+            )
+        )
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            ShareService.updateShare(share300.token, UpdateShareRequest(title = "Hijacked"), superAdmin100)
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            ShareService.revokeShare(share300.token, superAdmin100)
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            ShareService.deleteShare(share300.token, superAdmin100)
+        }.status)
+    }
 }

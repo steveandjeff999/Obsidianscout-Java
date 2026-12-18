@@ -73,11 +73,9 @@ object PitScoutingService {
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { PitScoutingEntries.eventKey eq eventKey.trim() }
             }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
             resolveEntriesList(buildRecords(query.orderBy(PitScoutingEntries.createdAt, SortOrder.DESC).toList()), session.teamNumber, all)
         }
     }
@@ -89,11 +87,9 @@ object PitScoutingService {
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { PitScoutingEntries.eventKey eq eventKey.trim() }
             }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
             resolveEntriesList(buildRecords(query.orderBy(PitScoutingEntries.createdAt, SortOrder.DESC).toList()), session.teamNumber, all)
         }
     }
@@ -106,11 +102,9 @@ object PitScoutingService {
         return readTransaction {
             val query = PitScoutingEntries.selectAll()
             query.andWhere { PitScoutingEntries.program eq session.program }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { PitScoutingEntries.ownerTeamNumber inList visibleTeams }
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { (PitScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase()) or (PitScoutingEntries.isPrescout eq true) }
             }
@@ -415,8 +409,7 @@ object PitScoutingService {
 
             val isSubmitter = row[PitScoutingEntries.submittedByUserId].value.toString() == session.userId
             val isTeamAdmin = (ownerTeam == session.teamNumber && session.role.isAtLeast(UserRole.ADMIN))
-            val hasPermission = session.role == UserRole.SUPERADMIN ||
-                                (entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN))))
+            val hasPermission = entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN)))
 
             if (!hasPermission) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to edit this entry")
@@ -474,8 +467,7 @@ object PitScoutingService {
 
             val isSubmitter = row[PitScoutingEntries.submittedByUserId].value.toString() == session.userId
             val isTeamAdmin = (ownerTeam == session.teamNumber && session.role.isAtLeast(UserRole.ADMIN))
-            val hasPermission = session.role == UserRole.SUPERADMIN ||
-                                (entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN))))
+            val hasPermission = entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN)))
 
             if (!hasPermission) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to delete this entry")

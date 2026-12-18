@@ -105,16 +105,12 @@ object AnalyticsReportService {
         val userTeam = session.teamNumber
         val program = session.program
 
-        val query = if (session.role == UserRole.SUPERADMIN) {
-            AnalyticsReports.selectAll()
-        } else {
-            val isTeamAdmin = session.role.isAtLeast(UserRole.ADMIN)
-            AnalyticsReports.selectAll().where {
-                (AnalyticsReports.program eq program) and (
-                    ((AnalyticsReports.ownerTeamNumber eq userTeam) and (if (isTeamAdmin) Op.TRUE else (AnalyticsReports.isShared eq true))) or
-                    (userUuid?.let { AnalyticsReports.userId eq EntityID(it, Users) } ?: Op.FALSE)
-                )
-            }
+        val isTeamAdmin = session.role.isAtLeast(UserRole.ADMIN)
+        val query = AnalyticsReports.selectAll().where {
+            (AnalyticsReports.program eq program) and (
+                ((AnalyticsReports.ownerTeamNumber eq userTeam) and (if (isTeamAdmin) Op.TRUE else (AnalyticsReports.isShared eq true))) or
+                (userUuid?.let { AnalyticsReports.userId eq EntityID(it, Users) } ?: Op.FALSE)
+            )
         }.orderBy(AnalyticsReports.updatedAt, SortOrder.DESC)
 
         val rows = query.toList()
@@ -127,7 +123,8 @@ object AnalyticsReportService {
 
         rows.map { row ->
             val reportUserId = row[AnalyticsReports.userId].value
-            val isOwner = (userUuid != null && reportUserId == userUuid) || session.role == UserRole.SUPERADMIN
+            val isOwner = (userUuid != null && reportUserId == userUuid) ||
+                (session.role == UserRole.SUPERADMIN && row[AnalyticsReports.ownerTeamNumber] == userTeam && row[AnalyticsReports.program] == program)
             AnalyticsReportRecord(
                 id = row[AnalyticsReports.id].value.toString(),
                 ownerTeamNumber = row[AnalyticsReports.ownerTeamNumber],
@@ -161,18 +158,18 @@ object AnalyticsReportService {
 
         val isSameProgram = row[AnalyticsReports.program] == session.program
         val isTeamAdmin = session.role.isAtLeast(UserRole.ADMIN)
-        val canView = session.role == UserRole.SUPERADMIN ||
-                (isSameProgram && (
+        val canView = isSameProgram && (
                     (reportOwnerTeam == session.teamNumber && (isShared || isTeamAdmin)) ||
                     (userUuid != null && reportUserId == userUuid)
-                ))
+                )
 
         if (!canView) {
             throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to view this report")
         }
 
         val author = Users.selectAll().where { Users.id eq reportUserId }.singleOrNull()?.get(Users.username) ?: "Unknown"
-        val isOwner = (userUuid != null && reportUserId == userUuid) || session.role == UserRole.SUPERADMIN
+        val isOwner = (userUuid != null && reportUserId == userUuid) ||
+            (session.role == UserRole.SUPERADMIN && reportOwnerTeam == session.teamNumber && isSameProgram)
 
         AnalyticsReportRecord(
             id = row[AnalyticsReports.id].value.toString(),
@@ -253,11 +250,10 @@ object AnalyticsReportService {
         val reportUserId = row[AnalyticsReports.userId].value
         val reportOwnerTeam = row[AnalyticsReports.ownerTeamNumber]
         val reportProgram = row[AnalyticsReports.program]
-        val isOwner = session.role == UserRole.SUPERADMIN ||
-                (reportProgram == session.program && (
+        val isOwner = reportProgram == session.program && (
                     reportUserId == userUuid ||
                     (session.role.isAtLeast(UserRole.ADMIN) && reportOwnerTeam == session.teamNumber)
-                ))
+                )
 
         if (!isOwner) {
             throw ApiException(HttpStatusCode.Forbidden, "Only the author or an admin can update this report")
@@ -298,11 +294,10 @@ object AnalyticsReportService {
         val reportUserId = row[AnalyticsReports.userId].value
         val reportOwnerTeam = row[AnalyticsReports.ownerTeamNumber]
         val reportProgram = row[AnalyticsReports.program]
-        val isOwner = session.role == UserRole.SUPERADMIN ||
-                (reportProgram == session.program && (
+        val isOwner = reportProgram == session.program && (
                     reportUserId == userUuid ||
                     (session.role.isAtLeast(UserRole.ADMIN) && reportOwnerTeam == session.teamNumber)
-                ))
+                )
 
         if (!isOwner) {
             throw ApiException(HttpStatusCode.Forbidden, "Only the author or an admin can delete this report")

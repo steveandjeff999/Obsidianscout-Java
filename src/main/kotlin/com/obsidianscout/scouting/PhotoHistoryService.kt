@@ -1,6 +1,5 @@
 package com.obsidianscout.scouting
 
-import com.obsidianscout.auth.UserRole
 import com.obsidianscout.auth.UserSession
 import com.obsidianscout.config.ConfigService
 import com.obsidianscout.config.JsonSupport
@@ -64,16 +63,16 @@ object PhotoHistoryService {
         else -> emptyList()
     }
 
-    private fun visibleOwners(session: UserSession): Collection<Int>? =
-        if (session.role == UserRole.SUPERADMIN) null
-        else AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program) + session.teamNumber
+    private fun visibleOwners(session: UserSession): Collection<Int> =
+        AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program) + session.teamNumber
 
     fun photosFor(session: UserSession, teamNumber: Int): List<RobotPhoto> = readTransaction {
         val owners = visibleOwners(session)
         val query = PitScoutingEntries.selectAll().where {
-            (PitScoutingEntries.program eq session.program) and (PitScoutingEntries.targetTeamNumber eq teamNumber)
+            (PitScoutingEntries.program eq session.program) and
+                (PitScoutingEntries.targetTeamNumber eq teamNumber) and
+                (PitScoutingEntries.ownerTeamNumber inList owners)
         }
-        if (owners != null) query.andWhere { PitScoutingEntries.ownerTeamNumber inList owners }
         val rows = query.orderBy(PitScoutingEntries.createdAt, SortOrder.DESC).toList()
         if (rows.isEmpty()) return@readTransaction emptyList()
 

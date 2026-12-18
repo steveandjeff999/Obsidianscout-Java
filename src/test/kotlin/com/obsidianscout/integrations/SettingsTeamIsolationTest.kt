@@ -224,20 +224,28 @@ class SettingsTeamIsolationTest {
         assertEquals(1, spoofAttempt.entries)
         assertEquals(0, spoofAttempt.pitEntries)
 
-        // 4. SuperAdmin can view global site counts
-        val globalSummary = IntegrationService.summary(session = superAdmin, targetTeamNumber = 0)
-        assertEquals(null, globalSummary.scoutingTeamNumber)
-        assertEquals(2, globalSummary.entries)
-        assertEquals(1, globalSummary.pitEntries)
-        assertEquals(1, globalSummary.qualEntries)
-        assertTrue(globalSummary.availableTeams.containsAll(listOf(1001, 1002)))
+        // 4. Team-0 SuperAdmin is isolated like ADMIN (cannot view other teams or global counts)
+        val team0Summary = IntegrationService.summary(session = superAdmin, targetTeamNumber = 0)
+        assertEquals(null, team0Summary.scoutingTeamNumber)
+        assertEquals(0, team0Summary.entries)
+        assertEquals(0, team0Summary.pitEntries)
+        assertEquals(0, team0Summary.qualEntries)
+        assertEquals(emptyList(), team0Summary.availableTeams)
 
-        // 5. SuperAdmin can view filtered counts for a specific team
-        val superAdminFiltered = IntegrationService.summary(session = superAdmin, targetTeamNumber = 1001)
-        assertEquals(1001, superAdminFiltered.scoutingTeamNumber)
-        assertEquals(1, superAdminFiltered.entries)
-        assertEquals(1, superAdminFiltered.pitEntries)
-        assertEquals(1, superAdminFiltered.qualEntries)
+        // 5. Team-0 SuperAdmin attempting targetTeamNumber=1001 must not see team 1001's data
+        val superAdminSpoof = IntegrationService.summary(session = superAdmin, targetTeamNumber = 1001)
+        assertEquals(null, superAdminSpoof.scoutingTeamNumber)
+        assertEquals(0, superAdminSpoof.entries)
+        assertEquals(0, superAdminSpoof.pitEntries)
+        assertEquals(0, superAdminSpoof.qualEntries)
+
+        // 6. Team-1001 SuperAdmin sees only team 1001 and cannot spoof targetTeamNumber=1002
+        val superAdmin1001 = UserSession("sa1", "admin1001", 1001, "FRC", UserRole.SUPERADMIN)
+        val sa1001Summary = IntegrationService.summary(session = superAdmin1001, targetTeamNumber = 1002)
+        assertEquals(1001, sa1001Summary.scoutingTeamNumber)
+        assertEquals(1, sa1001Summary.entries)
+        assertEquals(1, sa1001Summary.pitEntries)
+        assertEquals(1, sa1001Summary.qualEntries)
     }
 
     @Test

@@ -75,11 +75,9 @@ object QualitativeScoutingService {
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { QualitativeScoutingEntries.eventKey eq eventKey.trim() }
             }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
             resolveEntriesList(buildRecords(query.orderBy(QualitativeScoutingEntries.createdAt, SortOrder.DESC).toList(), session.teamNumber, session.program), session.teamNumber, all)
         }
     }
@@ -91,11 +89,9 @@ object QualitativeScoutingService {
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { QualitativeScoutingEntries.eventKey eq eventKey.trim() }
             }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
             resolveEntriesList(buildRecords(query.orderBy(QualitativeScoutingEntries.createdAt, SortOrder.DESC).toList(), session.teamNumber, session.program), session.teamNumber, all)
         }
     }
@@ -108,11 +104,9 @@ object QualitativeScoutingService {
         return readTransaction {
             val query = QualitativeScoutingEntries.selectAll()
             query.andWhere { QualitativeScoutingEntries.program eq session.program }
-            if (session.role != UserRole.SUPERADMIN) {
-                val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
-                val visibleTeams = partnerTeams + session.teamNumber
-                query.andWhere { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
-            }
+            val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
+            val visibleTeams = partnerTeams + session.teamNumber
+            query.andWhere { QualitativeScoutingEntries.ownerTeamNumber inList visibleTeams }
             if (!eventKey.isNullOrBlank()) {
                 query.andWhere { (QualitativeScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase()) or (QualitativeScoutingEntries.isPrescout eq true) }
             }
@@ -462,8 +456,7 @@ object QualitativeScoutingService {
 
             val isSubmitter = row[QualitativeScoutingEntries.submittedByUserId].value.toString() == session.userId
             val isTeamAdmin = (ownerTeam == session.teamNumber && session.role.isAtLeast(UserRole.ADMIN))
-            val hasPermission = session.role == UserRole.SUPERADMIN ||
-                                (entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN))))
+            val hasPermission = entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN)))
 
             if (!hasPermission) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to edit this entry")
@@ -536,8 +529,7 @@ object QualitativeScoutingService {
 
             val isSubmitter = row[QualitativeScoutingEntries.submittedByUserId].value.toString() == session.userId
             val isTeamAdmin = (ownerTeam == session.teamNumber && session.role.isAtLeast(UserRole.ADMIN))
-            val hasPermission = session.role == UserRole.SUPERADMIN ||
-                                (entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN))))
+            val hasPermission = entryProgram == session.program && (isSubmitter || isTeamAdmin || (isAllianceAdmin && session.role.isAtLeast(UserRole.ADMIN)))
 
             if (!hasPermission) {
                 throw ApiException(HttpStatusCode.Forbidden, "You do not have permission to delete this entry")

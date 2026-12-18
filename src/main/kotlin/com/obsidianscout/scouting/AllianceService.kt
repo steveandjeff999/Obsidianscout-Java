@@ -169,27 +169,18 @@ object AllianceService {
     /**
      * Returns all alliances where the calling team is ADMIN or ACCEPTED member,
      * along with every membership row for each alliance.
-     * SUPERADMIN sees all alliances.
      */
     fun listAlliances(session: UserSession): List<AllianceRecord> = readTransaction {
-        if (session.role == UserRole.SUPERADMIN) {
-            val ids = ScoutingAlliances
-                .select(ScoutingAlliances.id)
-                .where { ScoutingAlliances.program eq session.program }
-                .map { it[ScoutingAlliances.id].value }
-            buildRecords(ids)
-        } else {
-            // find all alliance IDs this team belongs to (admin or accepted)
-            val allianceIds = AllianceMemberships
-                .selectAll().where {
-                    (AllianceMemberships.teamNumber eq session.teamNumber) and
-                    (AllianceMemberships.program eq session.program) and
-                    (AllianceMemberships.status inList listOf(STATUS_ADMIN, STATUS_ACCEPTED))
-                }
-                .map { it[AllianceMemberships.allianceId].value }
+        // find all alliance IDs this team belongs to (admin or accepted)
+        val allianceIds = AllianceMemberships
+            .selectAll().where {
+                (AllianceMemberships.teamNumber eq session.teamNumber) and
+                (AllianceMemberships.program eq session.program) and
+                (AllianceMemberships.status inList listOf(STATUS_ADMIN, STATUS_ACCEPTED))
+            }
+            .map { it[AllianceMemberships.allianceId].value }
 
-            buildRecords(allianceIds)
-        }
+        buildRecords(allianceIds)
     }
 
     /**
@@ -1011,7 +1002,7 @@ object AllianceService {
                     (AllianceMemberships.status inList listOf(STATUS_ADMIN, STATUS_ACCEPTED))
                 }
                 .any()
-            if (!isMember && session.role != UserRole.SUPERADMIN) {
+            if (!isMember) {
                 throw ApiException(HttpStatusCode.Forbidden, "You are not a member of this alliance")
             }
 
@@ -1120,7 +1111,6 @@ object AllianceService {
         if (!session.role.isAtLeast(UserRole.ADMIN)) {
             throw ApiException(HttpStatusCode.Forbidden, "Admin access required")
         }
-        if (session.role == UserRole.SUPERADMIN) return
         readTransaction {
             val isAdmin = AllianceMemberships
                 .selectAll().where {
