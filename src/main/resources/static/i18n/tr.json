@@ -168,6 +168,7 @@
   "ai.err.cancelled": "İndirme iptal edildi.",
   "ai.err.disabled": "Yerel Yapay Zekâ Asistanı ayarlarınızda kapalı.",
   "ai.err.gpu_lost": "Grafik kartı yanıt vermeyi durdurdu ve tarayıcı erişimi kaybetti. Tarayıcıyı yeniden başlatıp tekrar deneyin veya daha küçük bir model (2-bit sürüm veya Lite) seçin.",
+  "ai.err.external_network": "Yapay zekâ sağlayıcısı beklenirken sunucuyla bağlantı kesildi. Bağlantınızı kontrol edip tekrar deneyin.",
   "ai.err.no_supported": "Yüklü yapay zekâ modellerinin hiçbiri bu cihazda çalışamıyor.",
   "ai.err.none_installed": "Bu sunucuda henüz yapay zekâ modeli yüklü değil. Bir site yöneticisinden yüklemesini isteyin.",
   "ai.err.none_installed_short": "Yüklü model yok",

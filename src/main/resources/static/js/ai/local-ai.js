@@ -609,7 +609,27 @@ function flattenToolMessages(messages) {
     });
 }
 
+// A dropped connection surfaces as a TypeError from fetch/read ("network error", "Failed to fetch", "Load failed").
 async function generateExternal(messages, options = {}) {
+    try {
+        return await generateExternalOnce(messages, options);
+    } catch (err) {
+        if (!(err instanceof TypeError) || err.partialLength) throw networkError(err);
+        // Nothing streamed yet, so a retry can't duplicate text: try once more.
+        try {
+            return await generateExternalOnce(messages, options);
+        } catch (retryErr) {
+            throw retryErr instanceof TypeError ? networkError(retryErr) : retryErr;
+        }
+    }
+}
+
+function networkError(err) {
+    if (!(err instanceof TypeError)) return err;
+    return new Error(t("ai.err.external_network", "Lost the connection to the server while waiting for the AI provider. Check your connection and try again."));
+}
+
+async function generateExternalOnce(messages, options = {}) {
     const controller = new AbortController();
     engine.externalAbort = controller;
     let full = "";
@@ -667,6 +687,7 @@ async function generateExternal(messages, options = {}) {
             abortErr.partial = full;
             throw abortErr;
         }
+        if (err instanceof TypeError) err.partialLength = full.length;
         throw err;
     } finally {
         if (engine.externalAbort === controller) engine.externalAbort = null;

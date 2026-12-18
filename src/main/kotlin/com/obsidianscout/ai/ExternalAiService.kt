@@ -165,6 +165,13 @@ object ExternalAiService {
     private const val MAX_MODEL_LEN = 128
     private const val MAX_BASE_URL_LEN = 512
     private const val ANTHROPIC_VERSION = "2023-06-01"
+    private const val HEARTBEAT_SECONDS = 5L
+
+    private val heartbeatExecutor: java.util.concurrent.ScheduledExecutorService by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "external-ai-heartbeat").apply { isDaemon = true }
+        }
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -416,10 +423,23 @@ object ExternalAiService {
         val temperature = req.temperature.coerceIn(0.0, 2.0)
 
         val startNanos = System.nanoTime()
+        // Send an SSE comment every few seconds whatever upstream is doing. Thinking models can stay silent for
+        // a long time before their first token, and an idle connection gets dropped by the browser, proxies or
+        // the CDN ("network error"). A failed heartbeat means the client left: close upstream to stop paying for it.
+        val upstreamBody = java.util.concurrent.atomic.AtomicReference<java.io.InputStream?>(null)
+        val heartbeat = heartbeatExecutor.scheduleAtFixedRate({
+            try {
+                writeSseComment(out, "ping")
+            } catch (_: Exception) {
+                runCatching { upstreamBody.get()?.close() }
+                throw RuntimeException("client gone") // cancels this schedule
+            }
+        }, HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
         try {
             // Flush HTTP 200 SSE headers immediately so the browser doesn't drop the connection while waiting on upstream.
             writeSseComment(out, "connected")
             val response = sendCompletion(config, req.messages, maxTokens, temperature, stream = true, jsonMode = req.jsonMode, timeoutSeconds = 180)
+            upstreamBody.set(response.body())
             val status = response.statusCode()
             if (status !in 200..299) {
                 val errBody = response.body()?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
@@ -475,9 +495,6 @@ object ExternalAiService {
                                 }
                                 if (!parsed.delta.isNullOrEmpty()) {
                                     writeSseEvent(out, buildJsonObject { put("delta", parsed.delta) }.toString())
-                                } else {
-                                    // Keep the SSE stream active while Gemini emits thinking/metadata chunks.
-                                    writeSseComment(out, "keepalive")
                                 }
                             }
                         }
@@ -494,6 +511,8 @@ object ExternalAiService {
                     put("error", sanitizeErrorMessage(e.message))
                 }.toString())
             } catch (_: Exception) {}
+        } finally {
+            heartbeat.cancel(false)
         }
     }
 
@@ -552,8 +571,19 @@ object ExternalAiService {
                 } else {
                     "$base/models/${config.model}:generateContent"
                 }
-                val body = buildGeminiRequestBody(messages, maxTokens, temperature, jsonMode)
-                executePost(url, body, geminiHeaders(config), timeoutSeconds)
+                val thinking = geminiThinkingConfig(config.model)
+                val body = buildGeminiRequestBody(messages, maxTokens, temperature, jsonMode, thinking)
+                val first = executePost(url, body, geminiHeaders(config), timeoutSeconds)
+                if (thinking == null || first.statusCode() != 400) return first
+                // A model that doesn't take this thinking setting: retry once with the model's own default.
+                val errText = first.body()?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (errText.contains("thinking", ignoreCase = true)) {
+                    val retryBody = buildGeminiRequestBody(messages, maxTokens, temperature, jsonMode, null)
+                    return executePost(url, retryBody, geminiHeaders(config), timeoutSeconds)
+                }
+                object : HttpResponse<java.io.InputStream> by first {
+                    override fun body(): java.io.InputStream = errText.byteInputStream(StandardCharsets.UTF_8)
+                }
             }
         }
     }
@@ -711,11 +741,27 @@ object ExternalAiService {
         }
     }
 
+    /**
+     * Keeps Gemini's thinking short. By default thinking models think at length before every reply, and the
+     * assistant makes several calls per question; thinking tokens also count toward maxOutputTokens.
+     * Gemini 2.5 takes a token budget (Flash can turn it off, Pro needs at least 128); later models take a
+     * level. Older and Gemma models have no thinking setting.
+     */
+    internal fun geminiThinkingConfig(model: String): JsonObject? {
+        val m = model.lowercase().removePrefix("models/")
+        return when {
+            m.startsWith("gemma") || m.startsWith("gemini-1") || m.startsWith("gemini-2.0") -> null
+            m.startsWith("gemini-2.5") -> buildJsonObject { put("thinkingBudget", if (m.contains("pro")) 128 else 0) }
+            else -> buildJsonObject { put("thinkingLevel", "low") }
+        }
+    }
+
     internal fun buildGeminiRequestBody(
         messages: List<ExternalAiMessage>,
         maxTokens: Int?,
         temperature: Double?,
-        jsonMode: Boolean
+        jsonMode: Boolean,
+        thinkingConfig: JsonObject? = null
     ): String {
         val systemParts = mutableListOf<String>()
         val conversation = mutableListOf<Pair<String, String>>()
@@ -759,13 +805,14 @@ object ExternalAiService {
                     }
                 }
             }
-            if (maxTokens != null || temperature != null || jsonMode) {
+            if (maxTokens != null || temperature != null || jsonMode || thinkingConfig != null) {
                 putJsonObject("generationConfig") {
                     if (maxTokens != null) put("maxOutputTokens", maxTokens)
                     if (temperature != null) put("temperature", temperature)
                     if (jsonMode) {
                         put("responseMimeType", "application/json")
                     }
+                    if (thinkingConfig != null) put("thinkingConfig", thinkingConfig)
                 }
             }
         }.toString()
@@ -823,15 +870,20 @@ object ExternalAiService {
             .take(300)
     }
 
+    // Synchronized on the stream: the heartbeat thread writes to it too.
     private fun writeSseEvent(out: OutputStream, jsonPayload: String) {
         val bytes = "data: $jsonPayload\n\n".toByteArray(StandardCharsets.UTF_8)
-        out.write(bytes)
-        out.flush()
+        synchronized(out) {
+            out.write(bytes)
+            out.flush()
+        }
     }
 
     private fun writeSseComment(out: OutputStream, comment: String) {
         val bytes = ": $comment\n\n".toByteArray(StandardCharsets.UTF_8)
-        out.write(bytes)
-        out.flush()
+        synchronized(out) {
+            out.write(bytes)
+            out.flush()
+        }
     }
 }

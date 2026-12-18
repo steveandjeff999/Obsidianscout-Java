@@ -168,6 +168,7 @@
   "ai.err.cancelled": "Descarga cancelada.",
   "ai.err.disabled": "El Asistente de IA local está desactivado en tu configuración.",
   "ai.err.gpu_lost": "La tarjeta gráfica dejó de responder y el navegador perdió el acceso a ella. Reinicia el navegador e inténtalo de nuevo, o elige un modelo más pequeño (una versión de 2 bits o Lite).",
+  "ai.err.external_network": "Se perdió la conexión con el servidor mientras se esperaba al proveedor de IA. Comprueba tu conexión e inténtalo de nuevo.",
   "ai.err.no_supported": "Ninguno de los modelos de IA instalados puede ejecutarse en este dispositivo.",
   "ai.err.none_installed": "Todavía no hay modelos de IA instalados en este servidor. Pide a un administrador del sitio que instale uno.",
   "ai.err.none_installed_short": "No hay modelos instalados",

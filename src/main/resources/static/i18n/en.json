@@ -168,6 +168,7 @@
   "ai.err.cancelled": "Download cancelled.",
   "ai.err.disabled": "The Local AI Assistant is turned off in your settings.",
   "ai.err.gpu_lost": "The graphics card stopped responding and the browser lost access to it. Restart the browser, then try again, or pick a smaller model (a 2-bit build or Lite).",
+  "ai.err.external_network": "Lost the connection to the server while waiting for the AI provider. Check your connection and try again.",
   "ai.err.no_supported": "None of the installed AI models can run on this device.",
   "ai.err.none_installed": "No AI models are installed on this server yet. Ask a site admin to install one.",
   "ai.err.none_installed_short": "No models installed",
