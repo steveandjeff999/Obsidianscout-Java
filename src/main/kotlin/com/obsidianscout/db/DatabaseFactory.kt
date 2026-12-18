@@ -88,7 +88,8 @@ object DatabaseFactory {
         SecurityEventsTable,
         IpBlocksTable,
         IpAllowlistTable,
-        UnblockRequestsTable
+        UnblockRequestsTable,
+        UserExternalAiConfigs
     )
     private val uuidMigratedTables = listOf(
         "users", "scouting_configs", "pit_scouting_configs",

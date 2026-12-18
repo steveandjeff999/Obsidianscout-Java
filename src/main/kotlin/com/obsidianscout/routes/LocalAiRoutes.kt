@@ -1,21 +1,32 @@
 package com.obsidianscout.routes
 
+import com.obsidianscout.ai.ExternalAiChatRequest
+import com.obsidianscout.ai.ExternalAiConfigUpdateRequest
+import com.obsidianscout.ai.ExternalAiService
+import com.obsidianscout.ai.ExternalAiTestRequest
 import com.obsidianscout.ai.LocalAiModelService
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.requireSession
 import com.obsidianscout.auth.requireSuperAdmin
 import com.obsidianscout.config.FeatureFlags
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.http.content.LocalFileContent
 import io.ktor.server.request.receive
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 @Serializable
 data class LocalAiTierRequest(val tier: String)
@@ -29,6 +40,73 @@ fun Route.localAiApiRoutes() {
             val session = call.requireSession()
             requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
             call.respond(LocalAiModelService.clientManifest())
+        }
+
+        route("/external") {
+            get {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                call.respond(ExternalAiService.getConfig(userId))
+            }
+
+            put {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                val request = call.receive<ExternalAiConfigUpdateRequest>()
+                val saved = try {
+                    ExternalAiService.saveConfig(userId, request)
+                } catch (e: IllegalArgumentException) {
+                    throw ApiException(HttpStatusCode.BadRequest, e.message ?: "Invalid configuration")
+                }
+                call.respond(saved)
+            }
+
+            delete {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                ExternalAiService.deleteConfig(userId)
+                call.respond(ExternalAiService.getConfig(userId))
+            }
+
+            post("/test") {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                val request = runCatching { call.receive<ExternalAiTestRequest>() }.getOrNull()
+                val result = withContext(Dispatchers.IO) {
+                    ExternalAiService.testConfig(userId, request)
+                }
+                call.respond(result)
+            }
+
+            post("/chat") {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                val request = try {
+                    call.receive<ExternalAiChatRequest>()
+                } catch (e: Exception) {
+                    throw ApiException(HttpStatusCode.BadRequest, e.message ?: "Invalid chat request")
+                }
+                if (request.messages.isEmpty()) {
+                    throw ApiException(HttpStatusCode.BadRequest, "At least one message is required")
+                }
+                call.response.header(HttpHeaders.CacheControl, "no-cache")
+                call.response.header("X-Accel-Buffering", "no")
+                call.respondOutputStream(ContentType.Text.EventStream) {
+                    withContext(Dispatchers.IO) {
+                        ExternalAiService.streamChat(userId, request, this@respondOutputStream)
+                    }
+                }
+            }
         }
     }
 

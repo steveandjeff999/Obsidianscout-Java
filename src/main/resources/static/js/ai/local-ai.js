@@ -27,6 +27,15 @@ export async function setCpuForced(value) {
     await unload();
 }
 export const TIER_ORDER = ["lite", "gemma4e2b", "gemma4e2bq4", "gemma4e4b", "gemma4e4bq4"];
+export const EXTERNAL_TIER_ID = "external";
+export const EXTERNAL_PROVIDERS = [
+    { id: "gemini", label: "Google Gemini", defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta", defaultModel: "gemini-4-hydrogen", models: ["gemini-4-hydrogen", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash"] },
+    { id: "openai", label: "OpenAI", defaultBaseUrl: "https://api.openai.com/v1", defaultModel: "gpt-4o-mini", models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1", "o4-mini"] },
+    { id: "anthropic", label: "Anthropic (Claude)", defaultBaseUrl: "https://api.anthropic.com", defaultModel: "claude-sonnet-4-20250514", models: ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"] },
+    { id: "openrouter", label: "OpenRouter", defaultBaseUrl: "https://openrouter.ai/api/v1", defaultModel: "openai/gpt-4o-mini", models: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4", "google/gemini-2.5-flash"] },
+    { id: "groq", label: "Groq", defaultBaseUrl: "https://api.groq.com/openai/v1", defaultModel: "llama-3.3-70b-versatile", models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] },
+    { id: "custom", label: "Custom (OpenAI-compatible)", defaultBaseUrl: "", defaultModel: "", models: [] }
+];
 
 /**
  * Prompt budgets are counted in tokens (what the model's context window holds) and converted to characters with a
@@ -70,7 +79,8 @@ export function promptChars(profile, reserveTokens) {
 const BASE_PROFILES = {
     lite: { contextTokens: 2048, maxAnswerTokens: 600, maxRouterTokens: 400, toolMode: "router", toolFormat: "json", maxToolCalls: 15, maxRouterSteps: 2, routerThinking: false, historyTurns: 3, codeAnswers: true, extractiveSummaries: true, calculate: true, strategy: true, visibleReasoning: true },
     gemma4e2b: { contextTokens: 8192, maxPromptTokens: 3000, maxAnswerTokens: 1500, maxRouterTokens: 600, toolMode: "model", toolFormat: "gemma", maxToolCalls: 15, maxRouterSteps: 3, routerToolCount: 6, routerThinking: false, answerThinking: false, historyTurns: 8, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true },
-    gemma4e4b: { contextTokens: 12288, maxPromptTokens: 4096, maxAnswerTokens: 2000, maxRouterTokens: 900, toolMode: "model", toolFormat: "gemma", maxToolCalls: 15, maxRouterSteps: 4, routerToolCount: 8, routerThinking: true, answerThinking: true, historyTurns: 10, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true }
+    gemma4e4b: { contextTokens: 12288, maxPromptTokens: 4096, maxAnswerTokens: 2000, maxRouterTokens: 900, toolMode: "model", toolFormat: "gemma", maxToolCalls: 15, maxRouterSteps: 4, routerToolCount: 8, routerThinking: true, answerThinking: true, historyTurns: 10, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true },
+    external: { contextTokens: 32768, maxPromptTokens: 20000, maxAnswerTokens: 2500, maxRouterTokens: 1000, toolMode: "model", toolFormat: "json", maxToolCalls: 15, maxRouterSteps: 5, routerToolCount: 14, routerThinking: false, answerThinking: false, historyTurns: 12, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true }
 };
 
 // The 4-bit builds behave like their 2-bit counterparts; only the weights' precision (and size) differ.
@@ -165,13 +175,118 @@ export async function pruneRetiredCaches(manifest) {
     return removed;
 }
 
-export async function getInstalledTiers() {
-    try {
-        const manifest = await getManifest();
-        return (manifest.tiers || []).slice().sort((a, b) => TIER_ORDER.indexOf(a.id) - TIER_ORDER.indexOf(b.id));
-    } catch (_) {
-        return [];
+let externalConfigPromise = null;
+export async function getExternalConfig(force = false) {
+    if (!externalConfigPromise || force) {
+        externalConfigPromise = fetch("/api/local-ai/external", { credentials: "same-origin", cache: "no-store" })
+            .then((res) => {
+                if (!res.ok) throw new Error(`External AI config request failed (${res.status})`);
+                return res.json();
+            })
+            .catch((err) => {
+                externalConfigPromise = null;
+                throw err;
+            });
     }
+    return externalConfigPromise;
+}
+
+function getCsrfToken() {
+    if (typeof window !== "undefined" && window.Obsidianscout && typeof window.Obsidianscout.getCsrfToken === "function") {
+        const tok = window.Obsidianscout.getCsrfToken();
+        if (tok) return tok;
+    }
+    try {
+        if (typeof document === "undefined") return null;
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.content) return meta.content;
+        const value = `; ${document.cookie}`;
+        const parts = value.split("; XSRF-TOKEN=");
+        if (parts.length === 2) return parts.pop().split(";").shift();
+    } catch (_) { /* ignore */ }
+    return null;
+}
+
+function buildApiHeaders(extra = {}) {
+    const headers = { "X-Requested-With": "XMLHttpRequest", ...extra };
+    const csrf = getCsrfToken();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+    return headers;
+}
+
+async function externalApiRequest(path, method, payload, extraOpts = {}) {
+    if (typeof window !== "undefined" && window.Obsidianscout && typeof window.Obsidianscout.request === "function") {
+        return window.Obsidianscout.request(path, {
+            method,
+            json: payload,
+            noCache: true,
+            timeoutMs: extraOpts.timeoutMs
+        });
+    }
+    const res = await fetch(path, {
+        method,
+        credentials: "same-origin",
+        headers: buildApiHeaders(payload !== undefined ? { "Content-Type": "application/json" } : {}),
+        body: payload !== undefined ? JSON.stringify(payload) : undefined
+    });
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (_) { /* ignore */ }
+    if (!res.ok) {
+        throw new Error((data && (data.error || data.message)) || text || `Request failed (${res.status})`);
+    }
+    return data;
+}
+
+export async function saveExternalConfig(payload) {
+    const saved = await externalApiRequest("/api/local-ai/external", "PUT", payload);
+    externalConfigPromise = Promise.resolve(saved);
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("obsidianscout:ai-tierchange", { detail: { tier: EXTERNAL_TIER_ID } }));
+    }
+    return saved;
+}
+
+export async function deleteExternalConfig() {
+    const cleared = await externalApiRequest("/api/local-ai/external", "DELETE");
+    externalConfigPromise = Promise.resolve(cleared);
+    if (engine.tierId === EXTERNAL_TIER_ID) await unload();
+    if (getSelectedTierId() === EXTERNAL_TIER_ID) {
+        try { localStorage.removeItem(PREF_TIER); } catch (_) { /* ignore */ }
+    }
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("obsidianscout:ai-tierchange", { detail: { tier: "" } }));
+    }
+    return cleared;
+}
+
+export async function testExternalConfig(payload) {
+    return externalApiRequest("/api/local-ai/external/test", "POST", payload || {}, { timeoutMs: 120000 });
+}
+
+export function buildExternalTier(cfg) {
+    if (!cfg || !cfg.configured) return null;
+    const providerLabel = cfg.providerLabel || cfg.provider || "External API";
+    return {
+        id: EXTERNAL_TIER_ID,
+        name: `External API (${providerLabel})`,
+        model: cfg.model || "",
+        params: providerLabel,
+        provider: cfg.provider || "openai",
+        keyHint: cfg.keyHint || "",
+        baseUrl: cfg.baseUrl || "",
+        isExternal: true,
+        license: "External API"
+    };
+}
+
+export async function getInstalledTiers() {
+    const [manifestRes, extRes] = await Promise.allSettled([getManifest(), getExternalConfig()]);
+    const localTiers = manifestRes.status === "fulfilled"
+        ? (manifestRes.value.tiers || []).slice().sort((a, b) => TIER_ORDER.indexOf(a.id) - TIER_ORDER.indexOf(b.id))
+        : [];
+    const extTier = extRes.status === "fulfilled" ? buildExternalTier(extRes.value) : null;
+    return extTier ? [...localTiers, extTier] : localTiers;
 }
 
 export function getSelectedTierId() {
@@ -260,6 +375,14 @@ export async function capabilities(force = false) {
  * @returns {{status:'supported'|'slow'|'unsupported', reason:string, backend:'webgpu'|'cpu', downloadBytes:number}}
  */
 export function assessTier(tier, caps) {
+    if (tier && tier.isExternal) {
+        return {
+            status: "supported",
+            backend: "external",
+            downloadBytes: 0,
+            reason: ""
+        };
+    }
     const gpuOk = caps.webgpu && caps.shaderF16 && !!tier.webgpu;
     if (!gpuOk) {
         if (tier.cpu) {
@@ -314,6 +437,7 @@ export const CPU_FILE_CACHE = "obsidianscout-ai-files";
 
 /** True when every file the engine needs for this backend is already in Cache Storage. */
 export async function isDownloaded(tier, backend) {
+    if (tier && tier.isExternal) return true;
     if (!("caches" in window)) return false;
     try {
         const onnx = backend === "cpu" ? tier.cpu : (tier.webgpu && tier.webgpu.engine === "transformers" ? tier.webgpu : null);
@@ -375,6 +499,7 @@ const engine = {
     seq: 0,
     pending: new Map(),
     activeGenerateId: null,
+    externalAbort: null,
     queue: Promise.resolve()
 };
 
@@ -432,6 +557,14 @@ export async function load(tierId, { onProgress } = {}) {
     const tiers = await getInstalledTiers();
     const tier = tiers.find((x) => x.id === tierId);
     if (!tier) throw new Error(t("ai.err.tier_not_installed", "This model is not installed on the server."));
+    if (tier.isExternal) {
+        if (engine.tierId === EXTERNAL_TIER_ID && !engine.loading) return { tier, backend: "external" };
+        if (engine.tierId && engine.tierId !== EXTERNAL_TIER_ID) await unload();
+        engine.tierId = EXTERNAL_TIER_ID;
+        engine.backend = "external";
+        engine.nativeTools = false;
+        return { tier, backend: "external" };
+    }
     const caps = await capabilities();
     const assessment = assessTier(tier, caps);
     if (assessment.status === "unsupported") throw new Error(assessment.reason);
@@ -465,6 +598,81 @@ export async function load(tierId, { onProgress } = {}) {
     }
 }
 
+function flattenToolMessages(messages) {
+    return (messages || []).map((m) => {
+        if (m.role === "tool") return { role: "user", content: `Result of ${m.name || "tool"}:\n${m.content || ""}` };
+        if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+            const calls = m.tool_calls.map((c) => ({ tool: c.function.name, args: c.function.arguments }));
+            return { role: "assistant", content: JSON.stringify({ calls }) };
+        }
+        return { role: m.role, content: m.content || "" };
+    });
+}
+
+async function generateExternal(messages, options = {}) {
+    const controller = new AbortController();
+    engine.externalAbort = controller;
+    let full = "";
+    try {
+        const res = await fetch("/api/local-ai/external/chat", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: buildApiHeaders({ "Content-Type": "application/json" }),
+            signal: controller.signal,
+            body: JSON.stringify({
+                messages: flattenToolMessages(messages),
+                maxTokens: options.maxTokens || 1024,
+                temperature: options.temperature ?? 0.3,
+                jsonMode: false
+            })
+        });
+        if (!res.ok) {
+            const text = await res.text();
+            let msg = text;
+            try {
+                const parsed = JSON.parse(text);
+                msg = parsed.error || parsed.message || text;
+            } catch (_) { /* ignore */ }
+            throw new Error(msg || `External AI error (${res.status})`);
+        }
+        if (!res.body) throw new Error("External AI returned an empty stream.");
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let nlIdx;
+            while ((nlIdx = buffer.indexOf("\n")) !== -1) {
+                const line = buffer.slice(0, nlIdx).trim();
+                buffer = buffer.slice(nlIdx + 1);
+                if (!line.startsWith("data:")) continue;
+                const payload = line.slice(5).trim();
+                if (!payload || payload === "[DONE]") continue;
+                let evt;
+                try { evt = JSON.parse(payload); } catch (_) { continue; }
+                if (evt.error) throw new Error(evt.error);
+                if (evt.delta) {
+                    full += evt.delta;
+                    if (options.onToken) options.onToken(evt.delta, full);
+                }
+                if (evt.done) return { text: full, raw: full };
+            }
+        }
+        return { text: full, raw: full };
+    } catch (err) {
+        if (err && err.name === "AbortError") {
+            const abortErr = new DOMException("Aborted", "AbortError");
+            abortErr.partial = full;
+            throw abortErr;
+        }
+        throw err;
+    } finally {
+        if (engine.externalAbort === controller) engine.externalAbort = null;
+    }
+}
+
 /**
  * Streams a chat completion. messages: [{role:'system'|'user'|'assistant'|'tool', content, tool_calls?}].
  * options: { maxTokens, temperature, onToken(delta, full), signal, jsonSchema, tools, thinking, raw }
@@ -474,16 +682,18 @@ export async function load(tierId, { onProgress } = {}) {
  * Requests are serialized: only one generation runs at a time.
  */
 export function generate(messages, options = {}) {
-    const request = () => call("generate", {
-        messages,
-        options: {
-            maxTokens: options.maxTokens || 400,
-            temperature: options.temperature ?? 0.3,
-            jsonSchema: options.jsonSchema || null,
-            tools: options.tools || null,
-            thinking: !!options.thinking
-        }
-    }, { onToken: options.onToken });
+    const request = () => engine.tierId === EXTERNAL_TIER_ID
+        ? generateExternal(messages, options)
+        : call("generate", {
+            messages,
+            options: {
+                maxTokens: options.maxTokens || 400,
+                temperature: options.temperature ?? 0.3,
+                jsonSchema: options.jsonSchema || null,
+                tools: options.tools || null,
+                thinking: !!options.thinking
+            }
+        }, { onToken: options.onToken });
     const pick = (result) => (options.raw ? (result.raw ?? result.text) : result.text) || "";
     const run = async () => {
         if (!engine.tierId) throw new Error(t("ai.err.not_loaded", "No model is loaded."));
@@ -499,8 +709,9 @@ export function generate(messages, options = {}) {
             }
             return pick(result);
         } catch (err) {
+            if (err && err.name === "AbortError") throw err;
             const isDisposedOrUnloaded = /disposed|not loaded|MLCEngine\.reload|Device lost|GrammarMatcher|GPUBuffer|mapAsync|unmapped|GPU adapter|no available backend/i.test(err.message || "");
-            if (isDisposedOrUnloaded && engine.tierId) {
+            if (isDisposedOrUnloaded && engine.tierId && engine.tierId !== EXTERNAL_TIER_ID) {
                 const currentTierId = engine.tierId;
                 try {
                     await unload();
@@ -525,16 +736,25 @@ export function generate(messages, options = {}) {
 }
 
 export function abort() {
+    if (engine.externalAbort) {
+        engine.externalAbort.abort();
+        engine.externalAbort = null;
+    }
     if (engine.worker) engine.worker.postMessage({ type: "abort" });
 }
 
 export async function unload() {
-    if (!engine.worker) return;
-    try {
-        await call("unload", {});
-    } catch (_) { /* ignore */ }
-    engine.worker.terminate();
-    engine.worker = null;
+    if (engine.externalAbort) {
+        engine.externalAbort.abort();
+        engine.externalAbort = null;
+    }
+    if (engine.worker) {
+        try {
+            await call("unload", {});
+        } catch (_) { /* ignore */ }
+        engine.worker.terminate();
+        engine.worker = null;
+    }
     engine.tierId = null;
     engine.backend = null;
     engine.nativeTools = undefined;
@@ -655,6 +875,8 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", () => {
 
 const api = {
     TIER_ORDER,
+    EXTERNAL_TIER_ID,
+    EXTERNAL_PROVIDERS,
     TIER_PROFILES,
     tierProfile,
     promptChars,
@@ -663,6 +885,11 @@ const api = {
     getMe,
     isEnabled,
     getManifest,
+    getExternalConfig,
+    saveExternalConfig,
+    deleteExternalConfig,
+    testExternalConfig,
+    buildExternalTier,
     getInstalledTiers,
     getSelectedTierId,
     setSelectedTierId,

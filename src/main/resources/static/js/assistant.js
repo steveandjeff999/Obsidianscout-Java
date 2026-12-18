@@ -193,7 +193,9 @@ async function initTierSelect() {
         const assessment = AI.assessTier(tier, caps);
         const opt = document.createElement("option");
         opt.value = tier.id;
-        opt.textContent = `${t("ai.tier." + tier.id, tier.name)} (${tier.params})${assessment.status === "unsupported" ? " - " + t("ai.cap.unsupported", "Not supported") : assessment.status === "slow" ? " - " + t("ai.cap.slow", "Will be slow") : ""}`;
+        opt.textContent = tier.isExternal
+            ? `${tier.name} · ${tier.model}`
+            : `${t("ai.tier." + tier.id, tier.name)} (${tier.params})${assessment.status === "unsupported" ? " - " + t("ai.cap.unsupported", "Not supported") : assessment.status === "slow" ? " - " + t("ai.cap.slow", "Will be slow") : ""}`;
         opt.disabled = assessment.status === "unsupported";
         opt.selected = resolved && resolved.id === tier.id;
         el.tier.appendChild(opt);
@@ -431,11 +433,13 @@ function renderAssistantMessage(bubble, msg) {
     renderAnswerText(bubble, msg.content, msg.unverified || []);
     const meta = bubble.querySelector(".assistant-meta");
     meta.innerHTML = "";
-    if (msg.content) meta.appendChild(UI.aiBadge());
+    if (msg.content) meta.appendChild(UI.aiBadge(msg.tier));
     if (msg.tier) {
         const tier = document.createElement("span");
         tier.className = "ai-muted";
-        tier.textContent = ` · ${t("ai.tier." + msg.tier, msg.tier)}`;
+        tier.textContent = msg.tier === AI.EXTERNAL_TIER_ID
+            ? ` · ${t("ai.external.card_title", "External AI API")}`
+            : ` · ${t("ai.tier." + msg.tier, msg.tier)}`;
         meta.appendChild(tier);
     }
 }

@@ -101,10 +101,14 @@ export function parseThoughtAndContent(raw) {
     };
 }
 
-export function aiBadge() {
+export function aiBadge(tierId = null) {
+    const resolvedTier = tierId || (AI.getEngineStatus && AI.getEngineStatus().tierId);
+    const isExternal = resolvedTier === AI.EXTERNAL_TIER_ID;
     const badge = document.createElement("span");
     badge.className = "ai-badge";
-    badge.innerHTML = `<span class="material-symbols-outlined">memory</span> ${esc(t("ai.badge", "Generated on this device by AI - may be inaccurate"))}`;
+    badge.innerHTML = isExternal
+        ? `<span class="material-symbols-outlined">cloud</span> ${esc(t("ai.badge_external", "Generated via External AI API - may be inaccurate"))}`
+        : `<span class="material-symbols-outlined">memory</span> ${esc(t("ai.badge", "Generated on this device by AI - may be inaccurate"))}`;
     return badge;
 }
 
@@ -228,129 +232,318 @@ export async function mountSettingsPanel(container) {
     if (!container) return;
     container.innerHTML = `<p class="notice">${esc(t("ai.settings.checking", "Checking this device..."))}</p>`;
     let manifest = null;
-    let tiers = [];
-    try {
-        manifest = await AI.getManifest(true);
-        tiers = manifest.tiers || [];
-    } catch (err) {
-        container.innerHTML = `<p class="notice ai-warn">${esc(err.message)}</p>`;
-        return;
+    let manifestError = null;
+    let externalConfig = { configured: false, provider: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-4-hydrogen", keyHint: "" };
+    const [manifestRes, extRes] = await Promise.allSettled([AI.getManifest(true), AI.getExternalConfig(true)]);
+    if (manifestRes.status === "fulfilled") {
+        manifest = manifestRes.value;
+    } else {
+        manifestError = manifestRes.reason;
     }
-    if (!tiers.length) {
-        const installing = manifest && manifest.installing && manifest.installing.length;
-        if (installing) {
-            container.innerHTML = `<p class="notice"><span class="spinner" style="display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:middle;"></span>${esc(fmt(t("ai.settings.server_downloading", "The server is currently downloading AI models ({names}). They will appear here once ready."), { names: manifest.installing.join(", ") }))}</p>`;
-            setTimeout(() => { if (document.body.contains(container)) mountSettingsPanel(container); }, 5000);
-        } else {
-            container.innerHTML = `<p class="notice">${esc(t("ai.err.none_installed", "No AI models are installed on this server yet. Ask a site admin to install one."))}</p>`;
-        }
-        return;
+    if (extRes.status === "fulfilled" && extRes.value) {
+        externalConfig = extRes.value;
     }
+
+    const localTiers = (manifest && manifest.tiers) || [];
+    const extTier = AI.buildExternalTier ? AI.buildExternalTier(externalConfig) : null;
+    const allTiers = extTier ? [...localTiers, extTier] : localTiers;
     const caps = await AI.capabilities(true);
     const selected = AI.getSelectedTierId();
-    const rows = await Promise.all(tiers.map(async (tier) => {
-        const assessment = AI.assessTier(tier, caps);
-        const downloaded = assessment.status !== "unsupported" && await AI.isDownloaded(tier, assessment.backend);
-        return { tier, assessment, downloaded };
-    }));
-    const effective = rows.find((r) => r.tier.id === selected && r.assessment.status !== "unsupported")
-        || rows.find((r) => r.downloaded) || rows.find((r) => r.assessment.status !== "unsupported");
 
     container.innerHTML = "";
-    const intro = document.createElement("p");
-    intro.className = "notice";
-    intro.textContent = t("ai.settings.intro", "Choose the model this device uses. Larger models answer better but need a stronger GPU and a bigger download. This choice is saved per device.");
-    container.appendChild(intro);
 
-    const list = document.createElement("div");
-    list.className = "ai-tier-list";
-    rows.forEach(({ tier, assessment, downloaded }) => {
-        const card = document.createElement("label");
-        card.className = "ai-tier-card" + (assessment.status === "unsupported" ? " is-disabled" : "");
-        const statusLabel = assessment.status === "supported" ? t("ai.cap.supported", "Supported")
-            : assessment.status === "slow" ? t("ai.cap.slow", "Will be slow") : t("ai.cap.unsupported", "Not supported");
-        card.innerHTML = `
-            <input type="radio" name="ai-tier" value="${esc(tier.id)}" ${effective && effective.tier.id === tier.id ? "checked" : ""} ${assessment.status === "unsupported" ? "disabled" : ""}>
-            <div class="ai-tier-main">
-                <div class="ai-tier-title"><strong>${esc(t("ai.tier." + tier.id, tier.name))}</strong> <span class="ai-muted">${esc(tier.model)}</span>
-                    <span class="ai-cap ai-cap-${assessment.status}">${esc(statusLabel)}</span></div>
-                <div class="ai-muted">${esc(t("ai.tier." + tier.id + ".desc", ""))}</div>
-                <div class="ai-muted">${esc(fmt(t("ai.settings.size", "Download {size} · {backend}"), {
-                    size: AI.formatBytes(assessment.downloadBytes),
-                    backend: assessment.backend === "cpu" ? t("ai.backend.cpu", "CPU") : t("ai.backend.gpu", "GPU (WebGPU)")
-                }))}</div>
-                ${assessment.reason ? `<div class="ai-muted ai-warn">${esc(assessment.reason)}</div>` : ""}
-                <div class="ai-muted">${esc(fmt(t("ai.settings.license", "License: {license}"), { license: tier.license }))}</div>
-            </div>
-            <div class="ai-tier-actions"></div>`;
-        const actions = card.querySelector(".ai-tier-actions");
-        if (assessment.status !== "unsupported") {
-            if (downloaded) {
-                const state = document.createElement("span");
-                state.className = "ai-cap ai-cap-supported";
-                state.textContent = t("ai.settings.downloaded", "On this device");
-                const del = button(t("ai.settings.delete", "Delete"), "btn ghost btn-sm");
-                del.addEventListener("click", async (e) => {
-                    e.preventDefault();
-                    await AI.deleteDownloaded(tier.id);
-                    toast(t("ai.settings.deleted", "Model removed from this device"), "success");
-                    mountSettingsPanel(container);
-                });
-                actions.append(state, del);
-            } else {
-                const dl = button(t("ai.settings.download", "Download"), "btn btn-sm");
-                dl.addEventListener("click", async (e) => {
-                    e.preventDefault();
-                    try {
-                        await ensureModelReady({ tierId: tier.id });
-                        AI.setSelectedTierId(tier.id);
-                        toast(t("ai.settings.ready", "Model downloaded and ready"), "success");
-                    } catch (err) {
-                        if (!err.userCancelled) toast(err.message, "error");
-                    }
-                    mountSettingsPanel(container);
-                });
-                actions.append(dl);
-            }
+    const localHeading = document.createElement("div");
+    localHeading.className = "ai-settings-section-title";
+    localHeading.innerHTML = `<strong>${esc(t("ai.settings.local_models_heading", "On-device local models"))}</strong>`;
+    container.appendChild(localHeading);
+
+    if (manifestError) {
+        const errP = document.createElement("p");
+        errP.className = "notice ai-warn";
+        errP.textContent = manifestError.message;
+        container.appendChild(errP);
+    } else if (!localTiers.length) {
+        const installing = manifest && manifest.installing && manifest.installing.length;
+        const emptyP = document.createElement("p");
+        emptyP.className = "notice";
+        if (installing) {
+            emptyP.innerHTML = `<span class="spinner" style="display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:middle;"></span>${esc(fmt(t("ai.settings.server_downloading", "The server is currently downloading AI models ({names}). They will appear here once ready."), { names: manifest.installing.join(", ") }))}`;
+            setTimeout(() => { if (document.body.contains(container)) mountSettingsPanel(container); }, 5000);
+        } else {
+            emptyP.textContent = t("ai.err.none_installed", "No AI models are installed on this server yet. Ask a site admin to install one.");
         }
-        card.querySelector("input").addEventListener("change", () => {
-            AI.setSelectedTierId(tier.id);
-            toast(fmt(t("ai.settings.selected", "{name} model selected for this device"), { name: tier.name }), "success");
-        });
-        list.appendChild(card);
-    });
-    container.appendChild(list);
+        container.appendChild(emptyP);
+    } else {
+        const intro = document.createElement("p");
+        intro.className = "notice";
+        intro.textContent = t("ai.settings.intro", "Choose the model this device uses. Larger models answer better but need a stronger GPU and a bigger download. This choice is saved per device.");
+        container.appendChild(intro);
+    }
 
-    const footer = document.createElement("div");
-    footer.className = "ai-settings-footer";
-    const usage = document.createElement("span");
-    usage.className = "ai-muted";
-    if (caps.usage !== null && caps.quota) {
-        usage.textContent = fmt(t("ai.settings.storage", "Browser storage used: {used} of {quota}"), {
-            used: AI.formatBytes(caps.usage), quota: AI.formatBytes(caps.quota)
+    if (allTiers.length) {
+        const rows = await Promise.all(allTiers.map(async (tier) => {
+            const assessment = AI.assessTier(tier, caps);
+            const downloaded = assessment.status !== "unsupported" && await AI.isDownloaded(tier, assessment.backend);
+            return { tier, assessment, downloaded };
+        }));
+        const effective = rows.find((r) => r.tier.id === selected && r.assessment.status !== "unsupported")
+            || rows.find((r) => !r.tier.isExternal && r.downloaded)
+            || rows.find((r) => r.assessment.status !== "unsupported");
+
+        const list = document.createElement("div");
+        list.className = "ai-tier-list";
+        rows.forEach(({ tier, assessment, downloaded }) => {
+            const card = document.createElement("label");
+            card.className = "ai-tier-card" + (assessment.status === "unsupported" ? " is-disabled" : "");
+            if (tier.isExternal) {
+                card.innerHTML = `
+                    <input type="radio" name="ai-tier" value="${esc(tier.id)}" ${effective && effective.tier.id === tier.id ? "checked" : ""}>
+                    <div class="ai-tier-main">
+                        <div class="ai-tier-title"><strong>${esc(t("ai.external.card_title", "External AI API"))}</strong> <span class="ai-muted">${esc(tier.params)} · ${esc(tier.model)}</span>
+                            <span class="ai-cap ai-cap-supported">${esc(t("ai.external.configured", "Configured"))}</span></div>
+                        <div class="ai-muted">${esc(fmt(t("ai.external.saved_key", "API key saved ({hint}) · Runs via server proxy"), { hint: tier.keyHint || "***" }))}</div>
+                    </div>
+                    <div class="ai-tier-actions"></div>`;
+                const actions = card.querySelector(".ai-tier-actions");
+                const removeBtn = button(t("ai.external.remove", "Remove"), "btn ghost btn-sm");
+                removeBtn.addEventListener("click", async (e) => {
+                    e.preventDefault();
+                    if (!confirm(t("ai.external.confirm_remove", "Remove your saved External AI API key?"))) return;
+                    await AI.deleteExternalConfig();
+                    toast(t("ai.external.removed", "External AI API key removed"), "success");
+                    mountSettingsPanel(container);
+                });
+                actions.append(removeBtn);
+            } else {
+                const statusLabel = assessment.status === "supported" ? t("ai.cap.supported", "Supported")
+                    : assessment.status === "slow" ? t("ai.cap.slow", "Will be slow") : t("ai.cap.unsupported", "Not supported");
+                card.innerHTML = `
+                    <input type="radio" name="ai-tier" value="${esc(tier.id)}" ${effective && effective.tier.id === tier.id ? "checked" : ""} ${assessment.status === "unsupported" ? "disabled" : ""}>
+                    <div class="ai-tier-main">
+                        <div class="ai-tier-title"><strong>${esc(t("ai.tier." + tier.id, tier.name))}</strong> <span class="ai-muted">${esc(tier.model)}</span>
+                            <span class="ai-cap ai-cap-${assessment.status}">${esc(statusLabel)}</span></div>
+                        <div class="ai-muted">${esc(t("ai.tier." + tier.id + ".desc", ""))}</div>
+                        <div class="ai-muted">${esc(fmt(t("ai.settings.size", "Download {size} · {backend}"), {
+                            size: AI.formatBytes(assessment.downloadBytes),
+                            backend: assessment.backend === "cpu" ? t("ai.backend.cpu", "CPU") : t("ai.backend.gpu", "GPU (WebGPU)")
+                        }))}</div>
+                        ${assessment.reason ? `<div class="ai-muted ai-warn">${esc(assessment.reason)}</div>` : ""}
+                        <div class="ai-muted">${esc(fmt(t("ai.settings.license", "License: {license}"), { license: tier.license }))}</div>
+                    </div>
+                    <div class="ai-tier-actions"></div>`;
+                const actions = card.querySelector(".ai-tier-actions");
+                if (assessment.status !== "unsupported") {
+                    if (downloaded) {
+                        const state = document.createElement("span");
+                        state.className = "ai-cap ai-cap-supported";
+                        state.textContent = t("ai.settings.downloaded", "On this device");
+                        const del = button(t("ai.settings.delete", "Delete"), "btn ghost btn-sm");
+                        del.addEventListener("click", async (e) => {
+                            e.preventDefault();
+                            await AI.deleteDownloaded(tier.id);
+                            toast(t("ai.settings.deleted", "Model removed from this device"), "success");
+                            mountSettingsPanel(container);
+                        });
+                        actions.append(state, del);
+                    } else {
+                        const dl = button(t("ai.settings.download", "Download"), "btn btn-sm");
+                        dl.addEventListener("click", async (e) => {
+                            e.preventDefault();
+                            try {
+                                await ensureModelReady({ tierId: tier.id });
+                                AI.setSelectedTierId(tier.id);
+                                toast(t("ai.settings.ready", "Model downloaded and ready"), "success");
+                            } catch (err) {
+                                if (!err.userCancelled) toast(err.message, "error");
+                            }
+                            mountSettingsPanel(container);
+                        });
+                        actions.append(dl);
+                    }
+                }
+            }
+            card.querySelector("input").addEventListener("change", () => {
+                AI.setSelectedTierId(tier.id);
+                toast(fmt(t("ai.settings.selected", "{name} model selected for this device"), { name: tier.name }), "success");
+            });
+            list.appendChild(card);
+        });
+        container.appendChild(list);
+    }
+
+    if (localTiers.length) {
+        const footer = document.createElement("div");
+        footer.className = "ai-settings-footer";
+        const usage = document.createElement("span");
+        usage.className = "ai-muted";
+        if (caps.usage !== null && caps.quota) {
+            usage.textContent = fmt(t("ai.settings.storage", "Browser storage used: {used} of {quota}"), {
+                used: AI.formatBytes(caps.usage), quota: AI.formatBytes(caps.quota)
+            });
+        }
+        const clearAll = button(t("ai.settings.delete_all", "Delete all downloaded models"), "btn ghost btn-sm");
+        clearAll.addEventListener("click", async () => {
+            await AI.deleteAllDownloaded();
+            await AI.idbClear("summaries");
+            toast(t("ai.settings.deleted_all", "All AI models removed from this device"), "success");
+            mountSettingsPanel(container);
+        });
+        footer.append(usage, clearAll);
+        container.appendChild(footer);
+
+        const cpuRow = document.createElement("label");
+        cpuRow.className = "ai-muted ai-cpu-toggle";
+        const cpuBox = document.createElement("input");
+        cpuBox.type = "checkbox";
+        cpuBox.checked = AI.isCpuForced();
+        cpuBox.addEventListener("change", async () => {
+            await AI.setCpuForced(cpuBox.checked);
+            mountSettingsPanel(container);
+        });
+        cpuRow.append(cpuBox, document.createTextNode(" " + t("ai.settings.force_cpu", "Troubleshooting: don't use the GPU (only the Lite model can run on the CPU, slowly)")));
+        container.appendChild(cpuRow);
+    }
+
+    // External AI API key configuration section
+    const providers = AI.EXTERNAL_PROVIDERS || [];
+    const extSection = document.createElement("div");
+    extSection.className = "ai-external-card";
+    const listId = "ai-external-model-suggestions";
+    extSection.innerHTML = `
+        <div class="ai-external-head">
+            <div>
+                <strong><span class="material-symbols-outlined">key</span> ${esc(t("ai.external.title", "External AI API Key"))}</strong>
+                <p class="notice mt-4" style="margin-bottom: 0;">${esc(t("ai.external.intro", "Optional: connect your own API key (OpenAI, Claude, Gemini, OpenRouter, Groq, or custom) to use cloud models instead of or alongside local models."))}</p>
+            </div>
+            ${externalConfig.configured ? `<span class="ai-cap ai-cap-supported">${esc(t("ai.external.configured", "Configured"))}</span>` : ""}
+        </div>
+        <div class="ai-external-grid">
+            <div class="field">
+                <label for="ai-ext-provider">${esc(t("ai.external.provider", "Provider"))}</label>
+                <select id="ai-ext-provider">
+                    ${providers.map((p) => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join("")}
+                </select>
+            </div>
+            <div class="field">
+                <label for="ai-ext-model">${esc(t("ai.external.model", "Model"))}</label>
+                <input id="ai-ext-model" type="text" list="${listId}" autocomplete="off" placeholder="gemini-4-hydrogen" />
+                <datalist id="${listId}"></datalist>
+            </div>
+            <div class="field">
+                <label for="ai-ext-apikey">${esc(t("ai.external.api_key", "API Key"))}</label>
+                <input id="ai-ext-apikey" type="password" autocomplete="off" placeholder="${esc(externalConfig.configured && externalConfig.keyHint ? fmt(t("ai.external.key_placeholder_saved", "Saved ({hint}) — leave blank to keep"), { hint: externalConfig.keyHint }) : t("ai.external.key_placeholder", "Paste your API key"))}" />
+            </div>
+            <div class="field">
+                <label for="ai-ext-baseurl">${esc(t("ai.external.base_url", "API Base URL"))}</label>
+                <input id="ai-ext-baseurl" type="url" autocomplete="off" placeholder="https://generativelanguage.googleapis.com/v1beta" />
+            </div>
+        </div>
+        <p class="notice ai-warn mt-6" style="margin-bottom: 0;">${esc(t("ai.external.tested_disclaimer", "Note: Google Gemini is currently the only external AI API key that has been tested. Other providers are experimental and untested."))}</p>
+        <p class="ai-muted mt-6" style="margin-bottom: 0;">${esc(t("ai.external.privacy", "Your key is encrypted on the server for your account only. When External AI API is selected, prompts and relevant scouting data are sent to that provider via the server."))}</p>
+        <div class="ai-external-actions">
+            <button type="button" class="btn btn-sm" id="ai-ext-save">${esc(t("ai.external.save", "Save API Key"))}</button>
+            <button type="button" class="btn ghost btn-sm" id="ai-ext-test">${esc(t("ai.external.test", "Test Connection"))}</button>
+            ${externalConfig.configured ? `<button type="button" class="btn ghost btn-sm" id="ai-ext-remove">${esc(t("ai.external.remove", "Remove"))}</button>` : ""}
+            <span class="ai-external-status ai-muted" id="ai-ext-status"></span>
+        </div>
+    `;
+    container.appendChild(extSection);
+
+    const providerEl = extSection.querySelector("#ai-ext-provider");
+    const modelEl = extSection.querySelector("#ai-ext-model");
+    const datalistEl = extSection.querySelector(`#${listId}`);
+    const keyEl = extSection.querySelector("#ai-ext-apikey");
+    const baseUrlEl = extSection.querySelector("#ai-ext-baseurl");
+    const saveBtn = extSection.querySelector("#ai-ext-save");
+    const testBtn = extSection.querySelector("#ai-ext-test");
+    const removeBtn = extSection.querySelector("#ai-ext-remove");
+    const statusEl = extSection.querySelector("#ai-ext-status");
+
+    const findProvider = (id) => providers.find((p) => p.id === id) || providers[0];
+    const syncProviderDefaults = (prevId, nextId) => {
+        const prev = findProvider(prevId);
+        const next = findProvider(nextId);
+        if (!next) return;
+        if (!baseUrlEl.value.trim() || (prev && baseUrlEl.value.trim() === prev.defaultBaseUrl)) {
+            baseUrlEl.value = next.defaultBaseUrl;
+        }
+        if (!modelEl.value.trim() || (prev && modelEl.value.trim() === prev.defaultModel)) {
+            modelEl.value = next.defaultModel;
+        }
+        modelEl.placeholder = next.defaultModel || "model-name";
+        baseUrlEl.placeholder = next.defaultBaseUrl || "https://api.example.com/v1";
+        datalistEl.innerHTML = (next.models || []).map((m) => `<option value="${esc(m)}"></option>`).join("");
+    };
+
+    const initialProvider = externalConfig.provider || "gemini";
+    providerEl.value = initialProvider;
+    const initialSpec = findProvider(initialProvider);
+    modelEl.value = externalConfig.model || (initialSpec && initialSpec.defaultModel) || "";
+    baseUrlEl.value = externalConfig.baseUrl || (initialSpec && initialSpec.defaultBaseUrl) || "";
+    datalistEl.innerHTML = ((initialSpec && initialSpec.models) || []).map((m) => `<option value="${esc(m)}"></option>`).join("");
+
+    let lastProvider = initialProvider;
+    providerEl.addEventListener("change", () => {
+        syncProviderDefaults(lastProvider, providerEl.value);
+        lastProvider = providerEl.value;
+    });
+
+    saveBtn.addEventListener("click", async () => {
+        saveBtn.disabled = true;
+        statusEl.className = "ai-external-status ai-muted";
+        statusEl.textContent = t("ai.external.saving", "Saving...");
+        try {
+            await AI.saveExternalConfig({
+                provider: providerEl.value,
+                baseUrl: baseUrlEl.value.trim(),
+                model: modelEl.value.trim(),
+                apiKey: keyEl.value.trim() || null
+            });
+            AI.setSelectedTierId(AI.EXTERNAL_TIER_ID);
+            toast(t("ai.external.saved", "External AI API configuration saved"), "success");
+            await mountSettingsPanel(container);
+        } catch (err) {
+            statusEl.className = "ai-external-status ai-warn";
+            statusEl.textContent = err.message || "Failed to save";
+        } finally {
+            saveBtn.disabled = false;
+        }
+    });
+
+    testBtn.addEventListener("click", async () => {
+        testBtn.disabled = true;
+        statusEl.className = "ai-external-status ai-muted";
+        statusEl.textContent = t("ai.external.testing", "Testing connection...");
+        try {
+            const res = await AI.testExternalConfig({
+                provider: providerEl.value,
+                baseUrl: baseUrlEl.value.trim(),
+                model: modelEl.value.trim(),
+                apiKey: keyEl.value.trim() || null
+            });
+            if (res.ok) {
+                statusEl.className = "ai-external-status ai-cap-supported";
+                statusEl.textContent = fmt(t("ai.external.test_ok", "Connected ({ms} ms)"), { ms: res.latencyMs ?? 0 });
+            } else {
+                statusEl.className = "ai-external-status ai-warn";
+                statusEl.textContent = res.error || t("ai.external.test_failed", "Connection failed");
+            }
+        } catch (err) {
+            statusEl.className = "ai-external-status ai-warn";
+            statusEl.textContent = err.message || t("ai.external.test_failed", "Connection failed");
+        } finally {
+            testBtn.disabled = false;
+        }
+    });
+
+    if (removeBtn) {
+        removeBtn.addEventListener("click", async () => {
+            if (!confirm(t("ai.external.confirm_remove", "Remove your saved External AI API key?"))) return;
+            await AI.deleteExternalConfig();
+            toast(t("ai.external.removed", "External AI API key removed"), "success");
+            await mountSettingsPanel(container);
         });
     }
-    const clearAll = button(t("ai.settings.delete_all", "Delete all downloaded models"), "btn ghost btn-sm");
-    clearAll.addEventListener("click", async () => {
-        await AI.deleteAllDownloaded();
-        await AI.idbClear("summaries");
-        toast(t("ai.settings.deleted_all", "All AI models removed from this device"), "success");
-        mountSettingsPanel(container);
-    });
-    footer.append(usage, clearAll);
-    container.appendChild(footer);
-
-    const cpuRow = document.createElement("label");
-    cpuRow.className = "ai-muted ai-cpu-toggle";
-    const cpuBox = document.createElement("input");
-    cpuBox.type = "checkbox";
-    cpuBox.checked = AI.isCpuForced();
-    cpuBox.addEventListener("change", async () => {
-        await AI.setCpuForced(cpuBox.checked);
-        mountSettingsPanel(container);
-    });
-    cpuRow.append(cpuBox, document.createTextNode(" " + t("ai.settings.force_cpu", "Troubleshooting: don't use the GPU (only the Lite model can run on the CPU, slowly)")));
-    container.appendChild(cpuRow);
 }
 
 // ------------------------------------------------------------------ superadmin: server-side model installer

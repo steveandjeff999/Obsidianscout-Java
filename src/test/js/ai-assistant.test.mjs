@@ -695,6 +695,15 @@ test("tier routing strategy: Lite uses rule router while Gemma tiers use large c
         assert.ok(AI.TIER_ORDER.includes(q4));
     }
     assert.deepEqual(AI.TIER_ORDER, ["lite", "gemma4e2b", "gemma4e2bq4", "gemma4e4b", "gemma4e4bq4"]);
+
+    const extProfile = AI.tierProfile("external");
+    assert.equal(extProfile.toolMode, "model");
+    assert.equal(extProfile.toolFormat, "json");
+    assert.ok(extProfile.contextChars >= 30000, "external tier has large context budget");
+
+    const extAssessment = AI.assessTier({ id: "external", isExternal: true }, { webgpu: false });
+    assert.equal(extAssessment.status, "supported");
+    assert.equal(extAssessment.backend, "external");
     for (const g of [gemma2b, gemma4b]) {
         assert.equal(g.toolMode, "model", "Gemma tiers pick tools with the model");
         assert.equal(g.toolFormat, "gemma", "Gemma tiers use native function calling");

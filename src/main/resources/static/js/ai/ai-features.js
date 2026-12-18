@@ -247,7 +247,7 @@ export async function mountSummaryCard(container, { teamNumber, eventKey }) {
     function showResult(result) {
         body.innerHTML = UI.renderMarkdown(result.text);
         foot.innerHTML = "";
-        foot.appendChild(UI.aiBadge());
+        foot.appendChild(UI.aiBadge(result.tier));
         const meta = document.createElement("span");
         meta.className = "ai-muted";
         meta.textContent = " " + fmt(t("ai.summary.meta", "From {n} notes · {date}"), {

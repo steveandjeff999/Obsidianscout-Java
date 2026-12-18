@@ -1099,3 +1099,16 @@ object SeasonRollovers : UUIDTable("season_rollovers") {
         index("ix_season_rollovers_team", false, teamNumber, program)
     }
 }
+
+/** Per-user encrypted External AI API configuration (OpenAI, Anthropic, Gemini, etc.). */
+object UserExternalAiConfigs : Table("user_external_ai_configs") {
+    val userId = javaUUID("user_id").references(Users.id, onDelete = ReferenceOption.CASCADE)
+    val provider = varchar("provider", 32).default("openai")
+    val baseUrl = varchar("base_url", 512).default("")
+    val model = varchar("model", 128).default("")
+    val apiKeyEnc = text("api_key_enc").default("")
+    val keyHint = varchar("key_hint", 32).default("")
+    val updatedAt = timestamp("updated_at")
+
+    override val primaryKey = PrimaryKey(userId)
+}

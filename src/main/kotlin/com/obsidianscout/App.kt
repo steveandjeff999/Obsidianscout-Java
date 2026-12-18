@@ -200,8 +200,8 @@ fun main(args: Array<String>) {
             connectionGroupSize = 4
             workerGroupSize = 32
             callGroupSize = 64
-            requestReadTimeoutSeconds = 60
-            responseWriteTimeoutSeconds = 60
+            requestReadTimeoutSeconds = 180
+            responseWriteTimeoutSeconds = 180
         },
         module = { module(appConfig) }
     ).start(wait = true)
@@ -263,7 +263,11 @@ fun Application.module(appConfig: AppConfig) {
     install(Compression) {
         // Local AI model weights are already-quantized binaries: gzipping them wastes CPU and breaks Range requests.
         // The OCR language file (#65) is already gzipped.
-        condition { !request.path().startsWith("/models/") && !request.path().startsWith("/vendor/tesseract/lang/") }
+        condition {
+            !request.path().startsWith("/models/") &&
+                !request.path().startsWith("/vendor/tesseract/lang/") &&
+                request.path() != "/api/local-ai/external/chat"
+        }
         gzip {
             priority = 1.0
             minimumSize(256)

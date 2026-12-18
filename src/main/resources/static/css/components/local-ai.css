@@ -164,6 +164,57 @@ body.theme-dark .ai-thought-content {
     margin-top: 12px;
 }
 
+.ai-settings-section-title {
+    margin-top: 12px;
+    margin-bottom: 4px;
+    font-size: 14px;
+}
+
+.ai-external-card {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+}
+
+.ai-external-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.ai-external-head strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+}
+
+.ai-external-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.ai-external-grid .field {
+    margin: 0;
+}
+
+.ai-external-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.ai-external-status {
+    font-size: 13px;
+}
+
 /* Notes summary card */
 .ai-summary-card {
     border: 1px solid var(--border);
