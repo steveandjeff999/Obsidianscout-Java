@@ -523,6 +523,20 @@ object ChatService {
             updatedAt = row[ChatMessages.updatedAt]?.toString(),
             program = row[ChatMessages.program]
         )
+    }.also { dto ->
+        runCatching {
+            com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                triggerType = "chat_message",
+                teamNumber = dto.teamNumber,
+                program = dto.program,
+                reason = "Chat message from ${dto.username} in #${dto.groupName}: ${dto.content.take(160)}",
+                context = mapOf(
+                    "channel" to dto.groupName,
+                    "sender" to dto.username,
+                    "message" to dto.content.take(240)
+                )
+            )
+        }
     }
 
     fun editMessage(id: String, userId: String, teamNumber: Int, newContent: String, program: String = "FRC"): ChatMessageDto? = transaction {

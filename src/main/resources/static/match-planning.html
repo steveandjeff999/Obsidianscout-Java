@@ -1259,6 +1259,15 @@
                     <div class="table-scroll"><table class="table" id="mp-defense-table"></table></div>
                 </div>
 
+                <!-- Written plan (saved with the drawings; the assistant can draft it for review) -->
+                <div class="card hidden" id="mp-notes-card" style="margin-bottom: 16px;">
+                    <label for="mp-plan-notes" style="display:flex; align-items:center; gap:6px; font-weight:600; font-size:15px; margin-bottom:6px;">
+                        <span class="material-symbols-outlined" aria-hidden="true">edit_note</span> <span data-i18n="match_plan.notes_label">Written plan</span>
+                    </label>
+                    <textarea id="mp-plan-notes" class="input" rows="4" maxlength="4000" style="width:100%; resize:vertical; font-family:inherit;"
+                        data-i18n-placeholder="match_plan.notes_placeholder" placeholder="Roles, auto paths, defense targets, endgame. Everyone planning this match sees it."></textarea>
+                </div>
+
                 <!-- Field & Strategy Workspace Card -->
                 <div class="field-workspace-card" id="field-card">
                     <!-- Selector Pill / Drawing Toolbar Above Field -->

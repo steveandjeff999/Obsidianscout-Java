@@ -122,6 +122,26 @@ data class ExternalAiConfigUpdateRequest(
 )
 
 @Serializable
+data class TeamAgentSettingsResponse(
+    val configured: Boolean = false,
+    val provider: String = ExternalAiProvider.GEMINI.id,
+    val baseUrl: String = ExternalAiProvider.GEMINI.defaultBaseUrl,
+    val model: String = ExternalAiProvider.GEMINI.defaultModel,
+    val keyHint: String = "",
+    val automationDigestEnabled: Boolean = false
+)
+
+@Serializable
+data class TeamAgentSettingsUpdateRequest(
+    val provider: String = ExternalAiProvider.GEMINI.id,
+    val baseUrl: String? = null,
+    val model: String = ExternalAiProvider.GEMINI.defaultModel,
+    val apiKey: String? = null,
+    val clearApiKey: Boolean = false,
+    val automationDigestEnabled: Boolean = false
+)
+
+@Serializable
 data class ExternalAiTestRequest(
     val provider: String? = null,
     val baseUrl: String? = null,
@@ -232,6 +252,9 @@ object ExternalAiService {
         if (model.length > MAX_MODEL_LEN) {
             throw IllegalArgumentException("Model name is too long (max $MAX_MODEL_LEN characters).")
         }
+        if (model.contains("..") || !Regex("^[A-Za-z0-9._:/-]+$").matches(model)) {
+            throw IllegalArgumentException("Model name contains invalid characters.")
+        }
         return model
     }
 
@@ -319,7 +342,7 @@ object ExternalAiService {
         }
     }
 
-    private fun loadResolvedConfig(userId: UUID): ResolvedExternalAiConfig {
+    internal fun loadResolvedConfig(userId: UUID): ResolvedExternalAiConfig {
         val row = transaction {
             UserExternalAiConfigs.selectAll()
                 .where { UserExternalAiConfigs.userId eq userId }
@@ -340,6 +363,64 @@ object ExternalAiService {
         val baseUrl = row[UserExternalAiConfigs.baseUrl].ifBlank { provider.defaultBaseUrl }
         val model = row[UserExternalAiConfigs.model].ifBlank { provider.defaultModel }
         return ResolvedExternalAiConfig(provider, baseUrl, model, apiKey)
+    }
+
+    internal fun loadTeamFallbackConfig(teamNumber: Int, program: String): ResolvedExternalAiConfig? {
+        if (teamNumber <= 0) return null
+        val s = com.obsidianscout.integrations.SettingsService.getSettings(teamNumber, program)
+        if (s.teamAiApiKeyEnc.isBlank()) return null
+        val provider = ExternalAiProvider.fromId(s.teamAiProvider) ?: ExternalAiProvider.GEMINI
+        val apiKey = runCatching { decryptKey(s.teamAiApiKeyEnc) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val baseUrl = s.teamAiBaseUrl.ifBlank { provider.defaultBaseUrl }
+        val model = s.teamAiModel.ifBlank { provider.defaultModel }
+        return ResolvedExternalAiConfig(provider, baseUrl, model, apiKey)
+    }
+
+    internal fun loadResolvedConfigWithTeamFallback(userId: UUID, teamNumber: Int, program: String): ResolvedExternalAiConfig {
+        return runCatching { loadResolvedConfig(userId) }.getOrElse { userErr ->
+            loadTeamFallbackConfig(teamNumber, program) ?: throw userErr
+        }
+    }
+
+    fun getTeamAgentSettings(teamNumber: Int, program: String): TeamAgentSettingsResponse {
+        val s = com.obsidianscout.integrations.SettingsService.getSettings(teamNumber, program)
+        val provider = ExternalAiProvider.fromId(s.teamAiProvider) ?: ExternalAiProvider.GEMINI
+        return TeamAgentSettingsResponse(
+            configured = s.teamAiApiKeyEnc.isNotBlank(),
+            provider = provider.id,
+            baseUrl = s.teamAiBaseUrl.ifBlank { provider.defaultBaseUrl },
+            model = s.teamAiModel.ifBlank { provider.defaultModel },
+            keyHint = s.teamAiKeyHint,
+            automationDigestEnabled = s.automationDigestEnabled
+        )
+    }
+
+    fun updateTeamAgentSettings(teamNumber: Int, program: String, req: TeamAgentSettingsUpdateRequest): TeamAgentSettingsResponse {
+        val provider = ExternalAiProvider.fromId(req.provider) ?: throw IllegalArgumentException("Unsupported AI provider.")
+        val baseUrl = validateBaseUrl(provider, req.baseUrl)
+        val model = validateModel(req.model)
+        val rawKey = req.apiKey?.trim().orEmpty()
+        if (rawKey.isNotBlank() && rawKey.length < 6) {
+            throw IllegalArgumentException("API key looks too short.")
+        }
+        val newEnc = if (rawKey.isNotBlank()) encryptKey(rawKey) else null
+        val newHint = if (rawKey.isNotBlank()) maskApiKey(rawKey) else null
+        com.obsidianscout.integrations.SettingsService.updateTeamAgentSettings(teamNumber, program) { cur ->
+            val (enc, hint) = when {
+                req.clearApiKey -> "" to ""
+                newEnc != null && newHint != null -> newEnc to newHint
+                else -> cur.teamAiApiKeyEnc to cur.teamAiKeyHint
+            }
+            cur.copy(
+                teamAiProvider = provider.id,
+                teamAiBaseUrl = baseUrl,
+                teamAiModel = model,
+                teamAiApiKeyEnc = enc,
+                teamAiKeyHint = hint,
+                automationDigestEnabled = req.automationDigestEnabled
+            )
+        }
+        return getTeamAgentSettings(teamNumber, program)
     }
 
     fun testConfig(
@@ -588,7 +669,7 @@ object ExternalAiService {
         }
     }
 
-    private fun openAiHeaders(config: ResolvedExternalAiConfig): Map<String, String> {
+    internal fun openAiHeaders(config: ResolvedExternalAiConfig): Map<String, String> {
         val headers = linkedMapOf(
             "Content-Type" to "application/json",
             "Authorization" to "Bearer ${config.apiKey}"
@@ -599,18 +680,19 @@ object ExternalAiService {
         return headers
     }
 
-    private fun anthropicHeaders(config: ResolvedExternalAiConfig): Map<String, String> = mapOf(
+    internal fun anthropicHeaders(config: ResolvedExternalAiConfig): Map<String, String> = mapOf(
         "Content-Type" to "application/json",
         "x-api-key" to config.apiKey,
         "anthropic-version" to ANTHROPIC_VERSION
     )
 
-    private fun geminiHeaders(config: ResolvedExternalAiConfig): Map<String, String> = mapOf(
+    internal fun geminiHeaders(config: ResolvedExternalAiConfig): Map<String, String> = mapOf(
         "Content-Type" to "application/json",
         "x-goog-api-key" to config.apiKey
     )
 
-    private fun executePost(url: String, jsonBody: String, headers: Map<String, String>, timeoutSeconds: Long = 180): HttpResponse<java.io.InputStream> {
+    internal fun executePost(url: String, jsonBody: String, headers: Map<String, String>, timeoutSeconds: Long = 180): HttpResponse<java.io.InputStream> {
+        validateExternalApiBaseUrl(raw = url, defaultUrl = url, resolveDns = true)
         val builder = HttpRequest.newBuilder()
             .uri(URI.create(url))
             .timeout(Duration.ofSeconds(timeoutSeconds))
@@ -751,8 +833,8 @@ object ExternalAiService {
         val m = model.lowercase().removePrefix("models/")
         return when {
             m.startsWith("gemma") || m.startsWith("gemini-1") || m.startsWith("gemini-2.0") -> null
-            m.startsWith("gemini-2.5") -> buildJsonObject { put("thinkingBudget", if (m.contains("pro")) 128 else 0) }
-            else -> buildJsonObject { put("thinkingLevel", "low") }
+            m.startsWith("gemini-2.5") -> buildJsonObject { put("thinkingBudget", if (m.contains("pro")) 2048 else 1024) }
+            else -> buildJsonObject { put("thinkingLevel", "medium") }
         }
     }
 
@@ -847,7 +929,7 @@ object ExternalAiService {
 
     internal fun parseGeminiSseDelta(payload: String): String? = parseGeminiSseEvent(payload).delta
 
-    private fun extractUpstreamError(status: Int, body: String): String {
+    internal fun extractUpstreamError(status: Int, body: String): String {
         val parsed = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
         val msg = parsed?.let { root ->
             (root["error"] as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull

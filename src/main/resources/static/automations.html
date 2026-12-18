@@ -1,0 +1,202 @@
+<!doctype html>
+
+<html lang="en">
+
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | Agent Automations</title>
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="manifest" href="/manifest.json" />
+</head>
+
+<body data-page="automations">
+    <script>
+        document.addEventListener("submit", function(e) { e.preventDefault(); }, true);
+    </script>
+    <script src="/js/boot-theme.js"></script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div class="card">
+                <div class="auto-header">
+                    <div>
+                        <h1 data-i18n="agent.auto.title">Agent Automations</h1>
+                        <p class="notice" data-i18n="agent.auto.notice">Background agent rules that run automatically on a schedule or when live event updates happen. Choose whether changes wait in Assistant Reviews or apply autonomously.</p>
+                    </div>
+                    <div class="auto-header-actions">
+                        <button type="button" class="btn" id="auto-new-btn">
+                            <span class="agent-ms" aria-hidden="true">add</span>
+                            <span data-i18n="agent.auto.new">New Automation</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="assistant-agent-links">
+                    <a class="btn ghost btn-sm" href="/assistant"><span class="agent-ms" aria-hidden="true">forum</span> <span data-i18n="agent.link.assistant">Open the assistant</span></a>
+                    <a class="btn ghost btn-sm" href="/agent-review"><span class="agent-ms" aria-hidden="true">fact_check</span> <span data-i18n="agent.link.reviews">Assistant Reviews</span></a>
+                    <a class="btn ghost btn-sm" href="/assistant-features"><span class="agent-ms" aria-hidden="true">auto_awesome</span> <span data-i18n="agent.link.features">What the assistant can do</span></a>
+                    <a class="btn ghost btn-sm" href="/admin-settings#integrations"><span class="agent-ms" aria-hidden="true">tune</span> <span>Team AI &amp; Digest Settings</span></a>
+                </div>
+
+                <div class="auto-templates" id="auto-templates">
+                    <div class="auto-templates-label" data-i18n="agent.auto.templates">Quick-start templates</div>
+                    <div class="auto-templates-grid" id="auto-templates-grid"></div>
+                </div>
+
+                <div class="agent-tabs" role="tablist" aria-label="Automations filter">
+                    <button type="button" class="agent-tab" role="tab" data-filter="all" aria-selected="true" data-i18n="agent.auto.filter.all">All</button>
+                    <button type="button" class="agent-tab" role="tab" data-filter="active" aria-selected="false" data-i18n="agent.auto.filter.active">Active</button>
+                    <button type="button" class="agent-tab" role="tab" data-filter="paused" aria-selected="false" data-i18n="agent.auto.filter.paused">Paused</button>
+                </div>
+
+                <div class="auto-list" id="auto-list"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Create / Edit Modal -->
+    <div class="auto-modal hidden" id="auto-editor-modal" role="dialog" aria-modal="true" aria-labelledby="auto-modal-title">
+        <div class="auto-modal-backdrop" data-close="editor"></div>
+        <div class="auto-modal-card card">
+            <div class="auto-modal-head">
+                <h2 id="auto-modal-title" data-i18n="agent.auto.modal.create">Create Automation</h2>
+                <button type="button" class="btn ghost btn-sm" data-close="editor" aria-label="Close"><span class="agent-ms" aria-hidden="true">close</span></button>
+            </div>
+            <div class="auto-form">
+                <div class="field">
+                    <label for="auto-name" data-i18n="agent.auto.field.name">Name</label>
+                    <input type="text" id="auto-name" maxlength="140" placeholder="Assign scouts to new matches" />
+                </div>
+                <div class="field">
+                    <label for="auto-instruction" data-i18n="agent.auto.field.instruction">Agent Instruction</label>
+                    <textarea id="auto-instruction" rows="4" maxlength="4000" placeholder="When new matches are added, assign available scouts evenly to all unassigned seats."></textarea>
+                </div>
+                <div class="auto-form-row">
+                    <div class="field">
+                        <label for="auto-trigger" data-i18n="agent.auto.field.trigger">Trigger</label>
+                        <select id="auto-trigger">
+                            <optgroup label="Matches &amp; Events">
+                                <option value="new_matches" data-i18n="agent.auto.trigger.new_matches">When new matches are added</option>
+                                <option value="match_completed" data-i18n="agent.auto.trigger.match_completed">When a match finishes</option>
+                                <option value="our_match_upcoming">Before our match starts</option>
+                                <option value="event_changed">When active event changes</option>
+                            </optgroup>
+                            <optgroup label="Scouting &amp; Data Quality">
+                                <option value="scouting_submitted" data-i18n="agent.auto.trigger.scouting_submitted">When scouting data is submitted</option>
+                                <option value="pit_submitted">When pit scouting is submitted</option>
+                                <option value="discrepancy_detected">When double-scout discrepancy is detected</option>
+                            </optgroup>
+                            <optgroup label="Operations &amp; Pit Hardware">
+                                <option value="assignment_changed">When assignments change</option>
+                                <option value="battery_updated">When battery tracker changes</option>
+                                <option value="checklist_updated">When drive-team checklist changes</option>
+                                <option value="device_low_battery">When a device is low battery or backed up</option>
+                            </optgroup>
+                            <optgroup label="Strategy &amp; Alliance Selection">
+                                <option value="picklist_updated">When pick list or alliance selection updates</option>
+                                <option value="match_plan_updated">When a match plan is updated</option>
+                            </optgroup>
+                            <optgroup label="Team, Chat &amp; Agent">
+                                <option value="chat_message">When a team chat message is sent</option>
+                                <option value="user_joined">When a new user joins the team</option>
+                                <option value="proposal_decided">When a proposal is approved or rejected</option>
+                            </optgroup>
+                            <optgroup label="Schedule &amp; Manual">
+                                <option value="schedule" data-i18n="agent.auto.trigger.schedule">On a schedule</option>
+                                <option value="manual" data-i18n="agent.auto.trigger.manual">Manual run only</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="field hidden" id="auto-sched-mode-wrap">
+                        <label for="auto-sched-mode">Schedule mode</label>
+                        <select id="auto-sched-mode">
+                            <option value="interval">Every X minutes</option>
+                            <option value="daily_utc">Specific time(s) (UTC)</option>
+                        </select>
+                    </div>
+                    <div class="field" id="auto-interval-wrap">
+                        <label for="auto-interval" data-i18n="agent.auto.field.interval">Every (minutes)</label>
+                        <input type="number" id="auto-interval" min="5" max="10080" value="60" />
+                    </div>
+                    <div class="field hidden" id="auto-times-wrap">
+                        <label for="auto-times-utc">UTC time(s) (24h, comma-separated)</label>
+                        <input type="text" id="auto-times-utc" placeholder="13:00, 22:30" />
+                    </div>
+                    <div class="field hidden" id="auto-lead-wrap">
+                        <label for="auto-lead">Minutes before match</label>
+                        <input type="number" id="auto-lead" min="2" max="120" value="15" />
+                    </div>
+                    <div class="field" id="auto-cooldown-wrap">
+                        <label for="auto-cooldown" data-i18n="agent.auto.field.cooldown">Cooldown (minutes)</label>
+                        <input type="number" id="auto-cooldown" min="0" max="1440" value="2" />
+                    </div>
+                    <div class="field">
+                        <label for="auto-event" data-i18n="agent.auto.field.event">Event key (optional)</label>
+                        <input type="text" id="auto-event" maxlength="64" placeholder="Blank = current active event" />
+                    </div>
+                    <div class="field" id="auto-filter-wrap">
+                        <label for="auto-filter">Keyword filter (optional)</label>
+                        <input type="text" id="auto-filter" maxlength="120" placeholder="e.g. @zachary, 5454, approved" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label data-i18n="agent.auto.field.mode">Execution Mode</label>
+                    <div class="auto-mode-cards">
+                        <label class="auto-mode-card">
+                            <input type="radio" name="auto-mode" value="approval" checked />
+                            <div>
+                                <div class="auto-mode-title"><span class="agent-ms" aria-hidden="true">fact_check</span> <span data-i18n="agent.auto.mode.approval">Requires approval</span></div>
+                                <div class="auto-mode-desc" data-i18n="agent.auto.mode.approval_desc">Submits drafted changes to Assistant Reviews so a person approves before anything changes.</div>
+                            </div>
+                        </label>
+                        <label class="auto-mode-card" id="auto-mode-autonomous-card">
+                            <input type="radio" name="auto-mode" value="autonomous" />
+                            <div>
+                                <div class="auto-mode-title"><span class="agent-ms" aria-hidden="true">bolt</span> <span data-i18n="agent.auto.mode.autonomous">Fully autonomous</span></div>
+                                <div class="auto-mode-desc" data-i18n="agent.auto.mode.autonomous_desc">Applies drafted changes immediately without waiting for manual approval (Analytics &amp; Admin only).</div>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="field hidden" id="auto-cap-wrap">
+                        <label for="auto-cap">Max autonomous actions / hour</label>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <input type="number" id="auto-cap" min="0" max="1000" value="10" placeholder="0 = No limit" style="flex:1;" />
+                            <label style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;cursor:pointer;">
+                                <input type="checkbox" id="auto-cap-unlimited" />
+                                <span>No limit</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="auto-form-error hidden" id="auto-form-error"></div>
+                <div class="auto-modal-foot">
+                    <button type="button" class="btn ghost" data-close="editor" data-i18n="common.cancel">Cancel</button>
+                    <button type="button" class="btn" id="auto-save-btn" data-i18n="common.save">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Run History Modal -->
+    <div class="auto-modal hidden" id="auto-history-modal" role="dialog" aria-modal="true" aria-labelledby="auto-history-title">
+        <div class="auto-modal-backdrop" data-close="history"></div>
+        <div class="auto-modal-card card">
+            <div class="auto-modal-head">
+                <h2 id="auto-history-title" data-i18n="agent.auto.history.title">Run History</h2>
+                <button type="button" class="btn ghost btn-sm" data-close="history" aria-label="Close"><span class="agent-ms" aria-hidden="true">close</span></button>
+            </div>
+            <div class="auto-runs-list" id="auto-runs-list"></div>
+        </div>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script type="module" src="/js/automations.js"></script>
+</body>
+
+</html>

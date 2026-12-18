@@ -26,6 +26,9 @@ export const ROLE_HIERARCHY = ["SUPERADMIN", "ADMIN", "ANALYTICS", "CUSTOM", "SC
 /** Pages gated by a server feature flag (#84, config/FeatureFlags.kt). */
 export const PAGE_FEATURE_FLAGS = {
     "assistant": "local_ai",
+    "agent-review": "agent_proposals",
+    "automations": "agent_proposals",
+    "assistant-features": "agent_proposals",
     "my-stats": "my_stats",
     "chat": "team_chat",
     "alliances": "scouting_alliances",
@@ -250,7 +253,7 @@ export async function requireAuth() {
     if (currentPage && settings && PAGE_LIST_ROLES.includes(me.role)) {
         const allowedPages = allowedPagesForRole(me.role, settings);
         if (allowedPages && Array.isArray(allowedPages)) {
-            const bypassPages = ["settings", "controller-settings", "login", "index", "dashboard", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats"];
+            const bypassPages = ["settings", "controller-settings", "login", "index", "dashboard", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats", "agent-review", "automations", "assistant-features"];
             if (isAdmin(me.role) || isSuperAdmin(me.role)) {
                 bypassPages.push("assignments");
             }

@@ -36,7 +36,21 @@ const PARAM_TYPES = {
     order: { type: "string", enum: ["desc", "asc"] }, match: STR, query: STR, title: STR, markdown: STR, expression: STR, topic: STR,
     chart: BOOL, document: BOOL, unplayed_only: BOOL,
     chart_type: { type: "string", enum: ["bar", "line"] },
-    type: STR, order_by: { type: "string", enum: ["team_number", "rank", "epa", "xp"] }
+    type: STR, order_by: { type: "string", enum: ["team_number", "rank", "epa", "xp"] },
+    // Action tools (tools-actions.js): the code resolves names and matches, so these stay loose.
+    fill_matches: STR, scouts: STR_LIST, max_in_a_row: INT, reason: STR,
+    add: { type: "array", items: { type: "object" } }, reassign: { type: "array", items: { type: "object" } }, remove: { type: "array", items: { type: "object" } }, edit: { type: "array", items: { type: "object" } },
+    ranking: TEAM_LIST, dnp_add: TEAM_LIST, dnp_remove: TEAM_LIST, reasons: { type: "object" },
+    // tools-agent.js
+    max_difference: INT, split_into: INT, replace: BOOL, top: INT, next_matches: INT, days: INT, max_length: INT, source: STR,
+    shifts: { type: "array", items: { type: "object" } }, groups: { type: "array", items: { type: "object" } }, plans: { type: "array", items: { type: "object" } },
+    items: { type: "array", items: { type: "object" } }, pins: { type: "array", items: { type: "object" } }, comments: { type: "array", items: { type: "object" } },
+    decisions: { type: "array", items: { type: "object" } }, fixes: { type: "array", items: { type: "object" } }, charts: { type: "array", items: { type: "object" } },
+    unpin: STR_LIST, roles: STR_LIST, people: STR_LIST,
+    match_notes: STR, body: STR, channel: STR, message: STR, link: STR, who: STR, note: STR, details: STR, data: STR, text: STR, mode: STR, field: STR, event: STR, notes: STR,
+    calculations: { type: "array", items: { type: "object" } },
+    start_path: STR, path: STR, target: STR, clear: BOOL, value: STR, question: STR, options: STR_LIST,
+    pinned: BOOL, all_events: BOOL, shared: BOOL, from_qualitative: BOOL, dismissible: BOOL, show_on_login: BOOL
 };
 
 /** Tool-specific overrides of PARAM_TYPES. */
@@ -44,7 +58,13 @@ const OVERRIDES = {
     consistency: { order: { type: "string", enum: ["most", "least"] } },
     recent_form: { order: { type: "string", enum: ["hot", "cold"] } },
     make_chart: { type: { type: "string", enum: ["bar", "stackedBar", "line", "scatter", "radar", "box", "pie"] } },
-    create_artifact: { type: { type: "string", enum: ["strategy", "worksheet", "dossier", "report"] } }
+    create_artifact: { type: { type: "string", enum: ["strategy", "worksheet", "dossier", "report"] } },
+    propose_assignments: { add: { type: "array", items: { type: "object" } }, type: STR },
+    propose_checklist: { items: { type: "array", items: { type: "object" } }, edit: { type: "array", items: { type: "object" } }, remove: { type: "array", items: { type: "object" } } },
+    propose_do_not_pick: { add: TEAM_LIST, remove: TEAM_LIST },
+    propose_banner: { type: { type: "string", enum: ["info", "warning", "success", "danger"] } },
+    propose_schedule_import: { mode: { type: "string", enum: ["merge", "replace"] } },
+    propose_share_link: { data: { type: "string", enum: ["match_data", "pit_data", "qual_data"] }, who: { type: "string", enum: ["team", "alliance", "public"] } }
 };
 
 /** Arguments a tool cannot do without. Tools that default sensibly (our team, all teams, the next match) need none. */
@@ -117,19 +137,43 @@ const typeOk = (schema, v) => {
     }
 };
 
-const RANGE = /^\s*(?:qm|q|match)?\s*(\d{1,3})\s*(?:-|to|–)\s*(?:qm|q|match)?\s*(\d{1,3})\s*$/i;
+const RANGE = /^\s*(?:qm|q|quals?|matches?)?\s*(\d{1,3})\s*(?:-|to|–)\s*(?:qm|q|quals?|matches?)?\s*(\d{1,3})\s*$/i;
+const isPlayedMatch = (m) => (m.redScore !== null && m.redScore !== undefined && m.redScore >= 0) || !!m.assumedPlayed;
 
-/** Every match a "matches" entry refers to ("12", "QM 12", "10-20"). Empty when none exist. */
+/** Every match a "matches" entry refers to ("12", "QM 12", "10-20", "all", "remaining", "quals"). Empty when none exist. */
 export function resolveMatchRefs(ctx, refs) {
     const out = [];
+    const matches = Array.isArray(ctx && ctx.matches) ? ctx.matches : [];
     (Array.isArray(refs) ? refs : [refs]).forEach((ref) => {
-        const range = RANGE.exec(String(ref));
-        if (range) {
-            const [a, b] = [Number(range[1]), Number(range[2])].sort((x, y) => x - y);
-            ctx.matches.filter((m) => m.compLevel === "qm" && m.matchNumber >= a && m.matchNumber <= b).forEach((m) => out.push(m));
+        const s = String(ref || "").trim();
+        if (!s) return;
+        if (/^(?:all|all\s+matches|every|everything|event|whole\s+event|full\s+schedule)$/i.test(s)) {
+            matches.forEach((m) => out.push(m));
             return;
         }
-        const m = Data.findMatch(ctx, ref);
+        if (/^(?:remaining|upcoming|unplayed|left|rest|all\s+(?:remaining|upcoming|unplayed)(?:\s+matches)?)$/i.test(s)) {
+            matches.filter((m) => !isPlayedMatch(m)).forEach((m) => out.push(m));
+            return;
+        }
+        if (/^(?:quals?|qualifications?|all\s+quals?|qm)$/i.test(s)) {
+            matches.filter((m) => m.compLevel === "qm").forEach((m) => out.push(m));
+            return;
+        }
+        if (/^(?:(?:remaining|upcoming|unplayed)\s+quals?)$/i.test(s)) {
+            matches.filter((m) => m.compLevel === "qm" && !isPlayedMatch(m)).forEach((m) => out.push(m));
+            return;
+        }
+        if (/^(?:playoffs?|elims?|eliminations?)$/i.test(s)) {
+            matches.filter((m) => m.compLevel !== "qm").forEach((m) => out.push(m));
+            return;
+        }
+        const range = RANGE.exec(s);
+        if (range) {
+            const [a, b] = [Number(range[1]), Number(range[2])].sort((x, y) => x - y);
+            matches.filter((m) => m.compLevel === "qm" && m.matchNumber >= a && m.matchNumber <= b).forEach((m) => out.push(m));
+            return;
+        }
+        const m = Data.findMatch(ctx, s);
         if (m) out.push(m);
     });
     return Array.from(new Set(out));
@@ -191,8 +235,9 @@ export function validateCall(ctx, name, args, { unknownTeams = [] } = {}) {
     if (unknownTeams.length) {
         errors.push(`Team${unknownTeams.length > 1 ? "s" : ""} ${unknownTeams.join(", ")} ${unknownTeams.length > 1 ? "are" : "is"} not at this event. Teams here: ${teamOptions(ctx)}.`);
     }
+    const hasTeam = (n) => (ctx.stats && ctx.stats.has(n)) || (ctx.teams && ctx.teams.has(n));
     TEAM_PARAMS.forEach((key) => {
-        if (key === "team" && out.team !== undefined && !ctx.stats.has(out.team)) {
+        if (key === "team" && out.team !== undefined && !hasTeam(out.team)) {
             errors.push(`Team ${out.team} is not at this event. Teams here: ${teamOptions(ctx)}.`);
         }
     });

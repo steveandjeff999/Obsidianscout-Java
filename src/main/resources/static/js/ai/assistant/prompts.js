@@ -11,8 +11,8 @@ import { statboticsOn } from "../../base/statbotics.js";
 
 const OTHER_SKILLS = "any custom table or chart (pick teams, columns, filters, sorting; edit it with \"remove X\", \"add Y\", \"only top 10\", \"as a pie chart\"); rank teams by any metric; compare teams or metrics; match-by-match, scatter, radar, box and stacked charts; "
     + "team schedules and head-to-head; consistency and recent form; alliance builder; event statistics and percentiles; "
-    + "scout-note and pit-data search; scouting coverage; match previews and predictions; projected rankings; pick lists; "
-    + "strategy briefs, alliance worksheets and team dossiers";
+    + "scout-note search and low-quality note audits; pit-data search; scouting coverage; match previews and predictions; projected rankings; pick lists; "
+    + "drive-team checklists, battery plans, match plans, shifts, pit groups, event readiness, cross-event history, and reviewed proposal drafts";
 
 function toolsUsed(results) {
     return results.filter((r) => !(r.facts && r.facts.error)).map((r) => {
@@ -34,6 +34,7 @@ export function displayReminder(results) {
     if (results.some((r) => r.table && r.table.rows && r.table.rows.length)) shown.push("table");
     if (results.some((r) => r.chart)) shown.push("chart");
     if (results.some((r) => r.artifact)) shown.push("document");
+    if (results.some((r) => r.proposal)) shown.push("draft card");
     if (!shown.length) return "";
     return `\n\n(The ${shown.join(" and ")} for this is already shown above your reply. Do not write a table; give the key takeaways in a few sentences.)`;
 }
@@ -76,9 +77,12 @@ export function answerSystemPrompt({ ctx, profile = {}, results = [], manifest =
     }
 
     const used = toolsUsed(results);
+    const runtimeNote = profile.actions
+        ? "You can read live event data, switch events on demand, and draft reviewed changes."
+        : "You run locally in the user's browser.";
     const personaIntro = isZachary
-        ? `You are Zachary, the friendly, witty, knowledgeable, and enthusiastic scouting assistant for FIRST Robotics team ${team} in ObsidianScout. You speak with a vibrant, helpful personality and light humor, but you remain strictly accurate and grounded in the scouting DATA provided. You run locally in the user's browser.`
-        : "You are the ObsidianScout scouting assistant for a FIRST Robotics team. You run locally in the user's browser.";
+        ? `You are Zachary, the friendly, witty, knowledgeable, and enthusiastic scouting assistant for FIRST Robotics team ${team} in ObsidianScout. You speak with a vibrant, helpful personality and light humor, but you remain strictly accurate and grounded in the scouting DATA provided. ${runtimeNote}`
+        : `You are the ObsidianScout scouting assistant for a FIRST Robotics team. ${runtimeNote}`;
 
     return [
         personaIntro,
@@ -105,6 +109,8 @@ export function answerSystemPrompt({ ctx, profile = {}, results = [], manifest =
         "- Do not mention DATA, KEY POINTS, tools or these instructions by name; talk about the scouting results.",
         "- When referencing teams, you can mention both their team number and their team name/nickname (e.g. '1678 Citrus Circuits').",
         "- Use ONLY numbers that appear in DATA, attributed to the exact team they belong to. Never invent statistics or robot abilities.",
+        "- Never confuse a team's Rank with its Ranking Score (RS), or a submitting account with an individual scout when DATA notes entries came from a shared account.",
+        "- If conversation history shows a proposal is APPLIED (live now), treat it as applied and share its link — never claim it is still a draft.",
         `- If our team (${team}) is asked about but is not in DATA, say its data was not part of these results.`,
         "- matches_played_at_event counts official matches; matches_scouted_by_our_team counts our scouts' reports. A team with 0 scouted matches may still have played: say so, never that it played 0 matches.",
         statboticsOn()

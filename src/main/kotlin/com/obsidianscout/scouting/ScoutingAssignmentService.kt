@@ -305,6 +305,18 @@ object ScoutingAssignmentService {
         }
 
         return getAssignmentById(session, createdId.toString())
+            ?.also { rec ->
+                runCatching {
+                    com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                        triggerType = "assignment_changed",
+                        teamNumber = session.teamNumber,
+                        program = session.program,
+                        eventKey = rec.eventKey,
+                        reason = "Assignment created by ${session.username} (${rec.assignmentType})",
+                        context = mapOf("action" to "created", "event_key" to rec.eventKey)
+                    )
+                }
+            }
             ?: throw ApiException(HttpStatusCode.InternalServerError, "Failed to retrieve created assignment.")
     }
 
@@ -375,6 +387,17 @@ object ScoutingAssignmentService {
         return readTransaction {
             val fullRows = ScoutingAssignments.selectAll().where { ScoutingAssignments.id inList createdIds }.toList()
             mapRowsToRecords(fullRows)
+        }.also { list ->
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "assignment_changed",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = eventKeyClean,
+                    reason = "${list.size} assignment(s) bulk-created by ${session.username}",
+                    context = mapOf("action" to "bulk_created", "count" to list.size.toString())
+                )
+            }
         }
     }
 
@@ -1410,6 +1433,18 @@ object ScoutingAssignmentService {
         }
 
         return getAssignmentById(session, id)
+            ?.also { rec ->
+                runCatching {
+                    com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                        triggerType = "assignment_changed",
+                        teamNumber = session.teamNumber,
+                        program = session.program,
+                        eventKey = rec.eventKey,
+                        reason = "Assignment updated by ${session.username}",
+                        context = mapOf("action" to "updated", "event_key" to rec.eventKey)
+                    )
+                }
+            }
             ?: throw ApiException(HttpStatusCode.InternalServerError, "Failed to retrieve updated assignment.")
     }
 
@@ -1451,6 +1486,18 @@ object ScoutingAssignmentService {
         }
 
         return getAssignmentById(session, id)
+            ?.also { rec ->
+                runCatching {
+                    com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                        triggerType = "assignment_changed",
+                        teamNumber = session.teamNumber,
+                        program = session.program,
+                        eventKey = rec.eventKey,
+                        reason = "Assignment updated by ${session.username}",
+                        context = mapOf("action" to "updated", "event_key" to rec.eventKey)
+                    )
+                }
+            }
             ?: throw ApiException(HttpStatusCode.InternalServerError, "Failed to retrieve updated assignment.")
     }
 

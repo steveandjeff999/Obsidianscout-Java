@@ -271,3 +271,17 @@ test("a stalled save is reported as a network error, not a plain failure", async
         globalThis.fetch = realFetch;
     }
 });
+
+test("all-events and non-active-event list reads bypass entry store while online", async () => {
+    localStorage.clear();
+    localStorage.setItem("cache:/api/auth/me", JSON.stringify({ user: { teamNumber: 5454, program: "FRC", role: "SUPERADMIN" } }));
+    localStorage.setItem("cache:/api/settings", JSON.stringify({ settings: { year: 2026, eventCode: "hop", eventKey: "2026hop" } }));
+    netQuality.setLowBandwidthMode("on");
+    try {
+        assert.equal(await entryStore.serveFromEntryStore("/api/qual-scouting?includePrescout=true"), undefined);
+        assert.equal(await entryStore.serveFromEntryStore("/api/qual-scouting?includePrescout=true&eventKey=2026cttd"), undefined);
+    } finally {
+        localStorage.clear();
+        netQuality.setLowBandwidthMode("auto");
+    }
+});

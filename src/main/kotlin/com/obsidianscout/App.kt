@@ -76,7 +76,7 @@ private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.Ap
 
 /** Security headers for pages and assets; API JSON responses leave them out (see the send pipeline in [module]). */
 private val documentHeaders = listOf(
-    "X-Frame-Options" to "DENY",
+    "X-Frame-Options" to "SAMEORIGIN",
     "X-XSS-Protection" to "1; mode=block",
     // Rendered pages set their own policy with their inline scripts' hashes (see respondStaticHtml); this covers the rest.
     "Content-Security-Policy" to com.obsidianscout.security.ContentSecurityPolicy.DEFAULT,
@@ -858,6 +858,7 @@ fun Application.module(appConfig: AppConfig) {
                 com.obsidianscout.integrations.EventCatalogService.start()
                 com.obsidianscout.scouting.DeduplicationScheduler.start()
                 com.obsidianscout.scouting.ScoutingReminderScheduler.start()
+                com.obsidianscout.ai.agent.AgentAutomationScheduler.start()
                 com.obsidianscout.widgets.WidgetPushService.start()
                 com.obsidianscout.auth.SessionCleanupScheduler.start()
                 com.obsidianscout.auth.LoginRateLimiter.startCleanupJob()
@@ -913,6 +914,7 @@ fun Application.module(appConfig: AppConfig) {
         GistUpdateService.stop()
         com.obsidianscout.scouting.DeduplicationScheduler.stop()
         com.obsidianscout.scouting.ScoutingReminderScheduler.stop()
+        com.obsidianscout.ai.agent.AgentAutomationScheduler.stop()
         com.obsidianscout.widgets.WidgetPushService.stop()
         com.obsidianscout.admin.CloudflaredService.stopTunnel()
         com.obsidianscout.ai.LocalAiModelService.cancelAll()

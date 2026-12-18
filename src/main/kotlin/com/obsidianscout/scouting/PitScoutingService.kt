@@ -343,6 +343,16 @@ object PitScoutingService {
         }.also {
             entriesChanged(session)
             com.obsidianscout.cache.RedisCache.bumpEventVersion(it.eventKey)
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "pit_submitted",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = it.eventKey,
+                    reason = "Pit scouting submitted for team ${it.targetTeamNumber ?: "?"}",
+                    context = mapOf("target_team" to (it.targetTeamNumber?.toString() ?: ""))
+                )
+            }
         }
     }
 

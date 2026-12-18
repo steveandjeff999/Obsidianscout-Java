@@ -123,6 +123,17 @@ object MatchPlanningService {
             }
 
             MatchPlanUpdateResponse(updatedAt = now.toEpochMilli())
+        }.also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "match_plan_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = request.eventKey,
+                    reason = "Match plan updated for ${request.matchKey} by ${session.username}",
+                    context = mapOf("match_key" to request.matchKey, "actor" to session.username)
+                )
+            }
         }
     }
 }

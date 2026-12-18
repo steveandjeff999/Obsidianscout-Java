@@ -95,6 +95,7 @@ object FeatureFlags {
     const val USER_DATA_EXPORT = "user_data_export"
     const val WIDGETS = "widgets"
     const val STATBOTICS = "statbotics"
+    const val AGENT_PROPOSALS = "agent_proposals"
 
     val STATES = setOf("off", "teams", "percent", "on")
     private const val CACHE_MS = 30_000L
@@ -127,6 +128,11 @@ object FeatureFlags {
             STATBOTICS,
             "Statbotics integration: EPA in predictions, rankings and validation, season EPA on team profiles, and Compare Events for FRC. Off while the Statbotics API is unavailable; a team's saved EPA switch is kept and applies again when this is on.",
             "off", "integrations"
+        ),
+        KnownFlag(
+            AGENT_PROPOSALS,
+            "Assistant agent: drafts changes (assignments, pick list) as proposals that a person reviews before they apply, plus the Assistant Reviews and Assistant Features pages.",
+            "on", "ai"
         )
     )
 

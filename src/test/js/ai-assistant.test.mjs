@@ -155,6 +155,449 @@ test("every tool runs on real-shaped data and has a brief", async () => {
     }
 });
 
+test("drafting tools: offered only to External API users whose role can make the change", () => {
+    const external = { actions: true, calculate: true };
+    const local = { calculate: true };
+    const kinds = (assign, picks) => ({ agent: { kinds: [{ id: "assignments", canDraft: assign }, { id: "picklist.rank", canDraft: picks }] } });
+    const has = (list, name) => list.includes(name);
+    assert.ok(!has(Tools.allowedTools(kinds(true, true), local), "propose_assignments"), "never on on-device models");
+    assert.ok(has(Tools.allowedTools(kinds(true, false), external), "propose_assignments"));
+    assert.ok(!has(Tools.allowedTools(kinds(true, false), external), "propose_pick_list"), "role cannot change the pick list");
+    assert.ok(!has(Tools.allowedTools(kinds(false, false), external), "list_scouts"));
+    assert.ok(!has(Tools.allowedTools({}, external), "propose_assignments"), "no kinds loaded = no drafting");
+    assert.ok(has(Tools.allowedTools({}, external), "team_overview"));
+});
+
+test("propose_assignments fills open seats evenly and sends a draft", async () => {
+    const members = ["Alex Kim", "Sam Lee", "Jo Park", "Ria Das", "Max Cho", "Eli Ross"].map((name, i) => ({ id: `u${i + 1}`, name, role: "SCOUT" }));
+    const sent = [];
+    const saved = window.Obsidianscout.request;
+    window.Obsidianscout.request = async (p, opts) => {
+        if (p === "/api/agent/members") return members;
+        if (p.startsWith("/api/assignments?")) return [{ id: "a1", assignedUserId: "u1", assignmentType: "MATCH", matchKey: `${EVENT}_qm15`, targetTeamNumber: Number(matches[14].redTeams[0].slice(3)), status: "PENDING" }];
+        if (p === "/api/agent/proposals" && opts && opts.method === "POST") {
+            sent.push(opts.json);
+            return { id: "p1", title: "Assignments", status: "draft", preview: { summary: "adds", counts: { added: opts.json.payload.add.length }, warnings: [] } };
+        }
+        return saved(p, opts);
+    };
+    try {
+        const c = { ...ctx, agent: {} };
+        const played = await Tools.TOOLS.propose_assignments.run(c, { fill_matches: "10-14" });
+        assert.ok(played.facts.error, "played matches are skipped, so nothing to draft");
+
+        const r = await Tools.TOOLS.propose_assignments.run(c, { fill_matches: "15-16", max_in_a_row: 2, reason: "cover 15 and 16" });
+        assert.ok(!r.facts.error, r.facts.error);
+        assert.equal(sent.length, 1);
+        const { kind, payload, submit } = sent[0];
+        assert.equal(kind, "assignments");
+        assert.equal(submit, false, "always a draft first");
+        assert.equal(payload.add.length, 11, "12 seats minus the one already filled");
+        const per = {};
+        payload.add.forEach((a) => { per[a.assignedUserId] = (per[a.assignedUserId] || 0) + 1; });
+        assert.ok(Math.max(...Object.values(per)) - Math.min(...Object.values(per)) <= 1, "work is spread evenly");
+        const seats = new Set(payload.add.map((a) => `${a.matchKey}|${a.assignedUserId}`));
+        assert.equal(seats.size, payload.add.length, "no one watches two robots in one match");
+        assert.ok(!payload.add.some((a) => a.assignedUserId === "u1" && a.matchKey === `${EVENT}_qm15`), "Alex already has a robot in Q15");
+
+        const short = await Tools.TOOLS.propose_assignments.run(c, { fill_matches: "15-16", scouts: ["Alex", "Sam", "Jo"] });
+        assert.ok(short.facts.notes.some((n) => /left without a scout/.test(n)), "says when there are not enough scouts");
+        assert.ok(r.proposal && r.proposal.id === "p1");
+
+        const cover = await Tools.TOOLS.propose_assignments.run(c, { reassign: [{ from: "alex", to: "Sam" }] });
+        assert.ok(!cover.facts.error, cover.facts.error);
+        assert.deepEqual(sent[2].payload.change, [{ assignmentId: "a1", assignedUserId: "u2" }]);
+
+        const unknown = await Tools.TOOLS.propose_assignments.run(c, { add: [{ scout: "Nobody", match: "16", team: 1 }] });
+        assert.match(unknown.facts.error, /no scout called "Nobody"/);
+    } finally {
+        window.Obsidianscout.request = saved;
+    }
+});
+
+test("agent-to-tool communication: natural match refs, 300-row cap, arg coercion and prompt docs", async () => {
+    const Actions = await import(pathToFileURL(path.join(staticJs, "ai/assistant/tools-actions.js")).href);
+    const ToolCalls = await import(pathToFileURL(path.join(staticJs, "ai/assistant/tool-calls.js")).href);
+
+    // 1. resolveMatchRefs understands natural schedule keywords and "quals X-Y".
+    assert.equal(Actions.resolveMatchRefs(ctx, "all").length, ctx.matches.length);
+    assert.equal(Actions.resolveMatchRefs(ctx, "remaining").length, ctx.matches.filter((m) => !Actions.isPlayed(m)).length);
+    assert.equal(Actions.resolveMatchRefs(ctx, "quals").length, ctx.matches.filter((m) => m.compLevel === "qm").length);
+    assert.equal(Actions.resolveMatchRefs(ctx, "quals 10-12").length, 3);
+
+    // 2. propose_assignments({ fill_matches: "all" }) succeeds and caps at <= 300 ops on a 60-match schedule.
+    const bigMatches = Array.from({ length: 60 }, (_, idx) => ({
+        matchKey: `${EVENT}_qm${idx + 1}`, compLevel: "qm", matchNumber: idx + 1,
+        redTeams: [`frc${TEAMS[0]}`, `frc${TEAMS[1]}`, `frc${TEAMS[2]}`],
+        blueTeams: [`frc${TEAMS[3]}`, `frc${TEAMS[4]}`, `frc${TEAMS[5]}`],
+        redScore: null, blueScore: null
+    }));
+    const bigCtx = { ...ctx, matches: bigMatches, agent: {} };
+    const members = ["Alex", "Sam", "Jo", "Ria", "Max", "Eli"].map((name, i) => ({ id: `u${i + 1}`, name, role: "SCOUT" }));
+    const sent = [];
+    const saved = window.Obsidianscout.request;
+    window.Obsidianscout.request = async (p, opts) => {
+        if (p === "/api/agent/members") return members;
+        if (p.startsWith("/api/assignments?")) return [];
+        if (p === "/api/agent/proposals" && opts && opts.method === "POST") {
+            sent.push(opts.json);
+            return { id: "p_cap", title: "Assignments", status: "draft", preview: { summary: "adds", counts: { added: opts.json.payload.add.length }, warnings: [] } };
+        }
+        return saved(p, opts);
+    };
+    try {
+        const res = await Tools.TOOLS.propose_assignments.run(bigCtx, { fill_matches: "all", max_in_a_row: 60, reason: "Cover all matches" });
+        assert.ok(!res.facts.error, res.facts.error);
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0].payload.add.length, 300);
+        assert.ok(res.facts.notes.some((n) => /300-assignment draft limit/.test(n)), "explains the 300-op cap and continuation");
+    } finally {
+        window.Obsidianscout.request = saved;
+    }
+
+    // 3. coerceArgsDetailed handles stringified lists/numbers/booleans and pre-event teams (in ctx.teams with empty stats).
+    const coerced = ToolCalls.coerceArgsDetailed(ctx, {
+        scouts: "Alex, Sam",
+        fill_matches: ["15-16", "17"],
+        max_in_a_row: "4",
+        pinned: "true"
+    });
+    assert.deepEqual(coerced.args.scouts, ["Alex", "Sam"]);
+    assert.equal(coerced.args.fill_matches, "15-16, 17");
+    assert.equal(coerced.args.max_in_a_row, 4);
+    assert.equal(coerced.args.pinned, true);
+
+    const preEventCtx = { ...ctx, stats: new Map(), teams: new Map([[TEAMS[0], { teamNumber: TEAMS[0] }]]) };
+    const preCoerced = ToolCalls.coerceArgsDetailed(preEventCtx, { team: String(TEAMS[0]) });
+    assert.equal(preCoerced.args.team, TEAMS[0]);
+    assert.equal(preCoerced.unknownTeams.length, 0);
+
+    // 4. routerSystemPrompt (non-compact JSON mode) includes param descriptions, schedule info, and agent rules.
+    const prompt = ToolCalls.routerSystemPrompt(ctx, ["propose_assignments", "list_scouts"], 25, {
+        compact: false,
+        question: "assign scouts to all matches",
+        native: false,
+        limit: 10
+    });
+    assert.match(prompt, /Schedule: 20 matches/);
+    assert.match(prompt, /args: fill_matches:/);
+    assert.match(prompt, /DRAFTING \/ AGENT TOOLS:/);
+});
+
+test("phase 2-7 tools: gating, read tools and draft payloads", async () => {
+    const external = { actions: true, calculate: true };
+    const local = { calculate: true };
+    const kinds = (ids) => ({ agent: { kinds: ids.map((id) => ({ id, canDraft: true })) } });
+
+    // Gating: drafting tools require External API + matching canDraft kind; read tools work on any tier.
+    const extMatchOnly = Tools.allowedTools(kinds(["match_plan.notes"]), external);
+    assert.ok(extMatchOnly.includes("propose_match_plan"));
+    assert.ok(!extMatchOnly.includes("propose_entry_fixes"));
+    assert.ok(!extMatchOnly.includes("propose_event_post"));
+    assert.ok(extMatchOnly.includes("data_outliers"));
+    assert.ok(extMatchOnly.includes("morning_brief"));
+    const localAllowed = Tools.allowedTools(kinds(["match_plan.notes", "event_info.post"]), local);
+    assert.ok(!localAllowed.includes("propose_match_plan"), "never on local models");
+    assert.ok(localAllowed.includes("pit_gaps"));
+    assert.ok(localAllowed.includes("event_retrospective"));
+
+    // Read tools run cleanly on the synthetic event.
+    const cRead = { ...ctx, ourTeam: Array.from(ctx.stats.keys())[0] };
+    for (const [name, args] of [
+        ["data_outliers", {}],
+        ["pit_gaps", {}],
+        ["pick_scenarios", { n: 3 }],
+        ["morning_brief", { matches: 2 }],
+        ["event_retrospective", {}]
+    ]) {
+        const r = await Tools.TOOLS[name].run(cRead, args, {});
+        assert.ok(r && r.facts, `${name} returns facts`);
+        assert.ok(!r.facts.error, `${name} unexpected error: ${r.facts.error}`);
+    }
+
+    // Drafting tools build the expected server payloads.
+    const sent = [];
+    const members = ["Alex Kim", "Sam Lee"].map((name, i) => ({ id: `u${i + 1}`, name, role: "SCOUT" }));
+    const saved = window.Obsidianscout.request;
+    window.Obsidianscout.request = async (p, opts) => {
+        if (p === "/api/agent/members") return members;
+        if (p === "/api/agent/proposals" && opts && opts.method === "POST") {
+            sent.push(opts.json);
+            return { id: `p${sent.length}`, title: opts.json.kind, status: "draft", preview: { summary: "ok", counts: { added: 1 }, warnings: [] } };
+        }
+        return saved(p, opts);
+    };
+    try {
+        const c = { ...ctx, ourTeam: Number(matches[14].redTeams[0].slice(3)), agent: {} };
+        const plan = await Tools.TOOLS.propose_match_plan.run(c, { plans: [{ match: "next", notes: "## Roles\n- Cycle fast." }], reason: "Next match" });
+        assert.ok(!plan.facts.error, plan.facts.error);
+        assert.equal(sent[0].kind, "match_plan.notes");
+        assert.equal(sent[0].payload.plans.length, 1);
+
+        const post = await Tools.TOOLS.propose_event_post.run(c, { title: "Lunch", body: "12:30", pinned: true, reason: "Schedule" });
+        assert.ok(!post.facts.error, post.facts.error);
+        assert.equal(sent[1].kind, "event_info.post");
+        assert.equal(sent[1].payload.pinned, true);
+
+        const push = await Tools.TOOLS.propose_notification.run(c, { title: "Stands", message: "Playoffs soon", roles: ["SCOUT"], people: ["Alex"], reason: "Heads up" });
+        assert.ok(!push.facts.error, push.facts.error);
+        assert.equal(sent[2].kind, "notify.push");
+        assert.deepEqual(sent[2].payload.roles, ["SCOUT"]);
+        assert.deepEqual(sent[2].payload.userIds, ["u1"]);
+
+        // propose_pick_comments({ from_qualitative: true }) summarizes qualitative notes for all teams at once.
+        const qualDraft = await Tools.TOOLS.propose_pick_comments.run(c, { from_qualitative: true, reason: "Summarize qualitative notes" });
+        assert.ok(!qualDraft.facts.error, qualDraft.facts.error);
+        assert.equal(sent[3].kind, "picklist.comments");
+        assert.equal(sent[3].payload.comments.length, TEAMS.length);
+        assert.ok(sent[3].payload.comments.every((x) => x.kind === "note" && x.body.includes("qual report")));
+    } finally {
+        window.Obsidianscout.request = saved;
+    }
+});
+
+test("proposal follow-up regeneration and inline reviseProposal", async () => {
+    const AI = (await import(pathToFileURL(path.join(staticJs, "ai/local-ai.js")).href)).default;
+    const realGenerate = AI.generate;
+    const realTierProfile = AI.tierProfile;
+    const savedReq = window.Obsidianscout.request;
+    const members = [
+        { id: "u1", name: "Scout One", role: "SCOUT" },
+        { id: "u2", name: "Seth Herod", role: "ADMIN" }
+    ];
+    const created = [];
+    const updated = [];
+    window.Obsidianscout.request = async (p, opts) => {
+        if (p === "/api/agent/members") return members;
+        if (p === "/api/agent/proposals" && opts && opts.method === "POST") {
+            created.push(opts.json);
+            return {
+                id: `p_rev_${created.length}`,
+                kind: opts.json.kind,
+                title: "Notification: Keep Up the Great Work!",
+                status: "draft",
+                payload: opts.json.payload,
+                preview: { summary: "Sends notification", counts: { added: 2 }, warnings: [] }
+            };
+        }
+        if (p.startsWith("/api/agent/proposals/") && opts && opts.method === "PUT") {
+            updated.push({ path: p, json: opts.json });
+            return {
+                id: "p_old_draft",
+                kind: "notify.push",
+                title: "Notification: Great Job & Lunch Time!",
+                status: "draft",
+                payload: opts.json.payload,
+                preview: { summary: "Sends notification", counts: { added: 2 }, warnings: [] }
+            };
+        }
+        return savedReq(p, opts);
+    };
+
+    const promptsSeen = [];
+    let script = [];
+    AI.tierProfile = () => ({ ...realTierProfile("external"), toolMode: "model", toolFormat: "json", actions: true, routerToolCount: 4, maxRouterSteps: 4, maxToolCalls: 10 });
+    AI.generate = async (messages) => {
+        promptsSeen.push(messages);
+        return script.length ? script.shift() : JSON.stringify({ calls: [] });
+    };
+
+    const notifCall = JSON.stringify({
+        calls: [{
+            tool: "propose_notification",
+            args: {
+                title: "Great Job & Lunch Time!",
+                message: "You are all doing a great job! Also, lunch is ready!",
+                roles: ["SCOUT"],
+                people: ["Seth Herod"],
+                reason: "Added lunch update and Seth Herod."
+            }
+        }]
+    });
+
+    try {
+        const c = {
+            ...ctx,
+            agent: {
+                kinds: [{ id: "notify.push", canDraft: true }, { id: "assignments", canDraft: true }],
+                mode: true
+            }
+        };
+        const rejectedProposal = {
+            id: "p_rej",
+            kind: "notify.push",
+            title: "Notification to 1: Keep Up the Great Work!",
+            status: "rejected",
+            reviewNote: "Also send to Seth Herod",
+            payload: { title: "Keep Up the Great Work!", body: "Keep scouting!", roles: ["SCOUT"], userIds: [] }
+        };
+        const history = [
+            { role: "user", content: "remind all scouts to keep scouting" },
+            { role: "assistant", content: "Drafted.", display: [{ tool: "propose_notification", proposal: rejectedProposal }] },
+            { role: "user", content: "please review the rejected request" },
+            { role: "assistant", content: "Would you like me to update the draft to include Seth Herod?" }
+        ];
+
+        // 1. Natural follow-up ("yes please") on a rejected proposal creates a fresh draft via POST.
+        script = [notifCall];
+        const r1 = await Tools.answerQuestion({ question: "yes please", history, ctx: c, tier: "external", routeOnly: true });
+        const userMsg1 = promptsSeen[0][promptsSeen[0].length - 1].content;
+        assert.match(promptsSeen[0][0].content, /propose_notification/);
+        assert.match(userMsg1, /Also send to Seth Herod/);
+        assert.equal(r1.results.length, 1);
+        assert.equal(r1.results[0].tool, "propose_notification");
+        assert.deepEqual(created[0].payload.userIds, ["u2"]);
+
+        // 2. Explicit inline reviseProposal on an open draft updates it in place via PUT.
+        const openDraft = { ...rejectedProposal, id: "p_old_draft", status: "draft", reviewNote: null };
+        script = [notifCall];
+        const r2 = await Tools.answerQuestion({
+            question: 'Revise "Notification": Also send to Seth Herod',
+            history: [],
+            ctx: c,
+            tier: "external",
+            routeOnly: true,
+            reviseProposal: { proposal: openDraft, tool: "propose_notification", instructions: "Also send to Seth Herod" }
+        });
+        const userMsg2 = promptsSeen[2][promptsSeen[2].length - 1].content;
+        assert.match(userMsg2, /INLINE REVISION REQUEST/);
+        assert.match(userMsg2, /update this existing draft in place/);
+        assert.equal(r2.results[0].updatedId, "p_old_draft");
+        assert.equal(updated.length, 1);
+        assert.ok(updated[0].path.endsWith("/p_old_draft"));
+
+        // 3. Natural follow-up edit ("make it also say...") where model first returns {"calls":[]} gets nudged and updates via PUT.
+        const openHistory = [
+            { role: "user", content: "send all scouts a notification" },
+            { role: "assistant", content: "Drafted.", display: [{ tool: "propose_notification", proposal: openDraft }] }
+        ];
+        script = [JSON.stringify({ calls: [] }), notifCall];
+        const r3 = await Tools.answerQuestion({
+            question: "make it also say that lunch is ready and include seth herod",
+            history: openHistory,
+            ctx: c,
+            tier: "external",
+            routeOnly: true
+        });
+        assert.equal(r3.results.length, 1);
+        assert.equal(r3.results[0].updatedId, "p_old_draft");
+        assert.equal(updated.length, 2);
+    } finally {
+        AI.generate = realGenerate;
+        AI.tierProfile = realTierProfile;
+        window.Obsidianscout.request = savedReq;
+    }
+});
+
+test("loadContext fetches with noCache, matches eventKey in data/matchKey, and answerQuestion fetches missing data", async () => {
+    const AI = (await import(pathToFileURL(path.join(staticJs, "ai/local-ai.js")).href)).default;
+    const realGenerate = AI.generate;
+    const realTierProfile = AI.tierProfile;
+    const savedReq = window.Obsidianscout.request;
+    const noCacheCalls = [];
+    window.Obsidianscout.request = async (p, opts) => {
+        if (opts && opts.noCache) noCacheCalls.push(p);
+        if (p === "/api/scouting?includePrescout=true") {
+            return [
+                { id: "e-data-key", targetTeamNumber: TEAMS[0], matchNumber: 1, data: { eventKey: EVENT.toUpperCase(), auto_scored: 7 }, createdAt: "2026-10-01T00:00:00Z" },
+                { id: "e-match-key", targetTeamNumber: TEAMS[1], matchKey: `${EVENT}_qm1`, matchNumber: 1, data: { auto_scored: 9 }, createdAt: "2026-10-01T00:00:00Z" }
+            ];
+        }
+        if (p === "/api/qual-scouting?includePrescout=true") {
+            return [
+                { id: "q-match-key", targetTeamNumber: TEAMS[0], matchKey: `${EVENT.toUpperCase()}_qm1`, matchNumber: 1, data: { driver: 5, notes: "fast" }, createdAt: "2026-10-01T00:00:00Z" }
+            ];
+        }
+        return savedReq(p, opts);
+    };
+
+    try {
+        const freshCtx = await Data.loadContext({ eventKey: EVENT, force: true });
+        assert.equal(freshCtx.entries.length, 2, "matches entries via data.eventKey and matchKey");
+        assert.equal(freshCtx.qualEntries.length, 1, "matches qual entries via matchKey");
+        assert.ok(noCacheCalls.some((p) => p.startsWith("/api/scouting")), "requests live scouting without stale cache");
+        assert.ok(noCacheCalls.some((p) => p.startsWith("/api/qual-scouting")), "requests live qual-scouting without stale cache");
+
+        // When model returns {"calls":[]} on "what about xp?", it gets nudged once and runs xp_data.
+        let calls = 0;
+        AI.tierProfile = () => ({ ...realTierProfile("external"), toolMode: "model", toolFormat: "json", routerToolCount: 8, maxRouterSteps: 3, maxToolCalls: 10 });
+        AI.generate = async () => {
+            calls++;
+            if (calls === 1) return JSON.stringify({ calls: [] });
+            if (calls === 2) return JSON.stringify({ calls: [{ tool: "xp_data", args: { n: 10 } }] });
+            return JSON.stringify({ calls: [] });
+        };
+        const r1 = await Tools.answerQuestion({ question: "what about xp?", history: [], ctx: freshCtx, tier: "external", routeOnly: true });
+        assert.equal(r1.results.length, 1);
+        assert.equal(r1.results[0].tool, "xp_data");
+
+        // Even if model still returns {"calls":[]}, ruleRoute safety net runs the tool before answering.
+        AI.generate = async () => JSON.stringify({ calls: [] });
+        const r2 = await Tools.answerQuestion({ question: "rank teams by xp", history: [], ctx: freshCtx, tier: "external", routeOnly: false });
+        assert.ok(r2.results.length >= 1 && r2.results[0].tool === "xp_data", "ruleRoute safety net fetched xP data");
+
+        // Short follow-ups ("now?", "check for it") carry previous turn's tools & topic and run qualitative tools.
+        const qualHistory = [
+            { role: "user", content: `summarize qualitative scouting notes for ${TEAMS[0]}` },
+            { role: "assistant", content: "No qualitative data yet.", display: [{ tool: "summarize_notes" }] }
+        ];
+        const promptsSeen = [];
+        let qCalls = 0;
+        AI.generate = async (messages) => {
+            promptsSeen.push(messages);
+            qCalls++;
+            if (qCalls === 1) return JSON.stringify({ calls: [] });
+            if (qCalls === 2) return JSON.stringify({ calls: [{ tool: "summarize_notes", args: { team: TEAMS[0] } }] });
+            return JSON.stringify({ calls: [] });
+        };
+        const r3 = await Tools.answerQuestion({ question: "now?", history: qualHistory, ctx: freshCtx, tier: "external", routeOnly: true });
+        assert.match(promptsSeen[0][0].content, /summarize_notes/);
+        assert.equal(r3.results.length, 1);
+        assert.equal(r3.results[0].tool, "summarize_notes");
+
+        // Even if model ignores the nudge on "check for it", prior-question ruleRoute safety net runs summarize_notes.
+        AI.generate = async () => JSON.stringify({ calls: [] });
+        const r4 = await Tools.answerQuestion({ question: "check for it", history: qualHistory, ctx: freshCtx, tier: "external", routeOnly: false });
+        assert.ok(r4.results.length >= 1 && r4.results[0].tool === "summarize_notes", "safety net re-ran summarize_notes for short follow-up");
+
+        // New read tools: get_checklist, get_battery_plan, get_match_plan, list_events, load_event.
+        const allowedAll = Object.keys(Tools.TOOLS);
+        assert.ok(Tools.selectTools("please audit our pre match checklist", allowedAll).includes("get_checklist"));
+        assert.ok(Tools.selectTools("check our data from 2026moks", allowedAll).some((n) => n === "load_event" || n === "list_events"));
+
+        window.Obsidianscout.request = async (p, opts) => {
+            if (p === "/api/match-checklist/template") return { templateJson: JSON.stringify({ lists: [{ title: "Pre-Match", items: [{ text: "Check bumpers", priority: "high" }] }] }) };
+            if (p.startsWith("/api/match-checklist/event")) return [{ matchKey: `${EVENT}_qm1`, dataJson: JSON.stringify({ notes: "Ready", checked: ["1"] }) }];
+            if (p === "/api/battery-tracker/inventory") return { dataJson: JSON.stringify({ batteries: { b1: { name: "Bat 1", retired: false } } }) };
+            if (p.startsWith("/api/battery-tracker/event")) return { dataJson: JSON.stringify({ matches: { [`${EVENT}_qm1`]: { pinned: "b1" } } }) };
+            if (p.startsWith("/api/match-planning/event")) return [{ matchKey: `${EVENT}_qm1`, planJson: JSON.stringify({ notes: "Play defense" }), updatedAt: 1 }];
+            if (p.startsWith("/api/events")) return [{ eventKey: EVENT, name: "Current Event" }, { eventKey: "2026moks", name: "Heartland Regional" }];
+            return savedReq(p, opts);
+        };
+        const chk = await Tools.TOOLS.get_checklist.run(freshCtx, {});
+        assert.equal(chk.facts.item_count, 1);
+        assert.equal(chk.table.rows[0][1], "Check bumpers");
+        const bat = await Tools.TOOLS.get_battery_plan.run(freshCtx, {});
+        assert.equal(bat.facts.pins[0].battery, "Bat 1");
+        const mp = await Tools.TOOLS.get_match_plan.run(freshCtx, {});
+        assert.equal(mp.facts.plans[0].notes, "Play defense");
+        const evList = await Tools.TOOLS.list_events.run(freshCtx, {});
+        assert.ok(evList.facts.events.some((e) => e.eventKey === "2026moks"));
+        const switchCtx = { ...freshCtx, agent: { mode: true } };
+        let switchedTo = null;
+        switchCtx.onEventChanged = (c) => { switchedTo = c.eventKey; };
+        const loaded = await Tools.TOOLS.load_event.run(switchCtx, { event: "Heartland" });
+        assert.equal(loaded.facts.eventKey, "2026moks");
+        assert.equal(switchCtx.eventKey, "2026moks");
+        assert.equal(switchedTo, "2026moks");
+    } finally {
+        Data.clearContextCache();
+        AI.generate = realGenerate;
+        AI.tierProfile = realTierProfile;
+        window.Obsidianscout.request = savedReq;
+    }
+});
+
 test("restored tools return data, not errors", async () => {
     for (const [name, args] of [["match_preview", { match: "12" }], ["pick_candidates", { n: 4 }], ["filter_teams", { conditions: [{ metric: "auto", op: ">", value: 1 }] }]]) {
         const r = await Tools.TOOLS[name].run(ctx, args, {});
@@ -1115,4 +1558,433 @@ test("scatter plots only the teams asked for, teams are never silently dropped, 
     const fixed = Tools.verifyAndCorrectAnswer(claim, res, "scatter 254 and 1678 opr vs xp", ctx).text;
     assert.ok(!/same position/.test(fixed), fixed);
     assert.match(fixed, /254 is higher on (OPR|xP)/, fixed);
+});
+
+test("checklist, shifts, pit groups, pick list, and capabilities_help parity checks", async () => {
+    const { AGENT_TOOL_KINDS } = await import(pathToFileURL(path.join(staticJs, "ai/assistant/tools-agent.js")).href);
+    assert.equal(AGENT_TOOL_KINDS.get_shifts, "assignments.shifts");
+    assert.equal(AGENT_TOOL_KINDS.get_pit_groups, "pit_groups");
+    assert.ok(Tools.TOOLS.get_shifts);
+    assert.ok(Tools.TOOLS.get_pit_groups);
+
+    const prevWindow = globalThis.window;
+    const calls = [];
+    globalThis.window = {
+        Obsidianscout: {
+            t: (_k, f) => f,
+            request: async (url, opts) => {
+                calls.push({ url, opts });
+                if (url === "/api/match-checklist/template") {
+                    return {
+                        dataJson: JSON.stringify({
+                            lists: { pre: { title: "Pre-Match", order: 0 } },
+                            fields: [{ id: "f1", section: "pre", text: "Wipe bumpers", priority: "normal" }]
+                        })
+                    };
+                }
+                if (url.startsWith("/api/match-checklist/event")) return [];
+                if (url === "/api/agent/proposals") {
+                    return { id: "p1", title: "Checklist", preview: { summary: "ok", counts: {}, warnings: [] } };
+                }
+                return {};
+            }
+        }
+    };
+    try {
+        const chk = await Tools.TOOLS.get_checklist.run(ctx, {});
+        assert.equal(chk.facts.item_count, 1);
+        assert.equal(chk.facts.lists[0].items[0].id, "f1");
+        assert.equal(chk.facts.lists[0].items[0].text, "Wipe bumpers");
+
+        await Tools.TOOLS.propose_checklist.run(ctx, {
+            edit: [{ id: "f1", old_text: "Wipe bumpers", text: "Clean bumpers", priority: "high" }],
+            remove: [{ list: "Pre-Match", text: "Old item" }],
+            reason: "Update checks"
+        });
+        const post = calls.find((c) => c.url === "/api/agent/proposals");
+        assert.equal(post.opts.json.payload.editItems[0].id, "f1");
+        assert.equal(post.opts.json.payload.editItems[0].text, "Clean bumpers");
+        assert.equal(post.opts.json.payload.removeItems[0].text, "Old item");
+
+        const preEventCtx = {
+            ...ctx,
+            stats: new Map(),
+            teams: new Map([[9991, { teamNumber: 9991 }], [9992, { teamNumber: 9992 }]])
+        };
+        await Tools.TOOLS.propose_pick_list.run(preEventCtx, { ranking: [9991, 9992], reason: "Pre-event ranking" });
+        const pickPost = calls.filter((c) => c.url === "/api/agent/proposals").pop();
+        assert.deepEqual(pickPost.opts.json.payload.ranking, [9991, 9992]);
+
+        const help = await Tools.TOOLS.capabilities_help.run(ctx, {});
+        assert.ok(help.artifact.markdown.includes("/assistant-features"));
+        assert.ok(!/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/u.test(help.artifact.markdown), "capabilities_help must not contain emoji");
+    } finally {
+        globalThis.window = prevWindow;
+    }
+});
+
+test("live transcript regression: non-scouting tools, custom analytics, banner dismissible, share link, and note search", async () => {
+    const allowed = Object.keys(Tools.TOOLS);
+    const shortlisted = Tools.selectTools("Make me a cool custom analytics page i can view", allowed, 12, ctx);
+    assert.equal(shortlisted[0], "propose_report");
+
+    assert.equal(
+        Tools.ruleRoute("search the notes for notes that are low quality and make a doc showing who made them", ctx)?.tool,
+        "audit_notes"
+    );
+    assert.equal(Tools.ruleRoute("audit the pre match checklist", ctx)?.tool, "get_checklist");
+    assert.equal(Tools.ruleRoute("how are we on batterys", ctx)?.tool, "get_battery_plan");
+    assert.equal(Tools.ruleRoute("giev me match plan notes for one of our matches", ctx)?.tool, "get_match_plan");
+
+    const note = Tools.historyDisplayNote([{
+        tool: "propose_share_link",
+        proposal: { title: "Share link: Team 5454", status: "applied", result: { link: "/shared/abc123" } }
+    }]);
+    assert.match(note, /link: \/shared\/abc123/);
+
+    const prevWindow = globalThis.window;
+    const calls = [];
+    globalThis.window = {
+        Obsidianscout: {
+            t: (_k, f) => f,
+            request: async (url, opts) => {
+                calls.push({ url, opts });
+                return { id: "b1", title: "Banner: Lunch", preview: { summary: "ok", counts: {}, warnings: [] } };
+            }
+        }
+    };
+    try {
+        await Tools.TOOLS.propose_banner.run(ctx, { message: "Lunch is ready!", type: "info", dismissible: false, show_on_login: true, reason: "Lunch" });
+        assert.equal(calls[0].opts.json.payload.isDismissible, false);
+        assert.equal(calls[0].opts.json.payload.showOnLogin, true);
+    } finally {
+        globalThis.window = prevWindow;
+    }
+
+    assert.deepEqual(Tools.ruleRoute("2026cttd has some", ctx), { tool: "load_event", args: { event: "2026cttd" } });
+    assert.equal(Tools.ruleRoute("search the notes for notes that are low quality and make a doc showing who made them", ctx)?.tool, "audit_notes");
+
+    const auditCtx = {
+        ...ctx,
+        entries: [],
+        qualEntries: [
+            { targetTeamNumber: 5454, matchNumber: 5, username: "Alex", data: { notes: "N/a" } },
+            { targetTeamNumber: 254, matchNumber: 6, username: "Alex", data: { notes: "ok" } },
+            { targetTeamNumber: 1678, matchNumber: 7, username: "Sam", data: { notes: "Strong 2-cycle auto and fast intake over the bump." } }
+        ]
+    };
+    const auditRes = await Tools.TOOLS.audit_notes.run(auditCtx, { document: true });
+    assert.equal(auditRes.facts.flagged, 2);
+    assert.equal(auditRes.facts.scouts[0].scout, "Alex");
+    assert.equal(auditRes.facts.scouts[0].low_quality_count, 2);
+    assert.ok(auditRes.artifact && auditRes.artifact.markdown.includes("Alex"));
+
+    const AI = (await import(pathToFileURL(path.join(staticJs, "ai/local-ai.js")).href)).default;
+    const realGenerate = AI.generate;
+    let genCalls = 0;
+    AI.generate = async () => {
+        genCalls++;
+        return "Applied! Here is your link: /shared/abc123";
+    };
+    try {
+        const out = await Tools.answerQuestion({
+            question: "[Proposal applied] Direct link: /shared/abc123",
+            ctx,
+            tier: { id: "gemma4e4b" },
+            noTools: true
+        });
+        assert.equal(genCalls, 1);
+        assert.equal(out.results.length, 0);
+        assert.match(out.text, /\/shared\/abc123/);
+    } finally {
+        AI.generate = realGenerate;
+    }
+});
+
+test("audit_notes attribution, scratchpad arithmetic, and External API answerSystemPrompt", async () => {
+    // 1. audit_notes prefers explicit scouter / scout-name form field over submitting account and excludes scout-name field from short-note checks.
+    const qualCtx = {
+        ...ctx,
+        entries: [],
+        qualConfig: {
+            fields: [
+                { id: "scout_name", label: "Scout Name", type: "text" },
+                { id: "notes", label: "Notes", type: "textarea" }
+            ]
+        },
+        qualEntries: [
+            { targetTeamNumber: 5454, matchNumber: 3, username: "Seth Herod", data: { scout_name: "Bob", notes: "ok" } },
+            { targetTeamNumber: 254, matchNumber: 4, username: "Seth Herod", data: { scout_name: "Alice", notes: "Very detailed autonomous and fast teleop cycling across the whole match." } },
+            { targetTeamNumber: 1678, matchNumber: 5, username: "SharedTablet", data: { notes: "Idk" } }
+        ]
+    };
+    const res = await Tools.TOOLS.audit_notes.run(qualCtx, { document: true });
+    assert.equal(res.facts.flagged, 2);
+    assert.ok(res.facts.scouts.some((s) => s.scout === "Bob" && s.low_quality_count === 1), "Bob attributed via scout_name field");
+    assert.ok(res.facts.scouts.some((s) => s.scout === "SharedTablet" && s.low_quality_count === 1), "fallback to submitting account when no scout name field");
+    assert.ok(!res.facts.scouts.some((s) => s.scout === "Seth Herod"), "uploader Seth Herod not blamed when scout_name is Bob/Alice");
+    assert.ok(!res.facts.scouts.some((s) => s.scout === "Alice"), "Alice's short name not flagged as a short note");
+    assert.match(res.facts.attribution_note, /submitting account/);
+
+    // 2. scratchpad evaluates arithmetic expressions cleanly with no visual card/table/artifact.
+    const sp = await Tools.TOOLS.scratchpad.run(ctx, {
+        notes: "Verify alliance sum and margin",
+        calculations: [
+            { label: "Red sum", expression: "42.5 + 31.2 + 18.0" },
+            { label: "Pct", expression: "9 / 243 * 100" }
+        ]
+    });
+    assert.equal(sp.facts.scratchpad, true);
+    assert.equal(sp.facts.calculations[0].value, 91.7);
+    assert.equal(sp.facts.calculations[1].value, 3.7);
+    assert.equal(sp.table, undefined);
+    assert.equal(sp.chart, undefined);
+    assert.equal(sp.artifact, undefined);
+
+    // 3. answerSystemPrompt for External API reflects server/agent capabilities and anti-hallucination rules.
+    const { answerSystemPrompt } = await import(pathToFileURL(path.join(staticJs, "ai/assistant/prompts.js")).href);
+    const sys = answerSystemPrompt({ ctx, profile: { actions: true }, results: [], manifest: "", facts: "{}" });
+    assert.ok(!sys.includes("You run locally in the user's browser."));
+    assert.match(sys, /Rank with its Ranking Score/);
+    assert.match(sys, /APPLIED \(live now\)/);
+});
+
+test("live web UI control: path safety, permission flow, UI tools, ask_user, and shortlisting", async () => {
+    const { isSafeSameOriginPath } = await import(pathToFileURL(path.join(staticJs, "components/ui-control.js")).href);
+    assert.equal(isSafeSameOriginPath("/pick-list"), "/pick-list");
+    assert.equal(isSafeSameOriginPath("/match-checklist?event=2026hop"), "/match-checklist?event=2026hop");
+    assert.equal(isSafeSameOriginPath("https://evil.com"), null);
+    assert.equal(isSafeSameOriginPath("//evil.com"), null);
+    assert.equal(isSafeSameOriginPath("javascript:alert(1)"), null);
+    assert.equal(isSafeSameOriginPath("/logout"), null);
+
+    const allowed = Object.keys(Tools.TOOLS);
+    const shortlisted = Tools.selectTools("use the web interface to update our checklist", allowed, 12, ctx);
+    assert.ok(shortlisted.includes("request_ui_control"));
+
+    let granted = false;
+    const uiCalls = [];
+    const uiCtx = {
+        ...ctx,
+        uiControl: {
+            isActive: () => granted,
+            requestControl: async ({ reason, startPath }) => {
+                uiCalls.push(["requestControl", reason, startPath]);
+                if (reason === "deny") return { granted: false };
+                granted = true;
+                return { granted: true, confirmWrites: true, snapshot: { path: startPath, elements: [] } };
+            },
+            navigate: async (p) => { uiCalls.push(["navigate", p]); return { path: p, elements: [] }; },
+            snapshot: () => ({ path: "/match-checklist", elements: [{ ref: "e1", tag: "button", label: "Save" }] }),
+            click: async (t) => { uiCalls.push(["click", t]); return { clicked: true, target: t }; },
+            type: async (t, v, c) => { uiCalls.push(["type", t, v, c]); return { typed: true }; },
+            select: async (t, v) => { uiCalls.push(["select", t, v]); return { selected: v }; },
+            askUser: async ({ question, options }) => { uiCalls.push(["askUser", question, options]); return { answer: "Pre-Match" }; },
+            close: () => { granted = false; uiCalls.push(["close"]); }
+        }
+    };
+
+    const denied = await Tools.TOOLS.request_ui_control.run(uiCtx, { reason: "deny", start_path: "/pick-list" });
+    assert.equal(denied.facts.granted, false);
+
+    const ok = await Tools.TOOLS.request_ui_control.run(uiCtx, { reason: "Open checklist", start_path: "/match-checklist" });
+    assert.equal(ok.facts.granted, true);
+    assert.equal(uiCtx.uiControl.isActive(), true);
+
+    await Tools.TOOLS.ui_navigate.run(uiCtx, { path: "/pick-list" });
+    await Tools.TOOLS.ui_click.run(uiCtx, { target: "e1" });
+    await Tools.TOOLS.ui_type.run(uiCtx, { target: "e2", text: "Check battery", clear: true });
+    await Tools.TOOLS.ui_select.run(uiCtx, { target: "e3", value: "high" });
+    const asked = await Tools.TOOLS.ask_user.run(uiCtx, { question: "Which list?", options: ["Pre-Match", "On the Field"] });
+    assert.equal(asked.facts.answer, "Pre-Match");
+    await Tools.TOOLS.close_ui_control.run(uiCtx, {});
+    assert.equal(uiCtx.uiControl.isActive(), false);
+});
+
+test("known events list and fuzzy event-name matching resolve 'cow town throw down' to 2026cttd", async () => {
+    const { findEventInText, routerSystemPrompt } = await import(pathToFileURL(path.join(staticJs, "ai/assistant/tool-calls.js")).href);
+    const evCtx = {
+        ...ctx,
+        eventKey: "2026hop",
+        events: [
+            { eventKey: "2026hop", name: "Hopper Division" },
+            { eventKey: "2026cttd", name: "Cow Town ThrowDown" }
+        ]
+    };
+    const hit = findEventInText(evCtx, "do it for cow town throw down");
+    assert.deepEqual(hit, { eventKey: "2026cttd", name: "Cow Town ThrowDown" });
+    assert.deepEqual(Tools.ruleRoute("do it for cow town throw down", evCtx), { tool: "load_event", args: { event: "2026cttd" } });
+
+    const sys = routerSystemPrompt(evCtx, Object.keys(Tools.TOOLS), 15, { question: "do it for cow town throw down" });
+    assert.match(sys, /Known events:.*2026cttd \(Cow Town ThrowDown\)/);
+    assert.ok(sys.length < 7000, `routerSystemPrompt too long: ${sys.length}`);
+});
+
+test("active Web UI control injects live snapshot into router prompt and nudges away from empty-call refusals", async () => {
+    const AI = (await import(pathToFileURL(path.join(staticJs, "ai/local-ai.js")).href)).default;
+    const realGenerate = AI.generate;
+    const seen = [];
+    const activeCtx = {
+        ...ctx,
+        agent: { kinds: [], mode: true },
+        uiControl: {
+            isActive: () => true,
+            snapshot: () => ({
+                path: "/users",
+                title: "ObsidianScout | Users",
+                headings: ["User management", "Current users"],
+                elements: [
+                    { ref: "e1", tag: "button", label: "Edit (5568 SCOUT)" },
+                    { ref: "e2", tag: "select", label: "Role", value: "SCOUT" }
+                ]
+            }),
+            click: async (target) => ({ clicked: true, target })
+        }
+    };
+    AI.generate = async (messages, options) => {
+        seen.push({ messages, options });
+        if (!options.raw) return "Clicked Edit for 5568.";
+        if (seen.length === 1) return '{"calls":[]}';
+        if (seen.length === 2) return '{"calls":[{"tool":"ui_click","args":{"target":"e1"}}]}';
+        return '{"calls":[]}';
+    };
+    const prevWindow = globalThis.window;
+    globalThis.window = { Obsidianscout: { t: (_k, f) => f } };
+    try {
+        const out = await Tools.answerQuestion({
+            question: "find the user 5568 and change them to the analytics role",
+            ctx: activeCtx,
+            tier: { id: "external", isExternal: true },
+            isZachary: false
+        });
+        const firstUser = seen[0].messages[seen[0].messages.length - 1].content;
+        assert.match(firstUser, /LIVE WEB UI CONTROL IS CURRENTLY ACTIVE on \/users/);
+        assert.match(firstUser, /Edit \(5568 SCOUT\)/);
+        const repairUser = seen[1].messages[seen[1].messages.length - 1].content;
+        assert.match(repairUser, /Live Web UI Control is active right now/);
+        assert.equal(out.results[0].tool, "ui_click");
+        assert.equal(out.results[0].args.target, "e1");
+    } finally {
+        globalThis.window = prevWindow;
+        AI.generate = realGenerate;
+    }
+});
+
+test("External API delegates to server /api/agent/turn while on-device models stay client-side", async () => {
+    const prevWindow = globalThis.window;
+    const AI = (await import(pathToFileURL(path.join(staticJs, "ai/local-ai.js")).href)).default;
+    const realGenerate = AI.generate;
+    let serverCalls = 0;
+    let localCalls = 0;
+    AI.generate = async () => {
+        localCalls++;
+        return '{"calls":[]}';
+    };
+    globalThis.window = {
+        Obsidianscout: {
+            t: (_k, f) => f,
+            request: async (url, opts) => {
+                if (url === "/api/agent/turn") {
+                    serverCalls++;
+                    if (serverCalls === 1) {
+                        assert.ok(opts.json.tools.some((t) => t.name === "scratchpad"));
+                        return {
+                            status: "tool_calls",
+                            thought: "Compute exact sum first.",
+                            toolCalls: [{ id: "gc_0", name: "scratchpad", args: { notes: "check", calculations: [{ label: "Sum", expression: "2 + 3" }] } }],
+                            rawParts: [{ functionCall: { name: "scratchpad", args: { notes: "check" } } }]
+                        };
+                    }
+                    const toolTurn = opts.json.messages[opts.json.messages.length - 1];
+                    assert.equal(toolTurn.role, "tool");
+                    assert.match(toolTurn.toolResults[0].content, /5/);
+                    return { status: "done", text: "The sum is 5.", thought: "Verified.", toolCalls: [] };
+                }
+                return {};
+            }
+        }
+    };
+    try {
+        const extOut = await Tools.answerQuestion({
+            question: "what is 2 + 3",
+            ctx,
+            tier: { id: "external", isExternal: true },
+            isZachary: false
+        });
+        assert.equal(serverCalls, 2);
+        assert.equal(localCalls, 0, "External API should not run client-side LLM");
+        assert.match(extOut.text, /<thought>Verified\.<\/thought>/);
+        assert.match(extOut.text, /The sum is 5\./);
+
+        await Tools.answerQuestion({
+            question: "hello",
+            ctx,
+            tier: { id: "gemma4e4b" },
+            isZachary: false
+        });
+        assert.equal(serverCalls, 2, "On-device model must never call /api/agent/turn");
+        assert.ok(localCalls > 0, "On-device model runs in client");
+    } finally {
+        AI.generate = realGenerate;
+        globalThis.window = prevWindow;
+    }
+});
+
+test("formatSnapshotForAgent prioritizes main controls, includes select options, and separates nav links", async () => {
+    const { formatSnapshotForAgent } = await import(pathToFileURL(path.join(staticJs, "components/ui-control.js")).href);
+    const { UI_TOOLS, UI_TOOL_KINDS } = await import(pathToFileURL(path.join(staticJs, "ai/assistant/tools-ui.js")).href);
+
+    assert.ok(UI_TOOLS.ui_wait, "ui_wait must be registered in UI_TOOLS");
+    assert.equal(UI_TOOL_KINDS.ui_wait, "__ui__");
+
+    const text = formatSnapshotForAgent({
+        path: "/config",
+        title: "ObsidianScout | Settings",
+        headings: ["Personal Settings", "Appearance"],
+        elements: [
+            {
+                ref: "e1",
+                tag: "select",
+                type: "select",
+                label: "Interface Style",
+                value: "standard",
+                options: [
+                    { value: "standard", text: "Standard" },
+                    { value: "poster-jazz", text: "Poster (Dark)" }
+                ]
+            },
+            { ref: "e2", tag: "button", label: "Save Settings" }
+        ],
+        navLinks: [
+            { ref: "e3", tag: "a", label: "Dashboard", href: "/dashboard" }
+        ]
+    });
+
+    assert.match(text, /Page: \/config — ObsidianScout \| Settings/);
+    assert.match(text, /Visible controls:\n\s+e1 \[select\] "Interface Style" = "standard" \| options: Standard \(standard\), Poster \(Dark\) \(poster-jazz\)/);
+    assert.match(text, /Navigation links:\n\s+e3 \[a\] "Dashboard" href=\/dashboard/);
+    assert.ok(text.indexOf("Visible controls:") < text.indexOf("Navigation links:"));
+});
+
+test("automation chat tools are registered in TOOLS and AGENT_GUIDE", async () => {
+    const { AGENT_GUIDE } = await import(pathToFileURL(path.join(staticJs, "ai/assistant/tools-agent.js")).href);
+    assert.ok(Tools.TOOLS.list_automations, "list_automations must exist in TOOLS");
+    assert.ok(Tools.TOOLS.create_automation, "create_automation must exist in TOOLS");
+    assert.ok(AGENT_GUIDE.list_automations, "list_automations must exist in AGENT_GUIDE");
+    assert.ok(AGENT_GUIDE.create_automation, "create_automation must exist in AGENT_GUIDE");
+});
+
+test("sw.js precache list includes all new assistant and automation files", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sw = readFileSync(path.join(staticJs, "..", "sw.js"), "utf8");
+    for (const asset of [
+        "/automations",
+        "/js/automations.js",
+        "/js/admin-agent-settings.js",
+        "/js/components/ui-control.js",
+        "/js/ai/assistant/tools-agent.js",
+        "/js/ai/assistant/tools-ui.js"
+    ]) {
+        assert.ok(sw.includes(`'${asset}'`), `sw.js must precache ${asset}`);
+    }
 });

@@ -24,7 +24,7 @@ class ContentSecurityPolicyTest {
     @Test
     fun framesAreLimitedToTheYoutubePrivacyEmbed() {
         val frameSrc = ContentSecurityPolicy.DEFAULT.substringAfter("frame-src ").substringBefore(";")
-        assertEquals("https://www.youtube-nocookie.com", frameSrc)
+        assertEquals("'self' https://www.youtube-nocookie.com", frameSrc)
         assertTrue(ContentSecurityPolicy.DEFAULT.contains("frame-ancestors 'self'"))
     }
 

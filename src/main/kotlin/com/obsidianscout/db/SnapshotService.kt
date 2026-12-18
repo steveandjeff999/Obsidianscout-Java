@@ -122,11 +122,27 @@ object SnapshotService {
         UserPreferences,
         PickListComments,
         EntryResolutions,
-        SeasonRollovers
+        SeasonRollovers,
+        AgentProposals,
+        AgentProposalEvents,
+        AssistantThreads,
+        AgentAutomations,
+        AgentAutomationRuns
     )
 
     /** Tables added with the selected-features work, copied as they are (see SELECTED_FEATURES_PLAN.md). */
-    private val newFeatureTables: List<Table> = listOf(FeatureFlagsTable, UserPreferences, PickListComments, EntryResolutions, SeasonRollovers)
+    private val newFeatureTables: List<Table> = listOf(
+        FeatureFlagsTable,
+        UserPreferences,
+        PickListComments,
+        EntryResolutions,
+        SeasonRollovers,
+        AgentProposals,
+        AgentProposalEvents,
+        AssistantThreads,
+        AgentAutomations,
+        AgentAutomationRuns
+    )
 
     var customStorageDirectory: File? = null
 

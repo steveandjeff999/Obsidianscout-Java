@@ -360,6 +360,14 @@ object ScoutingService {
         // Recalculate discrepancies for the group
         recalculateDiscrepancies(meta.eventKey, meta.matchKey, meta.targetTeamNumber, isPrescout)
 
+        runCatching {
+            meta.eventKey?.takeIf { it.isNotBlank() }?.let { ek ->
+                com.obsidianscout.ai.agent.AgentAutomationService.onScoutingSubmitted(
+                    session.teamNumber, session.program, ek, meta.matchNumber, meta.targetTeamNumber
+                )
+            }
+        }
+
         val matchPlayedTime = transaction {
             meta.matchKey.let { mKey ->
                 val matchRow = runCatching {
@@ -371,7 +379,7 @@ object ScoutingService {
             }
         }
 
-        return transaction {
+        val (record, conflictStr) = transaction {
             val updatedRow = ScoutingEntries.selectAll().where { ScoutingEntries.id eq id.value }.first()
             val conflictStr = updatedRow[ScoutingEntries.conflictingTeams]
             val conflicting = if (conflictStr.isBlank()) emptyList() else conflictStr.split(",").mapNotNull { it.toIntOrNull() }
@@ -390,11 +398,27 @@ object ScoutingService {
                 conflictingTeams = conflicting,
                 username = session.username,
                 completenessPct = completeness
-            )
-        }.also {
-            entriesChanged(session)
-            com.obsidianscout.cache.RedisCache.bumpEventVersion(it.eventKey)
+            ) to conflictStr
         }
+        if (record.conflictingTeams.isNotEmpty()) {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "discrepancy_detected",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = meta.eventKey,
+                    reason = "Double-scout discrepancy on team ${meta.targetTeamNumber} in ${meta.matchKey ?: "match ${meta.matchNumber}"}",
+                    context = mapOf(
+                        "match_key" to meta.matchKey.orEmpty(),
+                        "team" to (meta.targetTeamNumber?.toString() ?: ""),
+                        "conflicting_teams" to conflictStr
+                    )
+                )
+            }
+        }
+        entriesChanged(session)
+        com.obsidianscout.cache.RedisCache.bumpEventVersion(record.eventKey)
+        return record
     }
 
     private fun extractMeta(data: JsonObject): ScoutingEntryMeta {

@@ -16,6 +16,8 @@ fun Application.configureRoutes() {
     routing {
         route("/api") {
             localAiApiRoutes()
+            agentRoutes()
+            assistantThreadRoutes()
 
             get("/version") {
                 val appConfig = AppConfigLoader.load()

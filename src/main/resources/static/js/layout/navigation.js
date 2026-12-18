@@ -152,6 +152,23 @@ export function setActiveNav() {
     if (!page) {
         return;
     }
+    if (page !== "assistant") {
+        try {
+            const qs = new URLSearchParams(window.location.search);
+            const team = qs.get("team") || qs.get("teamNumber") || "";
+            const match = qs.get("match") || qs.get("matchKey") || "";
+            const eventKey = qs.get("eventKey") || qs.get("event") || "";
+            sessionStorage.setItem("obsidianscout:page_context", JSON.stringify({
+                path: `${window.location.pathname}${window.location.search}`,
+                page,
+                title: document.title || "",
+                team,
+                match,
+                eventKey,
+                updatedAt: Date.now()
+            }));
+        } catch (_) {}
+    }
     document.querySelectorAll(".nav-link, .sidebar-link").forEach((link) => {
         if (link.dataset.page === page) {
             link.classList.add("active");
@@ -203,6 +220,9 @@ export const PAGE_SEARCH_KEYWORDS = {
     "users": ["accounts", "roster", "roles", "permissions", "team members", "usuarios"],
     "chat": ["messages", "team chat", "conversations", "mensajes"],
     "assistant": ["ai", "local ai", "zachary", "bot", "scouting assistant", "llm", "asistente", "ia"],
+    "agent-review": ["assistant reviews", "proposals", "approve", "drafts", "agent", "review queue", "revisiones"],
+    "automations": ["automations", "background agent", "schedule", "triggers", "autonomous", "rules", "automatizaciones"],
+    "assistant-features": ["assistant features", "what can the assistant do", "ai features", "agent", "funciones"],
     "event-info": ["announcements", "event info", "files", "documents", "photos", "pit map", "schedule", "informacion del evento"],
     "banners": ["announcements", "notifications", "alerts", "notice", "avisos"],
     "shared-links": ["public links", "external sharing", "enlaces compartidos"],
@@ -290,7 +310,7 @@ export function adjustNavForRole(user) {
                 if (allowedPages && Array.isArray(allowedPages)) {
                     document.querySelectorAll('.sidebar-link[data-page]').forEach((link) => {
                         const page = link.dataset.page;
-                        const bypassPages = ["settings", "controller-settings", "login", "index", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats"];
+                        const bypassPages = ["settings", "controller-settings", "login", "index", "theme-editor", "team", "reset-password", "config-migration", "schema-history", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats", "agent-review", "automations", "assistant-features"];
                         if (isAdmin(role) || isSuperAdmin(role)) {
                             bypassPages.push("assignments");
                         }
@@ -372,7 +392,7 @@ export function isMatchPredictionsEnabled() {
 
 export function isPageAccessible(page, role) {
     if (isSuperAdmin(role)) return true;
-    const bypassPages = ["dashboard", "settings", "controller-settings", "login", "index", "theme-editor", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats"];
+    const bypassPages = ["dashboard", "settings", "controller-settings", "login", "index", "theme-editor", "tutorials", "my-assignments", "assistant", "match-checklist", "battery-tracker", "match-predictions", "prediction-leaderboard", "my-stats", "agent-review", "automations", "assistant-features"];
     if (isAdmin(role)) {
         bypassPages.push("assignments");
     }

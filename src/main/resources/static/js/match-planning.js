@@ -482,11 +482,25 @@
         };
     }
 
+    // Written plan for the match (roles, auto, defense, endgame), saved with the drawings as planJson.notes.
+    let planNotes = "";
+
+    function setPlanNotes(text) {
+        planNotes = typeof text === "string" ? text : "";
+        const box = document.getElementById("mp-plan-notes");
+        const card = document.getElementById("mp-notes-card");
+        if (card) card.classList.toggle("hidden", !currentMatch);
+        // Never overwrite what someone is typing (a live refresh can arrive mid-edit).
+        if (box && document.activeElement !== box) box.value = planNotes;
+    }
+
     function hydratePhasesFromData(data) {
         if (!data || typeof data !== "object") {
             resetPhasesState();
+            setPlanNotes("");
             return;
         }
+        setPlanNotes(typeof data.notes === "string" ? data.notes : "");
         const defaults = defaultMarkerPositions();
         if (data.phases && typeof data.phases === "object") {
             const autoPlan = parseSinglePhase(data.phases.auto || data, defaults);
@@ -534,6 +548,7 @@
             phases: serializedPhases,
             annotations: autoPhase.annotations,
             teamMarkerPositions: autoPhase.teamMarkerPositions,
+            notes: planNotes || undefined,
             updatedAt: updatedAt || Date.now()
         };
     }
@@ -610,6 +625,7 @@
                 phases: data.phases || null,
                 annotations: data.annotations || [],
                 teamMarkerPositions: data.teamMarkerPositions || defaultMarkerPositions(),
+                notes: data.notes || undefined,
                 updatedAt: data.updatedAt || Date.now(),
                 synced: !!isSynced
             };
@@ -667,6 +683,11 @@
             badge.title = "Cloud save failed. Click to retry now.";
         }
     }
+
+    document.getElementById("mp-plan-notes")?.addEventListener("input", (e) => {
+        planNotes = e.target.value.slice(0, 4000);
+        scheduleAutoSave();
+    });
 
     function scheduleAutoSave() {
         if (!currentMatch || !currentEventKey) return;
@@ -727,7 +748,8 @@
             planJson: JSON.stringify({
                 phases: planData.phases,
                 annotations: planData.annotations,
-                teamMarkerPositions: planData.teamMarkerPositions
+                teamMarkerPositions: planData.teamMarkerPositions,
+                notes: planData.notes
             })
         };
 
@@ -803,7 +825,8 @@
                             planJson: JSON.stringify({
                                 phases: local.phases || undefined,
                                 annotations: local.annotations || [],
-                                teamMarkerPositions: local.teamMarkerPositions || defaultMarkerPositions()
+                                teamMarkerPositions: local.teamMarkerPositions || defaultMarkerPositions(),
+                                notes: local.notes || undefined
                             })
                         },
                         timeoutMs: 12000
@@ -1021,6 +1044,7 @@
             btn.classList.toggle("active", btn.getAttribute("data-phase") === "auto");
         });
         resetPhasesState();
+        setPlanNotes("");
 
         const emptyState = document.getElementById("canvas-empty-state");
         if (emptyState) emptyState.style.display = "none";

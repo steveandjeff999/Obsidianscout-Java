@@ -82,6 +82,20 @@ async function gzipText(text) {
     }
 }
 
+const SERVER_COMPUTE_PATH_PREFIXES = [
+    "/api/local-ai/",
+    "/api/agent/",
+    "/api/admin/import",
+    "/api/admin/export",
+    "/api/admin/migration",
+    "/api/admin/snapshot"
+];
+
+function isServerComputePath(url) {
+    const path = String(url || "").split("?")[0];
+    return SERVER_COMPUTE_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
 /**
  * fetch() that gives up only when the transfer stops moving: no response headers within `idleMs`, or no new body
  * bytes for `idleMs`. A large download on a slow link keeps going as long as bytes keep arriving.
@@ -126,13 +140,15 @@ async function fetchWithProgress(url, init, idleMs, externalSignal, firstRespons
             }
         }
         const encoding = (response.headers && response.headers.get && response.headers.get("Content-Encoding")) || "";
-        recordTransfer({
-            url,
-            decodedBytes: text.length,
-            gzipped: /gzip|deflate|br/i.test(encoding) || text.length > 4096,
-            ttfbMs: headersAt - started,
-            downloadMs: nowMs() - headersAt
-        });
+        if (!isServerComputePath(url)) {
+            recordTransfer({
+                url,
+                decodedBytes: text.length,
+                gzipped: /gzip|deflate|br/i.test(encoding) || text.length > 4096,
+                ttfbMs: headersAt - started,
+                downloadMs: nowMs() - headersAt
+            });
+        }
         return { response, text };
     } catch (error) {
         if (stalled) {
@@ -472,7 +488,7 @@ export async function request(path, options = {}) {
     } catch (e) {}
 
     // Scouting lists and analytics come from the delta-synced entry store when the link is slow or down.
-    if (method === "GET" && !options.skipEntryStore) {
+    if (method === "GET" && !options.skipEntryStore && !options.noCache) {
         try {
             const served = await serveFromEntryStore(path);
             if (served !== undefined) {

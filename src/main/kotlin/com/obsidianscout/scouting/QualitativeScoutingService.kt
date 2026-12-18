@@ -73,7 +73,7 @@ object QualitativeScoutingService {
                 query.andWhere { QualitativeScoutingEntries.isPrescout eq false }
             }
             if (!eventKey.isNullOrBlank()) {
-                query.andWhere { QualitativeScoutingEntries.eventKey eq eventKey.trim() }
+                query.andWhere { QualitativeScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase() }
             }
             val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
             val visibleTeams = partnerTeams + session.teamNumber
@@ -87,7 +87,7 @@ object QualitativeScoutingService {
             val query = QualitativeScoutingEntries.selectAll()
             query.andWhere { (QualitativeScoutingEntries.program eq session.program) and (QualitativeScoutingEntries.isPrescout eq true) }
             if (!eventKey.isNullOrBlank()) {
-                query.andWhere { QualitativeScoutingEntries.eventKey eq eventKey.trim() }
+                query.andWhere { QualitativeScoutingEntries.eventKey.lowerCase() eq eventKey.trim().lowercase() }
             }
             val partnerTeams = AllianceService.getAlliancePartnerTeams(session.teamNumber, session.program)
             val visibleTeams = partnerTeams + session.teamNumber
@@ -355,6 +355,14 @@ object QualitativeScoutingService {
         completeAssignments()
 
         recalculateDiscrepancies(meta.eventKey, meta.matchKey, meta.targetTeamNumber, isPrescout)
+
+        runCatching {
+            meta.eventKey?.takeIf { it.isNotBlank() }?.let { ek ->
+                com.obsidianscout.ai.agent.AgentAutomationService.onScoutingSubmitted(
+                    session.teamNumber, session.program, ek, meta.matchNumber, meta.targetTeamNumber
+                )
+            }
+        }
 
         val matchPlayedTime = transaction {
             meta.matchKey.let { mKey ->

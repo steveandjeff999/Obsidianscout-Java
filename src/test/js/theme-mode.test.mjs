@@ -68,6 +68,24 @@ function createStyle() {
     };
 }
 
+function createAttributes() {
+    const attrs = new Map();
+    return {
+        setAttribute(k, v) {
+            attrs.set(k, String(v));
+        },
+        getAttribute(k) {
+            return attrs.has(k) ? attrs.get(k) : null;
+        },
+        hasAttribute(k) {
+            return attrs.has(k);
+        },
+        removeAttribute(k) {
+            attrs.delete(k);
+        }
+    };
+}
+
 function createButton({ withSvg = true, withSpan = true, textContent = "" } = {}) {
     const attrs = new Map();
     const svg = withSvg ? { innerHTML: "" } : null;
@@ -123,7 +141,8 @@ function withMockDom(initialStorage = {}, fn) {
 
     const documentElement = {
         classList: createClassList(["theme-loading"]),
-        style: createStyle()
+        style: createStyle(),
+        ...createAttributes()
     };
     documentElement.style.backgroundColor = "#222327";
     documentElement.style.colorScheme = "dark";
@@ -131,7 +150,8 @@ function withMockDom(initialStorage = {}, fn) {
 
     const body = {
         classList: createClassList(),
-        style: createStyle()
+        style: createStyle(),
+        ...createAttributes()
     };
 
     const mockDocument = {

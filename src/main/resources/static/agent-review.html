@@ -1,0 +1,64 @@
+<!doctype html>
+
+<html lang="en">
+
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | Assistant Reviews</title>
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="manifest" href="/manifest.json" />
+</head>
+
+<body data-page="agent-review">
+    <script>
+        document.addEventListener("submit", function(e) { e.preventDefault(); }, true);
+    </script>
+    <script src="/js/boot-theme.js"></script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div class="card">
+                <h1 data-i18n="agent.review.title">Assistant Reviews</h1>
+                <p class="notice" data-i18n="agent.review.notice">Changes the assistant drafted. Nothing here has changed your data yet: approving applies the change with the access of the person who asked, the same as if they made it on the page.</p>
+                <div class="assistant-agent-links">
+                    <a class="btn ghost btn-sm" href="/assistant"><span class="agent-ms" aria-hidden="true">forum</span> <span data-i18n="agent.link.assistant">Open the assistant</span></a>
+                    <a class="btn ghost btn-sm" href="/automations"><span class="agent-ms" aria-hidden="true">bolt</span> <span data-i18n="agent.link.automations">Automations</span></a>
+                    <a class="btn ghost btn-sm" href="/assistant-features"><span class="agent-ms" aria-hidden="true">auto_awesome</span> <span data-i18n="agent.link.features">What the assistant can do</span></a>
+                </div>
+
+                <div class="agent-tabs" role="tablist" aria-label="Proposals">
+                    <button type="button" class="agent-tab" role="tab" id="tab-review" data-tab="review" aria-selected="true"><span data-i18n="agent.tab.review">Needs review</span><span class="agent-badge hidden" id="agent-review-count">0</span></button>
+                    <button type="button" class="agent-tab" role="tab" id="tab-mine" data-tab="mine" aria-selected="false" data-i18n="agent.tab.mine">My drafts</button>
+                    <button type="button" class="agent-tab" role="tab" id="tab-history" data-tab="history" aria-selected="false" data-i18n="agent.tab.history">History</button>
+                </div>
+
+                <div class="agent-filters">
+                    <div class="field">
+                        <label for="agent-kind-filter" data-i18n="agent.filter.kind">Kind</label>
+                        <select id="agent-kind-filter"><option value="" data-i18n="agent.filter.all">All kinds</option></select>
+                    </div>
+                    <div class="field">
+                        <label for="agent-person-filter" data-i18n="agent.filter.person">Asked by</label>
+                        <select id="agent-person-filter"><option value="" data-i18n="agent.filter.anyone">Anyone</option></select>
+                    </div>
+                </div>
+
+                <div class="agent-layout-wrap"><div class="agent-layout" id="agent-layout">
+                    <div class="agent-list" id="agent-list" role="tabpanel" aria-labelledby="tab-review"></div>
+                    <div class="agent-detail" id="agent-detail" aria-live="polite"></div>
+                </div></div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script type="module" src="/js/agent-review.js"></script>
+</body>
+
+</html>

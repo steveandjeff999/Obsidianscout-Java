@@ -363,6 +363,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         try {
             const report = await uploadAndImport(file, scope);
+            if (typeof Obsidianscout.purgeScoutingCache === "function") {
+                await Obsidianscout.purgeScoutingCache();
+            }
             displayReport(report);
             Obsidianscout.showToast("Data imported successfully", "success");
         } catch (err) {
@@ -383,6 +386,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         Obsidianscout.setButtonLoading(btnImport, true, "Importing...");
         try {
             const report = await waitForImport(pending.uploadId, pending.fileName || "backup");
+            if (typeof Obsidianscout.purgeScoutingCache === "function") {
+                await Obsidianscout.purgeScoutingCache();
+            }
             displayReport(report);
             Obsidianscout.showToast("Data imported successfully", "success");
         } catch (err) {

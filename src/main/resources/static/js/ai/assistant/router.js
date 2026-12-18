@@ -29,7 +29,7 @@ export const INTENTS = {
     worst: { en: /\b(worst|lowest|least|bottom)\b/, intl: ["peor", "menos", "en kötü", "en düşük", "הגרוע", "הנמוכ"] },
     overview: { en: /\b(tell me about|overview|how good|how is|how are|info|stats|about|profile|scouting on)\b/, intl: ["cuéntame", "qué tal", "cómo es", "información", "hakkında", "nasıl", "bilgi", "ספר לי", "מה עם", "סקירה", "מידע"] },
     chart: { en: /\b(graph|chart|plot|visuali[sz]e|show me|draw)\b/i, intl: ["gráfic", "grafik", "göster", "גרף", "תרשים", "הצג"] },
-    docs: { en: /\b(how (?:do|can) (?:i|we) (?:use|scout|export|sync|login|set up|setup|configure)|how does .* work|help with|documentation|site manual|user guide|user manual|how to use (?:the site|obsidianscout)|tutorial|walkthrough|manual|docs?)\b/i, intl: ["cómo usar", "como usar", "ayuda", "nasıl kullanılır", "מדריך"] },
+    docs: { en: /\b(how (?:do|can) (?:i|we) (?:use|scout|export|sync|login|set up|setup|configure)|how does .* work|help with|documentation|site manual|user guide|user manual|how to use (?:the site|obsidianscout)|tutorial|walkthrough|manual|(?:site|app|obsidianscout)\s+docs?)\b/i, intl: ["cómo usar", "como usar", "ayuda", "nasıl kullanılır", "מדריך"] },
     all_matches: { en: /\b(all matches|match schedule|matches schedule|match list|all games|qualification matches|list of matches|show matches|show all matches|matches at event|event matches|schedule)\b/i, intl: ["todos los partidos", "tüm maçlar", "כל המשחקים", "לוח משחקים"] },
     all_teams: { en: /\b(all teams|team list|list of teams|teams attending|attending teams|teams at event|roster|all competitors|team roster)\b/i, intl: ["todos los equipos", "tüm takımlar", "כל הקבוצות", "רשימת קבוצות"] },
     predictions: { en: /\b(match predictions?|predict matches|prediction list|all predictions|win probability for matches|upcoming predictions|match win prob|match odds)\b/i, intl: ["predicciones", "tahminler", "תחזיות"] },
@@ -50,7 +50,20 @@ export const INTENTS = {
     pit: { en: /\b(pit data|pit scouting data|pit info|drive ?train|swerve|tank drive|mecanum|west coast|robot weight|mechanisms?|intake type)\b/i, intl: ["tracción", "pit verisi", "şasi", "הנעה"] },
     metrics_list: { en: /\b(?:what|which|list|available|all)(?: the)? metrics\b|\bmetrics (?:can|do) you\b/i, intl: ["qué métricas", "métricas disponibles", "hangi metrikler", "אילו מדדים"] },
     event_summary: { en: /\b(event summary|summari[sz]e the event|event overview|how is the event going|how's the event|state of the event|event at a glance|event status)\b/i, intl: ["resumen del evento", "etkinlik özeti", "סיכום האירוע"] },
-    coverage: { en: /\b(scouting coverage|coverage|missing (?:scouting )?reports?|unscouted|not been scouted|haven'?t (?:been )?scouted|still need(?:s)? scouting|need(?:s)? to be scouted|gaps in scouting)\b/i, intl: ["cobertura", "eksik rapor", "kapsam", "כיסוי", "חסרים דוחות"] }
+    coverage: { en: /\b(scouting coverage|coverage|missing (?:scouting )?reports?|unscouted|not been scouted|haven'?t (?:been )?scouted|still need(?:s)? scouting|need(?:s)? to be scouted|gaps in scouting)\b/i, intl: ["cobertura", "eksik rapor", "kapsam", "כיסוי", "חסרים דוחות"] },
+    assign: { en: /\b(assign(?:ment)?s?|reassign|cover (?:for|their|his|her)|fill (?:the )?(?:gaps|seats|matches)|is (?:sick|absent|out|gone)|scouting schedule|rebalance|workload|who (?:is|'s) scouting)\b/i, intl: ["asignar", "asignaciones", "atama", "görevlendir", "שיבוץ", "שבץ"] },
+    selection: { en: /\b(who (?:should we|do we) pick|best (?:available|left)|still available|(?:took|picked|taken) \d{1,5}|pick scenarios?|first pick|second pick|selection advice)\b/i, intl: ["quién elegimos", "disponibles", "kimi seçelim", "את מי לבחור"] },
+    match_plan: { en: /\b(match plan|game plan|plan (?:for|our) (?:next|the next|q\d+|match)|draft (?:a )?plan|who should we defend|defen[cs]e target)\b/i, intl: ["plan de partido", "maç planı", "תוכנית משחק"] },
+    checklist: { en: /\b(checklist|check\s*list|batter(?:y|ies|ys)|pre[\s-]?match\s+check(?:list)?|drive[\s-]?team\s+checklist)\b/i, intl: ["lista de verificación", "batería", "kontrol listesi", "pil", "רשימת בדיקה", "סוללה"] },
+    data_quality: { en: /\b(outliers?|suspicious|typos?|bad data|wrong (?:entry|entries|data)|disagree(?:ments?)?|double[- ]scout(?:ed|ing)? (?:entries|results)|fix (?:the )?entr(?:y|ies)|correct(?:ion)? (?:an? )?entr|pit (?:gaps|photos?)|no pit)\b/i, intl: ["datos erróneos", "hatalı veri", "נתונים שגויים"] },
+    announce: { en: /\b(announce|announcement|post (?:to|in|on)|event info|tell (?:the )?(?:team|everyone|all|scouts)|notify|notification|push|banner|slack|remind|reminders?|nudge|chat message)\b/i, intl: ["anunciar", "notificar", "recordar", "duyur", "bildir", "hatırlat", "הודע", "תזכיר"] },
+    readiness: { en: /\b(ready for the event|readiness|are we ready|pre-?event check|devices?|tablets?|low battery|chargers?)\b/i, intl: ["listos", "hazır mıyız", "מוכנים"] },
+    brief: { en: /\b(morning brief|daily brief|brief(?:ing)? for today|retrospective|retro|how accurate (?:was|is) our)\b/i, intl: ["resumen de la mañana", "sabah özeti", "תדריך בוקר"] },
+    report_save: { en: /\b(save (?:a |the )?report|custom analytics(?:\s+(?:page|view|report|dashboard))?|dashboard|share (?:a )?link|shareable link|make (?:a )?link)\b/i, intl: ["guardar informe", "rapor kaydet", "שמור דוח"] },
+    schedule_import: { en: /\b(import (?:this |the )?schedule|paste(?:d)? (?:the )?schedule|practice schedule)\b/i, intl: ["importar calendario", "programı içe aktar", "ייבא לוח"] },
+    picklist_edit: { en: /\b(?:(?:draft|make|build|update|reorder|rank|redo|change|write)\s+(?:our |the |a )?(?:ranked )?pick ?list|do not pick|dnp)\b|\bpick ?lists?\s+(?:page|notes?|comments?)\b|\b(?:notes?|comments?)\s+(?:for|on|in)\s+(?:our |the )?pick ?lists?\b/i, intl: ["lista de selección", "seçim listesi", "רשימת בחירה"] },
+    events: { en: /\b(?:other event|older event|previous event|last event|earlier event|past event|different event|switch event|all events|which events|what events|20\d{2}[a-z]{2,6})\b/i, intl: ["otro evento", "evento anterior", "önceki etkinlik", "אירוע קודם"] },
+    ui_control: { en: /\b(?:web interface|browser control|ui control|control the (?:site|page|ui|browser)|open (?:the )?(?:page|iframe)|watch you work|click through|do it in the ui|use the interface)\b/i, intl: ["interfaz web", "arayüz", "ממשק"] }
 };
 
 /** The words to search for in notes / pit data: quoted text, or the phrase after "mention", "noted for", "have", ... */
@@ -115,11 +128,13 @@ export function ruleRoute(question, ctx, history = [], { skipEdit = false } = {}
 
 function baseRuleRoute(question, ctx, history = []) {
     const q = ` ${String(question).toLocaleLowerCase()} `;
+    const evCodeMatch = q.match(/\b(20\d{2}[a-z]{2,6})\b/i);
+    const evYear = evCodeMatch ? evCodeMatch[1].slice(0, 4) : null;
     // "match 35" / "partido 35" / "משחק 35", or Turkish word order "35. maç".
     const matchRef = q.match(/(?:match|qm|q|partido|maç|משחק)\s*#?\s*(\d{1,3})(?!\d)/) || q.match(/(?<!\d)(\d{1,3})\.?\s*(?:maç|partido)/);
     const matchNum = matchRef ? Number(matchRef[1]) : null;
-    const allNumbers = (q.match(/\d{1,5}/g) || []).map(Number);
-    const rawTeams = Data.findTeamsInText(ctx, question, { excludeMatch: matchNum });
+    const allNumbers = (q.replace(/\b20\d{2}[a-z]{2,6}\b/gi, " ").match(/\d{1,5}/g) || []).map(Number);
+    const rawTeams = Data.findTeamsInText(ctx, question, { excludeMatch: matchNum }).filter((n) => !evYear || String(n) !== evYear);
 
     // Filter out teams that are explicitly negated ("1209 and 1561 arent in...", "not 1209", "dont include Citrus Circuits")
     const negatedTeams = new Set();
@@ -200,7 +215,33 @@ function baseRuleRoute(question, ctx, history = []) {
     if (hasIntent(q, "coverage") && teams.length === 0) return { tool: "scouting_coverage", args: {} };
     if (hasIntent(q, "metrics_list") && teams.length === 0) return { tool: "list_metrics", args: {} };
 
-    // Searching notes and pit data.
+    // Non-scouting read tools (checklist, battery tracker, saved match plan notes) before team_schedule / strategy brief.
+    if (/\b(?:checklist|check\s*list|pre[\s-]?match\s+check)\b/i.test(q) && !/\b(?:add|edit|change|remove|delete|update|draft|put)\b/i.test(q)) {
+        return { tool: "get_checklist", args: matchNum ? { match: String(matchNum) } : {} };
+    }
+    if (/\bbatter(?:y|ies|ys)\b/i.test(q) && !/\b(?:tablet|tablets|phone|device|devices|scout|scouts)\b/i.test(q) && !/\b(?:pin|unpin|assign|use|put|draft|change)\b/i.test(q)) {
+        return { tool: "get_battery_plan", args: {} };
+    }
+    if (/\bmatch\s+plan(?:\s+notes)?\b/i.test(q) && !/\b(?:draft|write|create|make|update|edit|change)\b/i.test(q)) {
+        return { tool: "get_match_plan", args: matchNum ? { match: String(matchNum) } : {} };
+    }
+
+    if (evCodeMatch && evCodeMatch[1].toLowerCase() !== String((ctx && ctx.eventKey) || "").toLowerCase()) {
+        return { tool: "load_event", args: { event: evCodeMatch[1].toLowerCase() } };
+    }
+    const normEv = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const normQ = normEv(question);
+    if (normQ && Array.isArray(ctx && ctx.events)) {
+        const hitEv = ctx.events.find((e) => e && e.eventKey && e.name && normEv(e.name).length >= 6 && normQ.includes(normEv(e.name)));
+        if (hitEv && String(hitEv.eventKey).toLowerCase() !== String((ctx && ctx.eventKey) || "").toLowerCase()) {
+            return { tool: "load_event", args: { event: String(hitEv.eventKey).toLowerCase() } };
+        }
+    }
+
+    // Searching / auditing notes and pit data.
+    if (/\b(?:low[- ]quality|short|brief|lazy|bad|not detailed|unhelpful|empty|blank)\b/i.test(q) && /\b(?:notes?|qual(?:itative)?|comments?)\b/i.test(q)) {
+        return { tool: "audit_notes", args: { source: /\bqual(?:itative)?\b/i.test(q) ? "qualitative" : "all", document: true } };
+    }
     if (hasIntent(q, "note_search") && teams.length <= 1) {
         return { tool: "search_notes", args: { query: searchQuery(question), team: teams[0] } };
     }

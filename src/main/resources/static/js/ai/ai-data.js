@@ -21,9 +21,11 @@ function localizeLabel(label, fallback) {
     return (typeof label === "string" ? label : "") || fallback;
 }
 
-async function safeRequest(path) {
+async function safeRequest(path, options) {
     try {
-        return await window.Obsidianscout.request(path);
+        return options !== undefined
+            ? await window.Obsidianscout.request(path, options)
+            : await window.Obsidianscout.request(path);
     } catch (err) {
         console.warn("[LocalAI] Data request failed:", path, err && err.message);
         return null;
@@ -114,6 +116,16 @@ function entryScore(config, phases, data, scope) {
         total += fieldPoints(field, data[field.id]);
     });
     return total;
+}
+
+function entryEventKey(entry) {
+    if (!entry) return "";
+    if (entry.eventKey) return String(entry.eventKey).trim().toLowerCase();
+    const d = entryData(entry);
+    if (d.eventKey) return String(d.eventKey).trim().toLowerCase();
+    const mk = entry.matchKey || d.matchKey;
+    if (mk && String(mk).includes("_")) return String(mk).split("_")[0].trim().toLowerCase();
+    return "";
 }
 
 function sameEvent(a, b) {
@@ -222,21 +234,21 @@ export async function loadContext({ eventKey = null, force = false } = {}) {
             safeRequest("/api/config"),
             safeRequest("/api/qual-config"),
             safeRequest("/api/pit-config"),
-            key ? safeRequest(`/api/teams?eventKey=${enc}`) : Promise.resolve([]),
-            key ? safeRequest(`/api/matches?eventKey=${enc}`) : Promise.resolve([]),
-            safeRequest("/api/scouting?includePrescout=true"),
-            safeRequest("/api/qual-scouting?includePrescout=true"),
-            safeRequest("/api/pit-scouting?includePrescout=true"),
-            key ? safeRequest(`/api/matches/projected-rankings?eventKey=${enc}`) : Promise.resolve([]),
-            key ? safeRequest(`/api/scouting/pick-lists?eventKey=${enc}`) : Promise.resolve([]),
+            key ? safeRequest(`/api/teams?eventKey=${enc}`, { noCache: true }) : Promise.resolve([]),
+            key ? safeRequest(`/api/matches?eventKey=${enc}`, { noCache: true }) : Promise.resolve([]),
+            safeRequest("/api/scouting?includePrescout=true", { noCache: true }),
+            safeRequest("/api/qual-scouting?includePrescout=true", { noCache: true }),
+            safeRequest("/api/pit-scouting?includePrescout=true", { noCache: true }),
+            key ? safeRequest(`/api/matches/projected-rankings?eventKey=${enc}`, { noCache: true }) : Promise.resolve([]),
+            key ? safeRequest(`/api/scouting/pick-lists?eventKey=${enc}`, { noCache: true }) : Promise.resolve([]),
             safeRequest(`/api/events?year=${settings.year || new Date().getFullYear()}&cached=1`),
-            key ? safeRequest(`/api/stats/history?eventKey=${enc}`) : Promise.resolve(null)
+            key ? safeRequest(`/api/stats/history?eventKey=${enc}`, { noCache: true }) : Promise.resolve(null)
         ]);
 
         const allEntries = Array.isArray(entriesRaw) ? entriesRaw : [];
         const allQual = Array.isArray(qualRaw) ? qualRaw : [];
         const allPit = Array.isArray(pitRaw) ? pitRaw : [];
-        const forEvent = (list) => key ? list.filter((e) => !e.isPrescout && sameEvent(e.eventKey, key)) : list.filter((e) => !e.isPrescout);
+        const forEvent = (list) => key ? list.filter((e) => !e.isPrescout && sameEvent(entryEventKey(e), key)) : list.filter((e) => !e.isPrescout);
 
         // Event entries; fall back to prescout data for teams with no event data.
         const entries = forEvent(allEntries);
@@ -832,5 +844,5 @@ export function findTeamsInText(ctx, text, { excludeMatch = null } = {}) {
     return result;
 }
 
-const api = { loadContext, clearContextCache, findMetric, rankTeams, findMatch, matchLabel, teamLabel, teamName, teamNumberFromKey, findTeam, findTeamsInText, pitHighlights, teamNotes, round, entryData, readNumber };
+const api = { loadContext, clearContextCache, findMetric, rankTeams, findMatch, matchLabel, teamLabel, teamName, teamNumberFromKey, findTeam, findTeamsInText, pitHighlights, teamNotes, round, entryData, readNumber, entryScore };
 export default api;

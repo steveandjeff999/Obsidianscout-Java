@@ -96,6 +96,7 @@ object DeviceStatusService {
         val warning = warningFor(battery, report.charging, storage)
         val uuid = runCatching { UUID.fromString(session.userId) }.getOrNull() ?: return DeviceStatusResponse(false, warning)
         val optedIn = SettingsService.getSettings(session.teamNumber, session.program).showScoutDeviceStatus
+        val cleanPlatform = report.platform.take(16)
         transaction {
             if (!optedIn) {
                 ScoutDeviceStatuses.deleteWhere { ScoutDeviceStatuses.userId eq uuid }
@@ -109,7 +110,7 @@ object DeviceStatusService {
                 it[charging] = report.charging
                 it[pendingEntries] = pending
                 it[freeStorageMb] = storage
-                it[platform] = report.platform.take(16)
+                it[platform] = cleanPlatform
                 it[updatedAt] = now
             }
             if (changed == 0) {
@@ -121,9 +122,24 @@ object DeviceStatusService {
                     it[charging] = report.charging
                     it[pendingEntries] = pending
                     it[freeStorageMb] = storage
-                    it[platform] = report.platform.take(16)
+                    it[platform] = cleanPlatform
                     it[updatedAt] = now
                 }
+            }
+        }
+        if (optedIn && ((battery != null && battery <= 20 && report.charging != true) || pending >= 5)) {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "device_low_battery",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    reason = "${session.username}'s device ($cleanPlatform) reported battery=${battery ?: "?"}%, queued=$pending",
+                    context = mapOf(
+                        "device" to session.username,
+                        "battery_pct" to (battery?.toString() ?: ""),
+                        "pending_uploads" to pending.toString()
+                    )
+                )
             }
         }
         return DeviceStatusResponse(optedIn, warning)

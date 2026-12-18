@@ -1,0 +1,69 @@
+<!doctype html>
+
+<html lang="en">
+
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | What the Assistant Can Do</title>
+    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="manifest" href="/manifest.json" />
+</head>
+
+<body data-page="assistant-features">
+    <script>
+        document.addEventListener("submit", function(e) { e.preventDefault(); }, true);
+    </script>
+    <script src="/js/boot-theme.js"></script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div class="card">
+                <h1 data-i18n="af.title">What the Assistant Can Do</h1>
+                <p class="notice" data-i18n="af.notice">The assistant answers questions from your scouting data, and with an External API model it can also draft changes for you. Drafted changes always wait for a person to approve them, and the assistant can only draft what your own role is allowed to change.</p>
+                <div class="af-hero-steps">
+                    <div class="af-step"><span class="agent-ms" aria-hidden="true">forum</span><h3 data-i18n="af.step1.title">1. Ask</h3><p data-i18n="af.step1.body">Describe what you want in plain words: "cover Alex's matches this afternoon".</p></div>
+                    <div class="af-step"><span class="agent-ms" aria-hidden="true">rule</span><h3 data-i18n="af.step2.title">2. Check the draft</h3><p data-i18n="af.step2.body">The assistant shows exactly what would change, with any problems listed first.</p></div>
+                    <div class="af-step"><span class="agent-ms" aria-hidden="true">task_alt</span><h3 data-i18n="af.step3.title">3. Approve</h3><p data-i18n="af.step3.body">Submit it for review, or apply it yourself if your role allows. Nothing changes before that.</p></div>
+                </div>
+                <p class="notice mt-20" id="af-model-note"></p>
+                <div class="assistant-agent-links">
+                    <a class="btn btn-sm" href="/assistant"><span class="agent-ms" aria-hidden="true">forum</span> <span data-i18n="agent.link.assistant">Open the assistant</span></a>
+                    <a class="btn ghost btn-sm" href="/agent-review"><span class="agent-ms" aria-hidden="true">fact_check</span> <span data-i18n="agent.link.reviews">Assistant Reviews</span></a>
+                </div>
+
+                <div class="af-toolbar">
+                    <label class="sr-only" for="af-search" data-i18n="af.search">Search features</label>
+                    <input type="search" id="af-search" placeholder="Search features" data-i18n-placeholder="af.search" />
+                    <button type="button" class="af-chip" data-filter="all" aria-pressed="true" data-i18n="af.filter.all">All</button>
+                    <button type="button" class="af-chip" data-filter="drafts" aria-pressed="false" data-i18n="af.filter.drafts">Drafts changes</button>
+                    <button type="button" class="af-chip" data-filter="reads" aria-pressed="false" data-i18n="af.filter.reads">Answers only</button>
+                </div>
+                <div id="af-catalog"></div>
+            </div>
+        </main>
+    </div>
+
+    <div id="af-sample-modal" class="modal-backdrop">
+        <div class="modal-container af-sample-dialog" role="dialog" aria-modal="true" aria-labelledby="af-sample-title">
+            <div class="modal-header">
+                <h3 id="af-sample-title" class="modal-title">Example</h3>
+                <button type="button" class="modal-close" id="af-sample-close" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="notice" data-i18n="af.sample.notice">Example data, not your team's. This is what a draft looks like before anyone approves it.</p>
+                <div id="af-sample-body"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script type="module" src="/js/assistant-features.js"></script>
+</body>
+
+</html>

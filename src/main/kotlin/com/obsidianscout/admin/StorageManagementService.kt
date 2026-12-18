@@ -1029,6 +1029,27 @@ object StorageManagementService {
             deletedRecords += SharedLinks.deleteWhere {
                 (SharedLinks.ownerTeamNumber eq teamNumber) and ((SharedLinks.program eq progUpper) or (SharedLinks.program eq progLower))
             }.toLong()
+            // Assistant proposals and their history (events first, they reference their proposal)
+            deletedRecords += com.obsidianscout.db.AgentProposalEvents.deleteWhere {
+                (com.obsidianscout.db.AgentProposalEvents.ownerTeamNumber eq teamNumber) and
+                    ((com.obsidianscout.db.AgentProposalEvents.program eq progUpper) or (com.obsidianscout.db.AgentProposalEvents.program eq progLower))
+            }.toLong()
+            deletedRecords += com.obsidianscout.db.AgentProposals.deleteWhere {
+                (com.obsidianscout.db.AgentProposals.ownerTeamNumber eq teamNumber) and
+                    ((com.obsidianscout.db.AgentProposals.program eq progUpper) or (com.obsidianscout.db.AgentProposals.program eq progLower))
+            }.toLong()
+            deletedRecords += com.obsidianscout.db.AssistantThreads.deleteWhere {
+                (com.obsidianscout.db.AssistantThreads.ownerTeamNumber eq teamNumber) and
+                    ((com.obsidianscout.db.AssistantThreads.program eq progUpper) or (com.obsidianscout.db.AssistantThreads.program eq progLower))
+            }.toLong()
+            deletedRecords += com.obsidianscout.db.AgentAutomationRuns.deleteWhere {
+                (com.obsidianscout.db.AgentAutomationRuns.ownerTeamNumber eq teamNumber) and
+                    ((com.obsidianscout.db.AgentAutomationRuns.program eq progUpper) or (com.obsidianscout.db.AgentAutomationRuns.program eq progLower))
+            }.toLong()
+            deletedRecords += com.obsidianscout.db.AgentAutomations.deleteWhere {
+                (com.obsidianscout.db.AgentAutomations.ownerTeamNumber eq teamNumber) and
+                    ((com.obsidianscout.db.AgentAutomations.program eq progUpper) or (com.obsidianscout.db.AgentAutomations.program eq progLower))
+            }.toLong()
             // Pick-list comments, double-scouting decisions, season rollovers, device reports (SELECTED_FEATURES_PLAN)
             deletedRecords += com.obsidianscout.db.FeatureBackup.deleteTeam(teamNumber, progUpper).toLong()
         }

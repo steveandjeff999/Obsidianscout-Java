@@ -88,7 +88,17 @@ object BatteryTrackerService {
         load(ownerKey(session), "") ?: BatteryTrackerDoc("{}")
 
     fun saveInventory(session: UserSession, request: BatteryInventoryRequest): BatteryTrackerDoc =
-        store(ownerKey(session), "", request.dataJson, session.username)
+        store(ownerKey(session), "", request.dataJson, session.username).also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "battery_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    reason = "Battery inventory updated by ${session.username}",
+                    context = mapOf("actor" to session.username)
+                )
+            }
+        }
 
     fun getEventPlan(session: UserSession, eventKey: String): BatteryTrackerDoc {
         if (!isValidEventKey(eventKey)) throw ApiException(HttpStatusCode.BadRequest, "Invalid eventKey")
@@ -97,7 +107,18 @@ object BatteryTrackerService {
 
     fun saveEventPlan(session: UserSession, request: BatteryEventPlanRequest): BatteryTrackerDoc {
         if (!isValidEventKey(request.eventKey)) throw ApiException(HttpStatusCode.BadRequest, "Invalid eventKey")
-        return store(ownerKey(session), request.eventKey, request.dataJson, session.username)
+        return store(ownerKey(session), request.eventKey, request.dataJson, session.username).also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "battery_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = request.eventKey,
+                    reason = "Battery plan updated for ${request.eventKey} by ${session.username}",
+                    context = mapOf("actor" to session.username)
+                )
+            }
+        }
     }
 
     // ------------------------------------------------------------------ match / event key maintenance

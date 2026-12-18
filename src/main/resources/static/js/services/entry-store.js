@@ -378,6 +378,7 @@ export async function serveFromEntryStore(path) {
     const storedEvent = getActiveEventKey();
     const askedEvent = (params.get("eventKey") || "").trim().toLowerCase();
     if (askedEvent && storedEvent && askedEvent !== storedEvent) return undefined;
+    if (route && !route.prescoutOnly && !askedEvent && storedEvent && serverReachable()) return undefined;
 
     if (route) {
         if (!(await ensureFresh(route.kind))) return undefined;

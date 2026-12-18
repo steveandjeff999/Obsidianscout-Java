@@ -8,6 +8,8 @@ import UI from "./ai/ai-ui.js";
 import Data from "./ai/ai-data.js";
 import Tools, { normalizeChart, toolTitle } from "./ai/ai-tools.js";
 import { getTutorialMode, speakZachary, stopZacharySpeech, isZacharyMuted, setZacharyMuted } from "./components/tour-wizard.js";
+import { proposalCard, proposalAction } from "./components/proposal-card.js";
+import { createUiControl } from "./components/ui-control.js";
 
 function t(key, fallback) {
     return (window.Obsidianscout && typeof Obsidianscout.t === "function") ? Obsidianscout.t(key, fallback) : fallback;
@@ -32,9 +34,14 @@ const state = {
     me: null,
     ctx: null,
     eventKey: "",
+    threads: [],
+    threadId: null,
+    threadUpdatedAt: 0,
     history: [],      // [{role, content, display?}]
     controller: null,
-    busy: false
+    busy: false,
+    uiControl: null,
+    activeCardsEl: null
 };
 
 const el = {};
@@ -68,28 +75,39 @@ document.addEventListener("DOMContentLoaded", async () => {
     Obsidianscout.wireLogout();
     Obsidianscout.wireThemeToggle();
     state.me = me;
+    window.__agentMe = me.userId; // "assign me" in drafts
 
-    ["event", "tier", "disabled", "panel", "context", "refresh", "clear", "transcript", "suggestions", "form", "input", "stop", "send"].forEach((id) => {
+    ["tier", "disabled", "panel", "context", "refresh", "clear", "transcript", "suggestions", "form", "input", "stop", "send", "thread-select", "new-thread", "rename-thread", "delete-thread"].forEach((id) => {
         el[id] = document.getElementById(`assistant-${id}`);
     });
+    el.threadSelect = el["thread-select"];
+    el.newThread = el["new-thread"];
+    el.renameThread = el["rename-thread"];
+    el.deleteThread = el["delete-thread"];
 
     initHeroPersona();
 
     if (!me.localAiEnabled) {
         el.disabled.classList.remove("hidden");
         el.tier.disabled = true;
-        el.event.disabled = true;
         return;
     }
     el.panel.classList.remove("hidden");
     await UI.ensureMarkdownLibs();
     await initTierSelect();
-    await initEventSelect();
+    await initDefaultEvent();
     wireForm();
-    await loadEvent(state.eventKey);
-    // "?q=" asks a question straight away (used by "Ask the assistant" links), then cleans the URL.
+    wireThreads();
+    await loadAgentKinds();
     const params = new URLSearchParams(location.search);
+    const linkedThread = (params.get("thread") || "").trim();
     const linkedQuestion = (params.get("q") || "").trim().slice(0, 500);
+    if (linkedThread) {
+        window.history.replaceState(null, "", location.pathname);
+        await openThreadById(linkedThread);
+    } else {
+        await loadEvent(state.eventKey);
+    }
     if (linkedQuestion) {
         window.history.replaceState(null, "", location.pathname);
         ask(linkedQuestion);
@@ -206,38 +224,30 @@ async function initTierSelect() {
     });
 }
 
-async function initEventSelect() {
+async function initDefaultEvent() {
     let settings = {};
     try {
         const res = await Obsidianscout.request("/api/settings");
         settings = res.settings || res;
     } catch (_) { /* offline */ }
-    state.eventKey = String(settings.eventKey || "").toLowerCase();
+    state.eventKey = String((Obsidianscout.resolveEventKey ? Obsidianscout.resolveEventKey(settings) : settings.eventKey) || "").toLowerCase();
     // Links from other pages (e.g. a team profile's "Ask the assistant") may pick the event.
     const linkedEvent = new URLSearchParams(location.search).get("event");
     if (linkedEvent) state.eventKey = linkedEvent.toLowerCase();
-    let events = [];
-    try {
-        events = await Obsidianscout.request(`/api/events?year=${settings.year || new Date().getFullYear()}&cached=1`) || [];
-    } catch (_) { /* optional */ }
-    el.event.innerHTML = "";
-    const keys = new Set();
-    const add = (key, label) => {
-        if (!key || keys.has(key)) return;
-        keys.add(key);
-        const opt = document.createElement("option");
-        opt.value = key;
-        opt.textContent = label;
-        el.event.appendChild(opt);
-    };
-    if (state.eventKey) add(state.eventKey, `${state.eventKey} (${t("ai.assistant.current_event", "current")})`);
-    (Array.isArray(events) ? events : []).forEach((ev) => add(String(ev.eventKey).toLowerCase(), `${ev.name || ev.eventKey} (${ev.eventKey})`));
-    if (!keys.size) add("", t("ai.assistant.no_event", "No event selected"));
-    el.event.value = state.eventKey;
-    el.event.addEventListener("change", () => loadEvent(el.event.value));
 }
 
 // ------------------------------------------------------------------ data + conversation
+
+function updateContextBar(ctx) {
+    if (!ctx || !el.context) return;
+    const summary = fmt(t("ai.assistant.context", "{teams} teams with data · {entries} match entries · {matches} scheduled matches · loaded {time}"), {
+        teams: Array.from(ctx.stats.values()).filter((s) => s.matchesScouted > 0).length,
+        entries: ctx.entries.length,
+        matches: ctx.matches.length,
+        time: ctx.loadedAt.toLocaleTimeString()
+    });
+    el.context.textContent = ctx.eventKey ? `${ctx.eventKey} · ${summary}` : summary;
+}
 
 async function loadEvent(eventKey, force = false) {
     state.eventKey = eventKey || "";
@@ -249,24 +259,378 @@ async function loadEvent(eventKey, force = false) {
         return;
     }
     const ctx = state.ctx;
-    el.context.textContent = fmt(t("ai.assistant.context", "{teams} teams with data · {entries} match entries · {matches} scheduled matches · loaded {time}"), {
-        teams: Array.from(ctx.stats.values()).filter((s) => s.matchesScouted > 0).length,
-        entries: ctx.entries.length,
-        matches: ctx.matches.length,
-        time: ctx.loadedAt.toLocaleTimeString()
-    });
-    const saved = await AI.idbGet("conversations", conversationKey());
-    state.history = Array.isArray(saved) ? saved : [];
-    renderTranscript();
+    ctx.uiControl = ensureUiControl();
+    if (state.pageContext) ctx.pageContext = state.pageContext;
+    // What the assistant may draft for this user (their own role decides; the server checks again on every draft).
+    ctx.agent = { ...(ctx.agent || {}), kinds: state.agentKinds || [], mode: agentModeOn(), threadId: state.threadId };
+    ctx.onEventChanged = (updatedCtx) => {
+        state.eventKey = updatedCtx.eventKey || state.eventKey;
+        updateContextBar(updatedCtx);
+    };
+    updateContextBar(ctx);
+    await loadThreadsForEvent();
     renderSuggestions();
+    if (state.agentKinds && state.agentKinds.length) refreshProposalCards();
+}
+
+// ------------------------------------------------------------------ agent (drafts for review)
+
+const AGENT_MODE_KEY = "obsidianscout:agentMode";
+
+/** Agent mode: on by default. Only tiers that can draft (the External AI API) use it; others only answer. */
+function agentModeOn() {
+    try { return localStorage.getItem(AGENT_MODE_KEY) !== "0"; } catch (_) { return true; }
+}
+
+function wireAgentMode() {
+    const box = document.getElementById("assistant-agent-mode");
+    if (!box) return;
+    box.checked = agentModeOn();
+    box.addEventListener("change", () => {
+        try { localStorage.setItem(AGENT_MODE_KEY, box.checked ? "1" : "0"); } catch (_) { /* private mode */ }
+        if (state.ctx && state.ctx.agent) state.ctx.agent.mode = box.checked;
+    });
+}
+
+async function loadAgentKinds() {
+    const links = document.getElementById("assistant-agent-links");
+    try {
+        state.agentKinds = await Obsidianscout.request("/api/agent/kinds", { noCache: true });
+    } catch (_) {
+        state.agentKinds = []; // flag off or offline: the assistant only answers
+        return;
+    }
+    if (links) links.classList.remove("hidden");
+    wireAgentMode();
+    refreshReviewBadge();
+    if (typeof Obsidianscout.onInvalidate === "function") {
+        Obsidianscout.onInvalidate(["agent-proposals"], () => { refreshReviewBadge(); refreshProposalCards(); }, 800, () => "");
+    }
+}
+
+async function refreshReviewBadge() {
+    const badge = document.getElementById("assistant-review-count");
+    if (!badge) return;
+    try {
+        const res = await Obsidianscout.request("/api/agent/pending-count", { noCache: true });
+        badge.textContent = res.count;
+        badge.classList.toggle("hidden", !res.count);
+    } catch (_) { /* leave as is */ }
+}
+
+/** Keeps the proposal stored in the conversation in step with the server, so the model sees decisions and notes. */
+const wokenProposals = new Set();
+
+function wakeAgentOnProposalDecision(updated) {
+    if (!updated || !updated.id) return;
+    if (updated.status !== "applied" && updated.status !== "rejected") return;
+    const key = `${updated.id}:${updated.status}`;
+    if (wokenProposals.has(key) || state.busy) return;
+    wokenProposals.add(key);
+    if (updated.status === "applied") {
+        const origin = window.location && window.location.origin ? window.location.origin : "";
+        const fullUrl = updated.result && updated.result.link ? `${origin}${updated.result.link}` : "";
+        const prompt = `[Proposal applied] The user approved and applied "${updated.title}" (${updated.kind}). Result: ${JSON.stringify(updated.result || {})}${fullUrl ? `. Direct link: ${fullUrl}` : ""}. Briefly confirm it is applied, include the clickable link if present, and offer any helpful next step.`;
+        ask(prompt, null, null, { silentUser: true, noTools: true });
+    } else if (updated.status === "rejected") {
+        if (updated.reviewNote) {
+            const prompt = `[Proposal rejected] "${updated.title}" was rejected with reviewer note: "${updated.reviewNote}". Revise and re-draft it.`;
+            ask(prompt, null, { proposal: updated, tool: findProposalTool(updated.id), instructions: updated.reviewNote }, { silentUser: true });
+        } else {
+            const prompt = `[Proposal rejected] The user rejected "${updated.title}". Briefly acknowledge it was rejected and ask what they would like to change.`;
+            ask(prompt, null, null, { silentUser: true, noTools: true });
+        }
+    }
+}
+
+function storeProposal(updated) {
+    state.history.forEach((h) => (h.display || []).forEach((d) => {
+        if (d.proposal && d.proposal.id === updated.id) d.proposal = updated;
+    }));
+    saveConversation();
+}
+
+function mountProposal(container, proposal) {
+    const card = proposalCard(proposal, {
+        compact: true,
+        inChat: true,
+        onOpen: (p) => { window.location.href = `/agent-review?id=${encodeURIComponent(p.id)}`; },
+        onRevise: (p, instructions) => reviseProposal(p, instructions),
+        onChange: (updated) => {
+            storeProposal(updated);
+            const fresh = mountProposal(document.createDocumentFragment(), updated);
+            card.replaceWith(fresh);
+            refreshReviewBadge();
+            const toast = { applied: t("agent.toast.applied", "Change applied."), pending: t("agent.toast.submitted", "Sent for review."),
+                withdrawn: t("agent.toast.withdrawn", "Draft discarded."), rejected: t("agent.toast.rejected", "Proposal rejected.") }[updated.status];
+            if (toast) Obsidianscout.showToast(toast, updated.status === "applied" ? "success" : "info");
+            wakeAgentOnProposalDecision(updated);
+        }
+    });
+    card.dataset.proposalStatus = proposal.status;
+    container.appendChild(card);
+    return card;
+}
+
+function findProposalTool(proposalId) {
+    for (let i = state.history.length - 1; i >= 0; i--) {
+        const display = state.history[i] && state.history[i].display;
+        if (!Array.isArray(display)) continue;
+        for (const d of display) {
+            if (d && d.proposal && d.proposal.id === proposalId && d.tool) return d.tool;
+        }
+    }
+    return null;
+}
+
+function reviseProposal(p, instructions) {
+    const text = String(instructions || "").trim();
+    if (!text) return;
+    const tool = findProposalTool(p.id);
+    const message = `Revise "${p.title}": ${text}`;
+    ask(message, null, { proposal: p, tool, instructions: text });
+}
+
+async function refreshProposalCards() {
+    const cards = Array.from(document.querySelectorAll(".assistant-transcript .proposal-card[data-proposal-id]"));
+    for (const card of cards) {
+        try {
+            const prevStatus = card.dataset.proposalStatus;
+            const fresh = await proposalAction(card.dataset.proposalId, "");
+            storeProposal(fresh);
+            card.replaceWith(mountProposal(document.createDocumentFragment(), fresh));
+            if ((prevStatus === "draft" || prevStatus === "pending") && (fresh.status === "applied" || fresh.status === "rejected")) {
+                wakeAgentOnProposalDecision(fresh);
+            }
+        } catch (_) { /* deleted or no longer visible: keep the stored card */ }
+    }
 }
 
 function conversationKey() {
     return `${state.me ? state.me.userId : ""}|${state.eventKey}`;
 }
 
+function renderThreadSelect() {
+    if (!el.threadSelect) return;
+    el.threadSelect.innerHTML = "";
+    if (!state.threadId) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = t("ai.threads.new_title", "New chat");
+        el.threadSelect.appendChild(opt);
+    }
+    state.threads.forEach((th) => {
+        const opt = document.createElement("option");
+        opt.value = th.id;
+        const evTag = th.eventKey ? `[${th.eventKey}] ` : "";
+        opt.textContent = `${evTag}${th.title || t("ai.threads.new_title", "New chat")} (${th.messageCount || 0})`;
+        el.threadSelect.appendChild(opt);
+    });
+    el.threadSelect.value = state.threadId || "";
+    if (el.renameThread) el.renameThread.disabled = !state.threadId;
+    if (el.deleteThread) el.deleteThread.disabled = !state.threadId;
+}
+
+function syncAgentThreadId() {
+    if (state.ctx && state.ctx.agent) state.ctx.agent.threadId = state.threadId;
+}
+
+async function openThread(id) {
+    if (!id) {
+        state.threadId = null;
+        state.threadUpdatedAt = 0;
+        state.history = [];
+        syncAgentThreadId();
+        renderThreadSelect();
+        renderTranscript();
+        return;
+    }
+    try {
+        const dto = await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(id)}`, { noCache: true });
+        state.threadId = dto.id;
+        state.threadUpdatedAt = dto.updatedAt || 0;
+        try {
+            const parsed = JSON.parse(dto.messagesJson || "[]");
+            state.history = Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+            state.history = [];
+        }
+        syncAgentThreadId();
+        renderThreadSelect();
+        renderTranscript();
+        if (state.agentKinds && state.agentKinds.length) refreshProposalCards();
+    } catch (_) {
+        // Thread may have been deleted on another device.
+        state.threadId = null;
+        state.threadUpdatedAt = 0;
+        state.history = [];
+        syncAgentThreadId();
+        renderThreadSelect();
+        renderTranscript();
+    }
+}
+
+async function openThreadById(id) {
+    try {
+        const dto = await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(id)}`, { noCache: true });
+        const targetEvent = dto.eventKey || state.eventKey;
+        state.threadId = dto.id;
+        await loadEvent(targetEvent);
+    } catch (_) {
+        await loadEvent(state.eventKey);
+    }
+}
+
+async function loadThreadsForEvent() {
+    try {
+        const list = await Obsidianscout.request("/api/assistant/threads", { noCache: true });
+        state.threads = Array.isArray(list) ? list : [];
+        if (state.threads.length) {
+            const keep = state.threadId && state.threads.some((x) => x.id === state.threadId) ? state.threadId : state.threads[0].id;
+            await openThread(keep);
+            return;
+        }
+    } catch (_) {
+        state.threads = [];
+    }
+    // Migrate any legacy local IndexedDB conversation once to the server.
+    const saved = await AI.idbGet("conversations", conversationKey());
+    const legacy = Array.isArray(saved) ? saved : [];
+    if (legacy.length) {
+        state.history = legacy;
+        state.threadId = null;
+        await saveConversation();
+        renderThreadSelect();
+        renderTranscript();
+        return;
+    }
+    state.threadId = null;
+    state.threadUpdatedAt = 0;
+    state.history = [];
+    syncAgentThreadId();
+    renderThreadSelect();
+    renderTranscript();
+}
+
+async function syncThreadsFromServer() {
+    if (!state.me || state.busy) return;
+    try {
+        const list = await Obsidianscout.request("/api/assistant/threads", { noCache: true });
+        state.threads = Array.isArray(list) ? list : [];
+        renderThreadSelect();
+        if (state.threadId) {
+            const meta = state.threads.find((x) => x.id === state.threadId);
+            if (meta && meta.updatedAt > state.threadUpdatedAt) {
+                await openThread(state.threadId);
+            }
+        }
+    } catch (_) { /* ignore */ }
+}
+
+function wireThreads() {
+    if (el.threadSelect) {
+        el.threadSelect.addEventListener("change", () => openThread(el.threadSelect.value));
+    }
+    if (el.newThread) {
+        el.newThread.addEventListener("click", () => {
+            if (state.busy) return;
+            openThread(null);
+        });
+    }
+    if (el.renameThread) {
+        el.renameThread.addEventListener("click", async () => {
+            if (!state.threadId || state.busy) return;
+            const cur = state.threads.find((x) => x.id === state.threadId);
+            const next = window.prompt(t("ai.threads.rename_prompt", "Thread title:"), cur ? cur.title : "");
+            if (next === null || !next.trim()) return;
+            try {
+                const updated = await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(state.threadId)}`, {
+                    method: "PUT",
+                    json: { title: next.trim() }
+                });
+                state.threadUpdatedAt = updated.updatedAt || Date.now();
+                await syncThreadsFromServer();
+            } catch (err) {
+                Obsidianscout.showToast(err.message || String(err), "error");
+            }
+        });
+    }
+    if (el.deleteThread) {
+        el.deleteThread.addEventListener("click", async () => {
+            if (!state.threadId || state.busy) return;
+            if (!window.confirm(t("ai.threads.delete_confirm", "Delete this chat thread?"))) return;
+            try {
+                await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(state.threadId)}`, { method: "DELETE" });
+                state.threadId = null;
+                state.threadUpdatedAt = 0;
+                await loadThreadsForEvent(state.eventKey);
+            } catch (err) {
+                Obsidianscout.showToast(err.message || String(err), "error");
+            }
+        });
+    }
+    if (typeof Obsidianscout.onInvalidate === "function") {
+        Obsidianscout.onInvalidate(["assistant-threads"], () => syncThreadsFromServer(), 1000, () => "");
+        Obsidianscout.onInvalidate(["scouting", "qual-scouting", "pit-scouting", "matches", "teams"], () => refreshEventContextSilently(), 1200, () => "");
+    }
+}
+
+async function refreshEventContextSilently(forceWhenBusy = false) {
+    if (!state.eventKey || (!forceWhenBusy && state.busy)) return;
+    try {
+        const fresh = await Data.loadContext({ eventKey: state.eventKey, force: true });
+        fresh.agent = { ...(state.ctx && state.ctx.agent ? state.ctx.agent : {}), kinds: state.agentKinds || [], mode: agentModeOn(), threadId: state.threadId };
+        fresh.onEventChanged = (updatedCtx) => {
+            state.eventKey = updatedCtx.eventKey || state.eventKey;
+            updateContextBar(updatedCtx);
+        };
+        state.ctx = fresh;
+        fresh.uiControl = ensureUiControl();
+        updateContextBar(fresh);
+    } catch (_) { /* keep existing ctx */ }
+}
+
+async function ensureActiveThread(seedTitle = "") {
+    if (state.threadId) return state.threadId;
+    try {
+        const dto = await Obsidianscout.request("/api/assistant/threads", {
+            method: "POST",
+            json: { eventKey: state.eventKey || "", title: seedTitle.slice(0, 80), messagesJson: "[]" }
+        });
+        state.threadId = dto.id;
+        state.threadUpdatedAt = dto.updatedAt || Date.now();
+        syncAgentThreadId();
+        state.threads = [{ id: dto.id, eventKey: dto.eventKey, title: dto.title, messageCount: dto.messageCount, createdAt: dto.createdAt, updatedAt: dto.updatedAt }, ...state.threads];
+        renderThreadSelect();
+        return dto.id;
+    } catch (_) {
+        return null;
+    }
+}
+
 async function saveConversation() {
-    await AI.idbSet("conversations", conversationKey(), state.history.slice(-40));
+    const trimmed = state.history.slice(-80);
+    await AI.idbSet("conversations", conversationKey(), trimmed.slice(-40)).catch(() => {});
+    try {
+        const messagesJson = JSON.stringify(trimmed);
+        if (!state.threadId) {
+            if (!trimmed.length) return;
+            const dto = await Obsidianscout.request("/api/assistant/threads", {
+                method: "POST",
+                json: { eventKey: state.eventKey || "", messagesJson }
+            });
+            state.threadId = dto.id;
+            state.threadUpdatedAt = dto.updatedAt || Date.now();
+            syncAgentThreadId();
+        } else {
+            const dto = await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(state.threadId)}`, {
+                method: "PUT",
+                json: { messagesJson }
+            });
+            state.threadUpdatedAt = dto.updatedAt || Date.now();
+        }
+        await syncThreadsFromServer();
+    } catch (_) { /* offline fallback already saved in IndexedDB */ }
 }
 
 function renderSuggestions() {
@@ -426,7 +790,56 @@ function appendAssistant() {
     return bubble;
 }
 
+// ------------------------------------------------------------------ agent steps ("plan line")
+
+const STEP_ICONS = { running: "progress_activity", done: "check_circle", error: "error", rejected: "block" };
+
+/** The list of steps an answer took, ticked off as each tool runs. Shown once there are two or more. */
+function renderSteps(bubble, steps, { open = false } = {}) {
+    let box = bubble.querySelector(".agent-steps");
+    if (!steps || steps.length < 2) {
+        if (box) box.remove();
+        return;
+    }
+    if (!box) {
+        box = document.createElement("details");
+        box.className = "agent-steps";
+        bubble.insertBefore(box, bubble.querySelector(".assistant-cards"));
+    }
+    box.open = open;
+    const done = steps.filter((s) => s.status !== "running").length;
+    box.innerHTML = "";
+    const summary = document.createElement("summary");
+    summary.textContent = fmt(t("agent.steps.summary", "{done} of {total} steps"), { done, total: steps.length });
+    box.appendChild(summary);
+    const ol = document.createElement("ol");
+    steps.forEach((s) => {
+        const li = document.createElement("li");
+        li.className = `agent-step agent-step-${s.status}`;
+        const icon = document.createElement("span");
+        icon.className = "material-symbols-outlined agent-ms";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = STEP_ICONS[s.status] || "radio_button_unchecked";
+        const label = document.createElement("span");
+        label.textContent = toolTitle(s.name);
+        li.append(icon, label);
+        if (s.detail) {
+            const detail = document.createElement("span");
+            detail.className = "agent-step-detail";
+            detail.textContent = s.detail;
+            li.appendChild(detail);
+        }
+        const sr = document.createElement("span");
+        sr.className = "sr-only";
+        sr.textContent = ` (${t(`agent.steps.${s.status}`, s.status)})`;
+        li.appendChild(sr);
+        ol.appendChild(li);
+    });
+    box.appendChild(ol);
+}
+
 function renderAssistantMessage(bubble, msg) {
+    renderSteps(bubble, msg.steps);
     const cards = bubble.querySelector(".assistant-cards");
     cards.innerHTML = "";
     (msg.display || []).forEach((d) => renderToolCards(cards, d));
@@ -511,6 +924,10 @@ function markUnverified(root, numbers) {
 // ------------------------------------------------------------------ tool result cards & artifacts
 
 function renderToolCards(container, d) {
+    if (d.proposal) {
+        mountProposal(container, d.proposal);
+        return;
+    }
     if (d.artifact) container.appendChild(artifactCard(d.artifact));
     if (d.table && d.table.rows && d.table.rows.length) container.appendChild(tableCard(d.title, d.table));
     if (d.chart) container.appendChild(chartCard(d.chart));
@@ -518,9 +935,11 @@ function renderToolCards(container, d) {
         const row = document.createElement("div");
         row.className = "assistant-links";
         d.links.forEach((link) => {
+            const href = typeof link?.href === "string" ? link.href.trim() : "";
+            if (!href.startsWith("/") || href.startsWith("//") || href.includes("\\")) return;
             const a = document.createElement("a");
             a.className = "btn ghost btn-sm";
-            a.href = link.href;
+            a.href = href;
             a.textContent = link.label;
             row.appendChild(a);
         });
@@ -825,41 +1244,97 @@ function wireForm() {
     el.refresh.addEventListener("click", () => loadEvent(state.eventKey, true));
 }
 
-async function ask(question, route = null) {
+async function ask(question, route = null, revise = null, options = {}) {
     if (!question || state.busy || !state.ctx) return;
     stopZacharySpeech();
-    el.input.value = "";
+    if (!options.silentUser) el.input.value = "";
     setBusy(true);
-    appendUser(question);
+    if (!options.silentUser) appendUser(question);
     const bubble = appendAssistant();
     const status = bubble.querySelector(".assistant-status");
     const cards = bubble.querySelector(".assistant-cards");
+    state.activeCardsEl = cards;
     const display = [];
+    const steps = [];
     let finalText = "";
     let unverified = [];
     state.controller = new AbortController();
     el.transcript.scrollTop = el.transcript.scrollHeight;
 
     try {
+        await ensureActiveThread(question);
+        if (/^(?:now\??|check(?:\s+(?:again|now|for it|it))?\??|refresh|reload|recheck|try again|update|did it show up\??|is it there\??)$/i.test(question.trim()) ||
+            /\b(?:newly submitted|check again|refresh)\b/i.test(question)) {
+            await refreshEventContextSilently(true);
+        }
         const tierId = el.tier.value || undefined;
         const { tier } = await UI.ensureModelReady({ tierId });
         const history = state.history.map((h) => ({ role: h.role, content: h.content, display: h.display }));
+        if (state.ctx.agent) state.ctx.agent.model = tier && tier.isExternal ? (tier.name || "External API") : "";
         await Tools.answerQuestion({
             question,
             history,
             ctx: state.ctx,
             tier,
             route,
+            reviseProposal: revise,
+            noTools: !!options.noTools,
             signal: state.controller.signal,
             onEvent: (ev) => {
                 if (ev.type === "status") status.textContent = ev.text;
-                else if (ev.type === "tool") {
+                else if (ev.type === "thought" && ev.full) {
+                    let th = bubble.querySelector(".assistant-thought.live");
+                    if (!th) {
+                        th = document.createElement("details");
+                        th.className = "assistant-thought live";
+                        th.open = true;
+                        const sum = document.createElement("summary");
+                        sum.textContent = "Thinking...";
+                        const pre = document.createElement("div");
+                        pre.className = "assistant-thought-body";
+                        th.append(sum, pre);
+                        const stepsEl = bubble.querySelector(".assistant-steps");
+                        if (stepsEl && stepsEl.nextSibling) bubble.insertBefore(th, stepsEl.nextSibling);
+                        else bubble.insertBefore(th, cards);
+                    }
+                    const body = th.querySelector(".assistant-thought-body");
+                    if (body) body.textContent = ev.full;
+                }
+                else if (ev.type === "tool_start") {
+                    steps.push({ name: ev.name, status: "running" });
+                    renderSteps(bubble, steps, { open: true });
+                } else if (ev.type === "tool_rejected") {
+                    steps.push({ name: ev.name, status: "rejected", detail: (ev.errors || [])[0] ? String(ev.errors[0]).slice(0, 140) : "" });
+                    renderSteps(bubble, steps, { open: true });
+                } else if (ev.type === "tool") {
+                    const step = steps.slice().reverse().find((s) => s.name === ev.name && s.status === "running");
+                    if (step) {
+                        const err = ev.result.facts && ev.result.facts.error;
+                        step.status = err ? "error" : "done";
+                        step.detail = err ? String(err).slice(0, 140) : (ev.result.proposal ? ev.result.proposal.title : "");
+                        renderSteps(bubble, steps, { open: true });
+                    }
+                    // A corrected draft (after the self-check or inline revision) replaces the card of the draft it fixes.
+                    if (ev.result.replaces) {
+                        const old = cards.querySelector(`.proposal-card[data-proposal-id="${CSS.escape(ev.result.replaces)}"]`);
+                        if (old) old.remove();
+                        else refreshProposalCards();
+                        const i = display.findIndex((x) => x.proposal && x.proposal.id === ev.result.replaces);
+                        if (i >= 0) display.splice(i, 1);
+                    }
+                    // An in-place update keeps the updated proposal synced on any earlier card in the transcript.
+                    if (ev.result.updatedId && ev.result.proposal) {
+                        storeProposal(ev.result.proposal);
+                        el.transcript.querySelectorAll(`.proposal-card[data-proposal-id="${CSS.escape(ev.result.updatedId)}"]`)
+                            .forEach((oldCard) => oldCard.replaceWith(mountProposal(document.createDocumentFragment(), ev.result.proposal)));
+                    }
                     const d = {
                         tool: ev.name,
                         title: ev.result.table ? ((ev.result.facts && ev.result.facts.title) || toolTitle(ev.name)) : "",
                         table: ev.result.table || null,
                         chart: ev.result.chart || null,
                         artifact: ev.result.artifact || null,
+                        proposal: ev.result.proposal || null,
                         links: ev.result.links || null,
                         // The spec behind a built table / chart, so a follow-up can edit it ("remove OPR from that table").
                         spec: ev.result.spec || null
@@ -876,9 +1351,11 @@ async function ask(question, route = null) {
             }
         });
         status.textContent = "";
-        const msg = { role: "assistant", content: finalText, display, unverified, tier: tier.id };
+        const msg = { role: "assistant", content: finalText, display, unverified, tier: tier.id, steps: steps.map(({ name, status: s, detail }) => ({ name, status: s === "running" ? "done" : s, detail })) };
+        bubble.querySelectorAll(".assistant-thought.live").forEach((elTh) => elTh.remove());
         renderAssistantMessage(bubble, msg);
-        state.history.push({ role: "user", content: question }, msg);
+        if (options.silentUser) state.history.push(msg);
+        else state.history.push({ role: "user", content: question }, msg);
         await saveConversation();
     } catch (err) {
         status.textContent = "";
@@ -896,7 +1373,126 @@ async function ask(question, route = null) {
         }
     } finally {
         state.controller = null;
+        state.activeCardsEl = null;
         setBusy(false);
         el.input.focus();
     }
 }
+
+function renderInlinePromptCard(cardEl) {
+    const host = state.activeCardsEl || el.transcript;
+    if (host) {
+        host.appendChild(cardEl);
+        el.transcript.scrollTop = el.transcript.scrollHeight;
+    }
+}
+
+function ensureUiControl() {
+    if (state.uiControl) return state.uiControl;
+    state.uiControl = createUiControl({
+        workspaceEl: document.getElementById("assistant-workspace"),
+        paneEl: document.getElementById("assistant-ui-pane"),
+        frameEl: document.getElementById("assistant-ui-frame"),
+        urlEl: document.getElementById("assistant-ui-url"),
+        statusEl: document.getElementById("assistant-ui-status"),
+        promptEl: document.getElementById("assistant-ui-prompt"),
+        logEl: document.getElementById("assistant-ui-log"),
+        stopBtn: document.getElementById("assistant-ui-stop"),
+        closeBtn: document.getElementById("assistant-ui-close"),
+        onPermissionPrompt: ({ reason, startPath }) => new Promise((resolve) => {
+            const card = document.createElement("div");
+            card.className = "ui-perm-card";
+            card.innerHTML = `
+                <div class="ui-perm-head"><span class="material-symbols-outlined" aria-hidden="true">web</span><span>${t("ai.ui.perm_title", "Allow Web UI Control?")}</span></div>
+                <p>${String(reason || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</p>
+                <div class="ai-muted">Starting page: <code>${String(startPath || "/dashboard").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</code></div>
+                <label class="ui-perm-opts"><input type="checkbox" checked> <span>${t("ai.ui.confirm_writes", "Ask before Save / Delete / Submit clicks")}</span></label>
+                <div class="ui-perm-actions">
+                    <button type="button" class="btn btn-sm" data-allow="1">${t("ai.ui.allow", "Allow")}</button>
+                    <button type="button" class="btn ghost btn-sm" data-deny="1">${t("ai.ui.deny", "Deny")}</button>
+                </div>`;
+            const chk = card.querySelector("input[type='checkbox']");
+            const finish = (granted) => {
+                card.querySelectorAll("button, input").forEach((x) => { x.disabled = true; });
+                resolve({ granted, confirmWrites: !!(chk && chk.checked) });
+            };
+            card.querySelector("[data-allow]").addEventListener("click", () => finish(true));
+            card.querySelector("[data-deny]").addEventListener("click", () => finish(false));
+            renderInlinePromptCard(card);
+        }),
+        onQuestionPrompt: ({ question, options }) => new Promise((resolve) => {
+            const card = document.createElement("div");
+            card.className = "ui-ask-card";
+            const safeQ = String(question || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+            const safePlaceholder = String(t("ai.ui.reply_placeholder", "Type your answer...")).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+            card.innerHTML = `
+                <div class="ui-ask-head"><span class="material-symbols-outlined" aria-hidden="true">help</span><span>${safeQ}</span></div>
+                <div class="ui-ask-actions ui-ask-choices"></div>
+                <div class="ui-ask-actions">
+                    <input type="text" class="ui-ask-input" placeholder="${safePlaceholder}">
+                    <button type="button" class="btn btn-sm" data-reply="1">${t("ai.ui.reply", "Reply")}</button>
+                    <button type="button" class="btn ghost btn-sm" data-cancel="1">${t("ai.ui.cancel", "Cancel")}</button>
+                </div>`;
+            const choicesEl = card.querySelector(".ui-ask-choices");
+            const input = card.querySelector(".ui-ask-input");
+            const finish = (payload) => {
+                card.querySelectorAll("button, input").forEach((x) => { x.disabled = true; });
+                resolve(payload);
+            };
+            (options || []).forEach((opt) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "af-chip";
+                b.textContent = opt;
+                b.addEventListener("click", () => finish({ answer: opt }));
+                choicesEl.appendChild(b);
+            });
+            if (!options || !options.length) choicesEl.remove();
+            card.querySelector("[data-reply]").addEventListener("click", () => {
+                const val = input.value.trim();
+                if (!val) { input.focus(); return; }
+                finish({ answer: val });
+            });
+            input.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    const val = input.value.trim();
+                    if (val) finish({ answer: val });
+                }
+            });
+            card.querySelector("[data-cancel]").addEventListener("click", () => finish({ cancelled: true }));
+            renderInlinePromptCard(card);
+            input.focus();
+        })
+    });
+    return state.uiControl;
+}
+
+function initPageContextChip() {
+    const chip = document.getElementById("assistant-page-ctx");
+    try {
+        const raw = sessionStorage.getItem("obsidianscout:page_context");
+        if (!raw) return;
+        const pc = JSON.parse(raw);
+        if (!pc || !pc.updatedAt || (Date.now() - pc.updatedAt) > 30 * 60 * 1000) return;
+        const parts = [`Viewing ${pc.path || "/"}`];
+        if (pc.team) parts.push(`team=${pc.team}`);
+        if (pc.match) parts.push(`match=${pc.match}`);
+        if (pc.eventKey) parts.push(`event=${pc.eventKey}`);
+        state.pageContext = parts.join(", ");
+        if (state.ctx) state.ctx.pageContext = state.pageContext;
+        if (chip) {
+            const label = pc.team ? `Team ${pc.team} (${pc.page})` : (pc.match ? `Match ${pc.match} (${pc.page})` : pc.path);
+            chip.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>Page context: ${String(label).replace(/[<>&"]/g, "")}</span><button type="button" class="assistant-page-ctx-clear" aria-label="Clear page context">&times;</button>`;
+            chip.classList.remove("hidden");
+            chip.querySelector(".assistant-page-ctx-clear").addEventListener("click", () => {
+                state.pageContext = "";
+                if (state.ctx) state.ctx.pageContext = "";
+                chip.classList.add("hidden");
+                try { sessionStorage.removeItem("obsidianscout:page_context"); } catch (_) {}
+            });
+        }
+    } catch (_) {}
+}
+
+document.addEventListener("DOMContentLoaded", initPageContextChip);

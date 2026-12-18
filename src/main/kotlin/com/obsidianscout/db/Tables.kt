@@ -1112,3 +1112,129 @@ object UserExternalAiConfigs : Table("user_external_ai_configs") {
 
     override val primaryKey = PrimaryKey(userId)
 }
+
+/**
+ * A change the assistant drafted for review (AGENT_ASSISTANT_PLAN). Nothing in [payloadJson] touches team data until a
+ * reviewer approves it; it is then applied through the normal service with the requesting user's own access.
+ */
+object AgentProposals : UUIDTable("agent_proposals") {
+    val ownerTeamNumber = integer("owner_team_number")
+    val program = varchar("program", 8).default("FRC")
+    val eventKey = varchar("event_key", 64).nullable()
+    val kind = varchar("kind", 48)
+    val title = varchar("title", 200)
+    val rationale = text("rationale").default("")
+    val payloadJson = text("payload_json")
+    val baseFingerprint = varchar("base_fingerprint", 64).default("")
+    /** draft | pending | applied | rejected | failed | expired | withdrawn */
+    val status = varchar("status", 16)
+    val createdByUserId = varchar("created_by_user_id", 36)
+    val createdByName = varchar("created_by_name", 64).default("")
+    val threadId = varchar("thread_id", 36).nullable()
+    val origin = varchar("source", 48).default("assistant_chat")
+    val model = varchar("model", 160).default("")
+    val reviewedByUserId = varchar("reviewed_by_user_id", 36).nullable()
+    val reviewedByName = varchar("reviewed_by_name", 64).nullable()
+    val reviewNote = text("review_note").nullable()
+    val resultJson = text("result_json").nullable()
+    /** The preview as the reviewer saw it when deciding; decided proposals show this, not a fresh one (which would
+     *  flag an applied change as clashing with itself). */
+    val decidedPreviewJson = text("decided_preview_json").nullable()
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+    val reviewedAt = timestamp("reviewed_at").nullable()
+    val expiresAt = timestamp("expires_at")
+
+    init {
+        index("ix_agent_proposals_owner_status", false, ownerTeamNumber, program, status)
+        index("ix_agent_proposals_owner_created", false, ownerTeamNumber, program, createdAt)
+        index("ix_agent_proposals_creator", false, createdByUserId)
+        index("ix_agent_proposals_creator_created", false, createdByUserId, createdAt)
+    }
+}
+
+/** Append-only history of each proposal: created, edited, submitted, approved, applied, failed, rejected, withdrawn, expired. */
+object AgentProposalEvents : UUIDTable("agent_proposal_events") {
+    val proposalId = javaUUID("proposal_id").references(AgentProposals.id, onDelete = ReferenceOption.CASCADE)
+    val ownerTeamNumber = integer("owner_team_number")
+    val program = varchar("program", 8).default("FRC")
+    val action = varchar("action", 24)
+    val actorUserId = varchar("actor_user_id", 36).default("")
+    val actorName = varchar("actor_name", 64).default("")
+    val detail = text("detail").default("")
+    val at = timestamp("at")
+
+    init {
+        index("ix_agent_proposal_events_proposal", false, proposalId)
+        index("ix_agent_proposal_events_owner", false, ownerTeamNumber, program)
+    }
+}
+
+/** Server-backed assistant chat threads for cross-device sync and proposal linking. */
+object AssistantThreads : UUIDTable("assistant_threads") {
+    val ownerTeamNumber = integer("owner_team_number")
+    val program = varchar("program", 8).default("FRC")
+    val userId = varchar("user_id", 36)
+    val eventKey = varchar("event_key", 64).default("")
+    val title = varchar("title", 200).default("New chat")
+    val messagesJson = text("messages_json").default("[]")
+    val messageCount = integer("message_count").default(0)
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+
+    init {
+        index("ix_assistant_threads_user_event", false, ownerTeamNumber, program, userId, eventKey)
+    }
+}
+
+/** Background agent automations triggered on schedules or live events. */
+object AgentAutomations : UUIDTable("agent_automations") {
+    val ownerTeamNumber = integer("owner_team_number")
+    val program = varchar("program", 8).default("FRC")
+    val name = varchar("name", 140)
+    val description = text("description").default("")
+    val instruction = text("instruction")
+    /** schedule | new_matches | match_completed | scouting_submitted | manual */
+    val triggerType = varchar("trigger_type", 32)
+    val triggerConfigJson = text("trigger_config_json").default("{}")
+    /** approval | autonomous */
+    val executionMode = varchar("execution_mode", 20).default("approval")
+    val enabled = bool("enabled").default(true)
+    val eventKey = varchar("event_key", 64).nullable()
+    val createdByUserId = varchar("created_by_user_id", 36)
+    val createdByName = varchar("created_by_name", 64).default("")
+    val lastRunAt = timestamp("last_run_at").nullable()
+    val nextRunAt = timestamp("next_run_at").nullable()
+    /** idle | running | ok | skipped | error */
+    val lastStatus = varchar("last_status", 24).default("idle")
+    val lastSummary = text("last_summary").default("")
+    val runCount = integer("run_count").default(0)
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+
+    init {
+        index("ix_agent_automations_owner_enabled", false, ownerTeamNumber, program, enabled)
+        index("ix_agent_automations_trigger_enabled", false, triggerType, enabled)
+    }
+}
+
+/** Execution log for background agent automations. */
+object AgentAutomationRuns : UUIDTable("agent_automation_runs") {
+    val automationId = javaUUID("automation_id").references(AgentAutomations.id, onDelete = ReferenceOption.CASCADE)
+    val ownerTeamNumber = integer("owner_team_number")
+    val program = varchar("program", 8).default("FRC")
+    val triggerReason = varchar("trigger_reason", 160).default("")
+    val executionMode = varchar("execution_mode", 20).default("approval")
+    /** running | ok | skipped | error */
+    val status = varchar("status", 24).default("running")
+    val summary = text("summary").default("")
+    val proposalIdsJson = text("proposal_ids_json").default("[]")
+    val logJson = text("log_json").default("[]")
+    val startedAt = timestamp("started_at")
+    val finishedAt = timestamp("finished_at").nullable()
+
+    init {
+        index("ix_agent_automation_runs_auto_started", false, automationId, startedAt)
+        index("ix_agent_automation_runs_owner_started", false, ownerTeamNumber, program, startedAt)
+    }
+}

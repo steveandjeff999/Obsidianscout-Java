@@ -238,10 +238,10 @@ class ExternalAiServiceTest {
     @Test
     fun testGeminiThinkingConfigKeepsThinkingShort() {
         fun cfg(model: String) = ExternalAiService.geminiThinkingConfig(model)?.toString()
-        assertEquals("""{"thinkingLevel":"low"}""", cfg("gemini-4-hydrogen"))
-        assertEquals("""{"thinkingLevel":"low"}""", cfg("models/gemini-3-flash-preview"))
-        assertEquals("""{"thinkingBudget":0}""", cfg("gemini-2.5-flash"))
-        assertEquals("""{"thinkingBudget":128}""", cfg("gemini-2.5-pro"))
+        assertEquals("""{"thinkingLevel":"medium"}""", cfg("gemini-4-hydrogen"))
+        assertEquals("""{"thinkingLevel":"medium"}""", cfg("models/gemini-3-flash-preview"))
+        assertEquals("""{"thinkingBudget":1024}""", cfg("gemini-2.5-flash"))
+        assertEquals("""{"thinkingBudget":2048}""", cfg("gemini-2.5-pro"))
         assertEquals(null, cfg("gemini-2.0-flash"))
         assertEquals(null, cfg("gemma-3-27b-it"))
 
@@ -253,6 +253,6 @@ class ExternalAiServiceTest {
             thinkingConfig = ExternalAiService.geminiThinkingConfig("gemini-4-hydrogen")
         )
         val gen = Json.parseToJsonElement(body).jsonObject["generationConfig"]!!.jsonObject
-        assertEquals("low", gen["thinkingConfig"]!!.jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
+        assertEquals("medium", gen["thinkingConfig"]!!.jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
     }
 }

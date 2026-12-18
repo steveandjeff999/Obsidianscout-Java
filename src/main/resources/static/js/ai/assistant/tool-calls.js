@@ -4,6 +4,9 @@
  * Part of the Local AI assistant (see ../ai-tools.js for the orchestration).
  */
 
+import { ACTION_GUIDE } from "./tools-actions.js";
+import { AGENT_GUIDE } from "./tools-agent.js";
+import { UI_GUIDE } from "./tools-ui.js";
 import Data from "../ai-data.js";
 import { findMetricsInText } from "./builder.js";
 import { digestFacts } from "./display.js";
@@ -83,6 +86,8 @@ export const TOOL_GUIDE = {
     calculate: { use: "exact arithmetic", shows: "nothing", tags: "calculate math sum plus minus divide", example: null }
 };
 
+Object.assign(TOOL_GUIDE, ACTION_GUIDE, AGENT_GUIDE, UI_GUIDE);
+
 const CORE_TOOLS = ["make_table", "make_chart", "team_overview", "top_teams", "compare_teams", "match_by_match", "metric_trend", "match_preview", "pick_candidates"];
 
 /** How to write make_table / make_chart specs; added to the router prompt whenever those tools are offered. */
@@ -110,15 +115,23 @@ const GENERIC_WORDS = new Set(["team", "teams", "all", "data", "show", "points",
 const INTENT_TOOLS = {
     next: ["match_preview"], match: ["match_preview", "make_table", "match_reports"], strategy: ["create_strategy_brief"], worksheet: ["create_alliance_sheet"],
     dossier: ["create_team_dossier"], stacked: ["stacked_breakdown"], radar: ["team_radar"], box: ["score_distribution"],
-    notes: ["summarize_notes", "search_notes", "qualitative_overview"], pick: ["pick_candidates"], trend: ["match_by_match", "metric_trend", "team_matches"],
+    notes: ["summarize_notes", "search_notes", "qualitative_overview", "audit_notes"], pick: ["pick_candidates"], trend: ["match_by_match", "metric_trend", "team_matches"],
     line: ["match_by_match", "make_chart"], scatter: ["scatter"], difference: ["compare_metrics"], versus: ["compare_teams"],
     compare: ["compare_teams", "compare_metrics"], top: ["top_teams"], worst: ["top_teams"], overview: ["team_overview"],
     chart: ["make_chart"], docs: ["read_docs"], all_matches: ["all_matches"], all_teams: ["all_teams"], predictions: ["match_predictions"],
     rankings: ["current_rankings"], projected: ["projected_rankings"], artifact: ["create_artifact"], match_count: ["team_overview"],
     capabilities: ["capabilities_help"], greeting: ["capabilities_help"], consistency: ["consistency"], form: ["recent_form"],
     schedule: ["team_schedule"], h2h: ["head_to_head"], alliance_build: ["alliance_builder"], stats: ["metric_summary"],
-    percentile: ["team_percentiles"], note_search: ["search_notes"], pit: ["pit_search", "pit_overview"], metrics_list: ["list_metrics"],
-    event_summary: ["event_summary"], coverage: ["scouting_coverage"]
+    percentile: ["team_percentiles"], note_search: ["search_notes"], pit: ["pit_search", "pit_overview", "get_pit_groups", "propose_pit_groups"], metrics_list: ["list_metrics"],
+    event_summary: ["event_summary"], coverage: ["scouting_coverage"],
+    assign: ["propose_assignments", "list_scouts", "propose_rebalance", "propose_conflict_fixes", "propose_double_scouting", "propose_shifts", "get_shifts", "get_pit_groups", "propose_pit_groups"],
+    picklist_edit: ["propose_pick_list", "pick_candidates", "propose_do_not_pick", "propose_pick_comments", "selection_advice"],
+    selection: ["selection_advice", "pick_scenarios"], match_plan: ["propose_match_plan", "get_match_plan", "match_preview"],
+    checklist: ["get_checklist", "propose_checklist", "get_battery_plan", "propose_battery_plan"], data_quality: ["data_outliers", "list_disagreements", "propose_disagreement_decisions", "propose_entry_fixes", "pit_gaps", "audit_notes"],
+    announce: ["propose_event_post", "propose_chat_message", "propose_notification", "propose_banner", "propose_slack_post", "propose_scout_reminders"],
+    readiness: ["event_readiness", "device_status"], brief: ["morning_brief", "event_retrospective"], report_save: ["propose_report", "propose_share_link"],
+    schedule_import: ["propose_schedule_import"], events: ["list_events", "load_event"],
+    ui_control: ["request_ui_control", "ui_navigate", "ui_snapshot", "ui_click", "ui_type", "ui_select", "ask_user", "close_ui_control"]
 };
 
 // "match 10", "qm 10", "partido 10", "maç 10", "משחק 10", or Turkish "10. maç".
@@ -224,10 +237,15 @@ export function describeTool(name) {
     return guide ? `${guide.use}. Shows: ${guide.shows}.` : (tool ? tool.description : name);
 }
 
-export function toolCatalog(ctx, allowed, names = null) {
+export function toolCatalog(ctx, allowed, names = null, { detailed = false } = {}) {
     return (names || allowed).filter((name) => allowed.includes(name) && TOOLS[name]).map((name) => {
         const tool = TOOLS[name];
-        return `- ${name}(${Object.keys(tool.params).join(", ")}): ${describeTool(name)}`;
+        const params = tool.params || {};
+        const keys = Object.keys(params);
+        const line = `- ${name}(${keys.join(", ")}): ${describeTool(name)}`;
+        if (!detailed || !keys.length || (!name.startsWith("propose_") && name !== "list_scouts" && !name.startsWith("ui_") && !["request_ui_control", "close_ui_control", "ask_user", "scratchpad"].includes(name))) return line;
+        const argDocs = keys.map((k) => `${k}: ${String(params[k]).slice(0, 140)}`).join(" | ");
+        return `${line}\n  args: ${argDocs}`;
     }).join("\n");
 }
 
@@ -293,17 +311,18 @@ export function stepSchema(allowed, maxCalls = 4) {
 export function coerceArgsDetailed(ctx, args) {
     const out = { ...(args || {}) };
     const unknownTeams = [];
+    const hasTeam = (n) => Number.isFinite(n) && ((ctx.stats && ctx.stats.has(n)) || (ctx.teams && ctx.teams.has(n)));
     const ours = (v) => (typeof v === "string" && /^\s*(?:our(?:\s+team)?|ours|us|we)\s*$/i.test(v) && ctx.ourTeam ? ctx.ourTeam : v);
     const resolveTeam = (v) => {
         if (v === undefined || v === null || v === "") return undefined;
-        if (typeof v === "number" && ctx.stats && ctx.stats.has(v)) return v;
+        if (typeof v === "number" && hasTeam(v)) return v;
         const vOurs = ours(v);
         if (typeof vOurs === "number") return vOurs;
         const str = String(vOurs).trim();
         const list = Data.findTeamsInText ? Data.findTeamsInText(ctx, str) : [];
         if (list.length === 1) return list[0];
         const single = Data.findTeam ? Data.findTeam(ctx, str) : null;
-        if (single && ctx.stats && ctx.stats.has(single)) return single;
+        if (single && hasTeam(single)) return single;
         const n = parseInt(str.replace(/^\s*(?:frc|ftc|team\s*#?)/i, ""), 10);
         return Number.isFinite(n) ? n : v;
     };
@@ -322,23 +341,28 @@ export function coerceArgsDetailed(ctx, args) {
         if (!Array.isArray(v)) v = [v];
         const resolved = v.map((x) => ({ raw: x, team: resolveTeam(x) }));
         resolved.forEach((r) => {
-            if (!(Number.isFinite(r.team) && ctx.stats && ctx.stats.has(r.team)) && key !== "exclude") unknownTeams.push(String(r.raw));
+            if (!hasTeam(r.team) && key !== "exclude") unknownTeams.push(String(r.raw));
         });
-        out[key] = Array.from(new Set(resolved.map((r) => r.team).filter((x) => Number.isFinite(x) && ctx.stats && ctx.stats.has(x))));
+        out[key] = Array.from(new Set(resolved.map((r) => r.team).filter((x) => hasTeam(x))));
     });
     ["columns", "metrics"].forEach((key) => {
         if (typeof out[key] === "string") out[key] = out[key].split(/\s*[,;]\s*|\s+and\s+/i).filter(Boolean);
     });
+    ["scouts", "roles", "people", "unpin", "fields"].forEach((key) => {
+        if (typeof out[key] === "string") out[key] = out[key].split(/\s*[,;]\s*/).map((s) => s.trim()).filter(Boolean);
+    });
+    if (Array.isArray(out.fill_matches)) out.fill_matches = out.fill_matches.map((x) => String(x).trim()).filter(Boolean).join(", ");
+    else if (typeof out.fill_matches === "number") out.fill_matches = String(out.fill_matches);
     if (out.matches !== undefined && out.matches !== null && out.matches !== "") {
         const list = Array.isArray(out.matches) ? out.matches : String(out.matches).split(/\s*(?:,|;|\band\b)\s*/i);
         out.matches = list.map((m) => String(m).trim()).filter(Boolean);
     }
-    ["n", "last", "limit"].forEach((key) => {
+    ["n", "last", "limit", "max_in_a_row", "max_difference", "split_into", "top", "next_matches", "days"].forEach((key) => {
         if (out[key] === undefined || out[key] === null) return;
         const n = parseInt(out[key], 10);
-        out[key] = Number.isFinite(n) && n > 0 ? n : undefined;
+        out[key] = Number.isFinite(n) && (key === "max_difference" ? n >= 0 : n > 0) ? n : undefined;
     });
-    ["unplayed_only", "document"].forEach((key) => {
+    ["unplayed_only", "document", "pinned", "all_events", "shared", "replace", "from_qualitative", "dismissible", "show_on_login", "clear"].forEach((key) => {
         if (typeof out[key] === "string") out[key] = /^(true|yes|1)$/i.test(out[key]);
     });
     // chart may also name a chart type (make_table chart:"pie").
@@ -517,8 +541,48 @@ export function entitiesNote(ctx, question) {
 }
 
 function teamNumbers(ctx) {
-    const nums = Array.from(ctx.stats ? ctx.stats.keys() : []).sort((a, b) => a - b);
+    const keys = ctx.stats && ctx.stats.size ? ctx.stats.keys() : (ctx.teams ? ctx.teams.keys() : []);
+    const nums = Array.from(keys).sort((a, b) => a - b);
     return { count: nums.length, text: nums.length > 120 ? `${nums.slice(0, 120).join(", ")}, ...` : nums.join(", ") };
+}
+
+function eventsNote(ctx) {
+    const events = Array.isArray(ctx && ctx.events) ? ctx.events : [];
+    if (!events.length) return "";
+    const text = events.slice(0, 15).map((e) => (e && e.name ? `${e.eventKey} (${e.name})` : (e && e.eventKey))).filter(Boolean).join(", ");
+    if (!text) return "";
+    return `Known events: ${text.slice(0, 400)}${events.length > 15 ? ", ..." : ""}.`;
+}
+
+export function findEventInText(ctx, text) {
+    const raw = String(text || "");
+    const code = raw.match(/\b(20\d{2}[a-z]{2,6})\b/i);
+    const events = Array.isArray(ctx && ctx.events) ? ctx.events : [];
+    if (code) {
+        const key = code[1].toLowerCase();
+        const hit = events.find((e) => String((e && e.eventKey) || "").toLowerCase() === key);
+        return { eventKey: key, name: (hit && hit.name) || key };
+    }
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const normText = norm(raw);
+    if (!normText) return null;
+    for (const ev of events) {
+        if (!ev || !ev.eventKey || !ev.name) continue;
+        const n = norm(ev.name);
+        if (n.length >= 6 && normText.includes(n)) {
+            return { eventKey: String(ev.eventKey).toLowerCase(), name: ev.name };
+        }
+    }
+    return null;
+}
+
+function scheduleNote(ctx) {
+    const matches = Array.isArray(ctx && ctx.matches) ? ctx.matches : [];
+    if (!matches.length) return "Schedule: 0 matches loaded.";
+    const quals = matches.filter((m) => m.compLevel === "qm").map((m) => m.matchNumber).filter(Number.isFinite);
+    const unplayed = matches.filter((m) => !((m.redScore !== null && m.redScore !== undefined && m.redScore >= 0) || !!m.assumedPlayed)).length;
+    const range = quals.length ? `Q${Math.min(...quals)}-Q${Math.max(...quals)}; ` : "";
+    return `Schedule: ${matches.length} matches (${range}${unplayed} unplayed).`;
 }
 
 /**
@@ -547,19 +611,37 @@ export function routerSystemPrompt(ctx, allowed, maxCalls, { compact = false, qu
     const names = routerTools(ctx, allowed, question, include, limit);
     const teams = teamNumbers(ctx);
     const builder = names.includes("make_table") || names.includes("make_chart");
+    const hasAgent = names.some((n) => n.startsWith("propose_") || n === "list_scouts" || n.startsWith("ui_") || n === "request_ui_control" || n === "ask_user");
+    const hasScratchpad = names.includes("scratchpad");
+    const hasUiControl = names.includes("request_ui_control") || names.includes("ui_snapshot");
     return [
-        "You choose data tools for the ObsidianScout scouting assistant (FIRST Robotics). The app runs the tools you call and draws their tables and charts; a later step writes the answer from the results.",
+        "You choose data tools for the ObsidianScout FIRST Robotics assistant (scouting data, non-scouting team tools, cross-event history, and reviewed proposal drafts). The app runs the tools and draws tables/charts; a later step writes the answer.",
         `Event: ${ctx.eventKey || "unknown"}. Our team: ${ours} ("we", "us", "our" mean team ${ours}).`,
+        eventsNote(ctx) || null,
+        scheduleNote(ctx),
         `Teams at the event (${teams.count}): ${teams.text}.`,
         `Metrics (exact names): ${metricList(ctx)}.`,
         entities,
         "",
-        ...(native ? [] : ["TOOLS:", toolCatalog(ctx, allowed, names), ""]),
+        ...(native ? [] : ["TOOLS:", toolCatalog(ctx, allowed, names, { detailed: hasAgent }), ""]),
         "RULES:",
         `- Call the tool that fits the latest question. Make several calls (at most ${maxCalls}) only when it needs separate sets of data.`,
+        "- NEVER reply {\"calls\":[]} when asked about metrics (xP, OPR, EPA, auto, teleop, endgame), teams, matches, charts, tables, rankings, notes, non-scouting tools (checklists, batteries, match plans, shifts, pit groups, reports, banners, share links), or proposals: call a tool first.",
         "- Use team numbers and metric names exactly as listed. Add \"chart\": true when the user wants a chart, graph or plot.",
         "- One question can combine teams, matches and metrics (\"compare 254 and 1678 in match 10 on auto\"): use make_table or make_chart with all of them.",
         "- Earlier messages are context for words like \"them\" or \"that table\"; to change the table or chart on screen, call its tool again with the full new spec.",
+        `- You start on the team's current event (${ctx.eventKey || "unknown"}). If the user asks about another or older event (by name or code), call list_events (if needed) and load_event to switch to that event's data, then call your data tools.`,
+        ...(hasScratchpad ? [
+            "- SCRATCHPAD: Call scratchpad(notes, calculations) whenever you need exact arithmetic (sums, averages, margins, percentages) or to verify multi-step facts before answering or drafting. Never do mental math."
+        ] : []),
+        ...(hasUiControl ? [
+            "- WEB UI CONTROL: You CAN control ObsidianScout pages (Users, Admin Settings, Pick List, Checklists, etc.) in the live iframe. Call request_ui_control(reason, start_path) if not active; when active, use ui_click, ui_type, ui_select, ui_navigate, ui_snapshot, ask_user, and close_ui_control."
+        ] : []),
+        ...(hasAgent ? [
+            "- DRAFTING / AGENT TOOLS: propose_* tools create a draft card for human review (nothing changes until a person submits or approves it).",
+            "- Call read tools first if you need scout names, existing assignments, disagreements or stats before drafting.",
+            "- If a tool returns an ERROR about arguments (wrong format, missing field, unknown name), fix the arguments and call the tool again instead of giving up."
+        ] : []),
         native
             ? "- If no scouting data is needed (greeting, small talk, a general question), or the results so far already answer the question, reply with a short plain sentence and call no tool."
             : "- If no scouting data is needed (greeting, small talk, a general question), or the results so far already answer the question, reply {\"calls\":[]}.",

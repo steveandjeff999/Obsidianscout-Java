@@ -283,6 +283,16 @@ object AuthService {
 
             val row = Users.selectAll().where { Users.id eq id }.first()
             rowToUser(row)
+        }.also { user ->
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "user_joined",
+                    teamNumber = user.teamNumber,
+                    program = user.program,
+                    reason = "New user ${user.username} (${user.role}) registered on team ${user.teamNumber}",
+                    context = mapOf("username" to user.username, "role" to user.role.name)
+                )
+            }
         }
     }
 
@@ -456,7 +466,17 @@ object AuthService {
         if (role == UserRole.CUSTOM) {
             com.obsidianscout.integrations.SettingsService.setCustomUserPages(teamNumber, program, created.id, customPages.orEmpty())
         }
-        return withCustomPages(listOf(created)).first()
+        return withCustomPages(listOf(created)).first().also { user ->
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "user_joined",
+                    teamNumber = user.teamNumber,
+                    program = user.program,
+                    reason = "New user ${user.username} (${user.role}) created on team ${user.teamNumber}",
+                    context = mapOf("username" to user.username, "role" to user.role.name)
+                )
+            }
+        }
     }
 
     /**

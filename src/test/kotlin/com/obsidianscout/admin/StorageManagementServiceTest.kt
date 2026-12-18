@@ -354,9 +354,55 @@ class StorageManagementServiceTest {
             }
         }
 
+        transaction {
+            listOf(254, 1678).forEach { team ->
+                val pid = com.obsidianscout.db.AgentProposals.insertAndGetId {
+                    it[ownerTeamNumber] = team
+                    it[program] = "FRC"
+                    it[eventKey] = "2026test"
+                    it[kind] = "assignments"
+                    it[title] = "Draft"
+                    it[rationale] = ""
+                    it[payloadJson] = "{}"
+                    it[baseFingerprint] = ""
+                    it[status] = "pending"
+                    it[createdByUserId] = UUID.randomUUID().toString()
+                    it[createdByName] = "someone"
+                    it[model] = ""
+                    it[createdAt] = now
+                    it[updatedAt] = now
+                    it[expiresAt] = now
+                }
+                com.obsidianscout.db.AgentProposalEvents.insert {
+                    it[proposalId] = pid.value
+                    it[ownerTeamNumber] = team
+                    it[program] = "FRC"
+                    it[action] = "created"
+                    it[actorUserId] = ""
+                    it[actorName] = "someone"
+                    it[detail] = ""
+                    it[at] = now
+                }
+                com.obsidianscout.db.AssistantThreads.insert {
+                    it[ownerTeamNumber] = team
+                    it[program] = "FRC"
+                    it[userId] = UUID.randomUUID().toString()
+                    it[eventKey] = "2026test"
+                    it[title] = "Test thread"
+                    it[messagesJson] = "[]"
+                    it[messageCount] = 0
+                    it[createdAt] = now
+                    it[updatedAt] = now
+                }
+            }
+        }
+
         assertTrue(StorageManagementService.deleteTeamData(254, "FRC").success)
 
         transaction {
+            assertEquals(listOf(1678), com.obsidianscout.db.AgentProposals.selectAll().map { it[com.obsidianscout.db.AgentProposals.ownerTeamNumber] })
+            assertEquals(listOf(1678), com.obsidianscout.db.AgentProposalEvents.selectAll().map { it[com.obsidianscout.db.AgentProposalEvents.ownerTeamNumber] })
+            assertEquals(listOf(1678), com.obsidianscout.db.AssistantThreads.selectAll().map { it[com.obsidianscout.db.AssistantThreads.ownerTeamNumber] })
             assertEquals(listOf("team_1678_FRC"), AllianceSelections.selectAll().map { it[AllianceSelections.ownerKey] })
             assertEquals(listOf("team_1678_FRC"), MatchPlans.selectAll().map { it[MatchPlans.ownerKey] })
             assertEquals(listOf("team_1678_FRC"), MatchChecklists.selectAll().map { it[MatchChecklists.ownerKey] })

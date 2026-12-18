@@ -80,7 +80,7 @@ const BASE_PROFILES = {
     lite: { contextTokens: 2048, maxAnswerTokens: 600, maxRouterTokens: 400, toolMode: "router", toolFormat: "json", maxToolCalls: 15, maxRouterSteps: 2, routerThinking: false, historyTurns: 3, codeAnswers: true, extractiveSummaries: true, calculate: true, strategy: true, visibleReasoning: true },
     gemma4e2b: { contextTokens: 8192, maxPromptTokens: 3000, maxAnswerTokens: 1500, maxRouterTokens: 600, toolMode: "model", toolFormat: "gemma", maxToolCalls: 15, maxRouterSteps: 3, routerToolCount: 6, routerThinking: false, answerThinking: false, historyTurns: 8, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true },
     gemma4e4b: { contextTokens: 12288, maxPromptTokens: 4096, maxAnswerTokens: 2000, maxRouterTokens: 900, toolMode: "model", toolFormat: "gemma", maxToolCalls: 15, maxRouterSteps: 4, routerToolCount: 8, routerThinking: true, answerThinking: true, historyTurns: 10, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true },
-    external: { contextTokens: 32768, maxPromptTokens: 20000, maxAnswerTokens: 2500, maxRouterTokens: 1000, toolMode: "model", toolFormat: "json", maxToolCalls: 15, maxRouterSteps: 5, routerToolCount: 14, routerThinking: false, answerThinking: false, historyTurns: 12, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true }
+    external: { contextTokens: 32768, maxPromptTokens: 20000, maxAnswerTokens: 4096, maxRouterTokens: 4096, toolMode: "model", toolFormat: "json", maxToolCalls: 15, maxRouterSteps: 8, routerToolCount: 32, routerThinking: false, answerThinking: false, historyTurns: 12, codeAnswers: false, extractiveSummaries: false, calculate: true, strategy: true, visibleReasoning: true, actions: true }
 };
 
 // The 4-bit builds behave like their 2-bit counterparts; only the weights' precision (and size) differ.
@@ -599,14 +599,24 @@ export async function load(tierId, { onProgress } = {}) {
 }
 
 function flattenToolMessages(messages) {
-    return (messages || []).map((m) => {
-        if (m.role === "tool") return { role: "user", content: `Result of ${m.name || "tool"}:\n${m.content || ""}` };
-        if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+    const out = [];
+    for (const m of (messages || [])) {
+        let next;
+        if (m.role === "tool") next = { role: "user", content: `Result of ${m.name || "tool"}:\n${m.content || ""}` };
+        else if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
             const calls = m.tool_calls.map((c) => ({ tool: c.function.name, args: c.function.arguments }));
-            return { role: "assistant", content: JSON.stringify({ calls }) };
+            next = { role: "assistant", content: JSON.stringify({ calls }) };
+        } else {
+            next = { role: m.role, content: m.content || "" };
         }
-        return { role: m.role, content: m.content || "" };
-    });
+        const prev = out[out.length - 1];
+        if (prev && prev.role === "user" && next.role === "user") {
+            prev.content = `${prev.content}\n\n${next.content}`;
+        } else {
+            out.push(next);
+        }
+    }
+    return out;
 }
 
 // A dropped connection surfaces as a TypeError from fetch/read ("network error", "Failed to fetch", "Load failed").

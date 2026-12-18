@@ -417,7 +417,15 @@ data class ApiSettings(
     /** Defense targets (#42): id of the match-form field that records "played defense" (blank = not set). */
     val defensePlayedField: String = "",
     /** Defense targets (#42): id of the match-form field that records "was defended" (blank = not set). */
-    val defendedField: String = ""
+    val defendedField: String = "",
+    /** Team-wide External AI fallback key for background automations & members without a personal key. */
+    val teamAiProvider: String = "",
+    val teamAiBaseUrl: String = "",
+    val teamAiModel: String = "",
+    val teamAiApiKeyEnc: String = "",
+    val teamAiKeyHint: String = "",
+    /** Opt-in daily automation digest push notification (0 AI credits; only runs when automations exist). */
+    val automationDigestEnabled: Boolean = false
 ) {
     fun resolvedEventKey(): String {
         val code = eventCode.trim()
@@ -510,7 +518,17 @@ object SettingsService {
         }
         val normalized = normalize(parsed)
         val result = if (teamNumber != 0 && !isTeamSpecific) {
-            normalized.copy(eventCode = "", alternateEventCode = "", eventKey = "")
+            normalized.copy(
+                eventCode = "",
+                alternateEventCode = "",
+                eventKey = "",
+                teamAiProvider = "",
+                teamAiBaseUrl = "",
+                teamAiModel = "",
+                teamAiApiKeyEnc = "",
+                teamAiKeyHint = "",
+                automationDigestEnabled = false
+            )
         } else {
             normalized
         }
@@ -520,8 +538,25 @@ object SettingsService {
         return result
     }
 
-    fun updateSettings(teamNumber: Int, settings: ApiSettings): ApiSettings =
-        writeSettings(teamNumber, settings, keepCustomUserPages = true)
+    fun updateSettings(teamNumber: Int, settings: ApiSettings): ApiSettings {
+        val prev = runCatching { getSettings(teamNumber, settings.program) }.getOrNull()
+        val updated = writeSettings(teamNumber, settings, keepCustomUserPages = true, keepTeamAgentSettings = true)
+        val oldKey = prev?.let { it.eventKey.ifBlank { canonicalTbaEventKey(it.year, it.eventCode) } }?.trim()?.lowercase().orEmpty()
+        val newKey = updated.eventKey.ifBlank { canonicalTbaEventKey(updated.year, updated.eventCode) }.trim().lowercase()
+        if (newKey.isNotBlank() && newKey != oldKey) {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "event_changed",
+                    teamNumber = teamNumber,
+                    program = updated.program,
+                    eventKey = newKey,
+                    reason = "Active event changed from ${oldKey.ifBlank { "none" }} to $newKey",
+                    context = mapOf("old_event" to oldKey, "new_event" to newKey)
+                )
+            }
+        }
+        return updated
+    }
 
     /** The pages a CUSTOM user on this team was given (always including [CUSTOM_ROLE_BASE_PAGES]). */
     fun customPagesFor(teamNumber: Int, program: String, userId: String): List<String> =
@@ -542,22 +577,54 @@ object SettingsService {
             val normalized = pages?.let { normalizeCustomPages(it) }
             val updatedMap = if (normalized == null) existing.customUserPages - userId else existing.customUserPages + (userId to normalized)
             if (updatedMap != existing.customUserPages) {
-                writeSettings(teamNumber, existing.copy(program = program, customUserPages = updatedMap), keepCustomUserPages = false)
+                writeSettings(teamNumber, existing.copy(program = program, customUserPages = updatedMap), keepCustomUserPages = false, keepTeamAgentSettings = true)
             }
             normalized ?: emptyList()
         }
 
-    private fun writeSettings(teamNumber: Int, incoming: ApiSettings, keepCustomUserPages: Boolean): ApiSettings =
-        synchronized(writeLock(teamNumber, incoming.program)) { writeSettingsLocked(teamNumber, incoming, keepCustomUserPages) }
+    /** Updates only the team-level External AI fallback key & opt-in automation digest under [writeLock]. */
+    fun updateTeamAgentSettings(teamNumber: Int, program: String, updater: (ApiSettings) -> ApiSettings): ApiSettings =
+        synchronized(writeLock(teamNumber, program)) {
+            val existing = loadStoredSettings(teamNumber, program)
+            val next = updater(existing).copy(program = program)
+            writeSettingsLocked(teamNumber, next, keepCustomUserPages = true, keepTeamAgentSettings = false)
+        }
 
-    private fun writeSettingsLocked(teamNumber: Int, incoming: ApiSettings, keepCustomUserPages: Boolean): ApiSettings {
+    internal fun mergeTeamAgentSettings(existing: ApiSettings, incoming: ApiSettings, keepTeamAgentSettings: Boolean): ApiSettings =
+        if (!keepTeamAgentSettings) incoming
+        else incoming.copy(
+            teamAiProvider = existing.teamAiProvider,
+            teamAiBaseUrl = existing.teamAiBaseUrl,
+            teamAiModel = existing.teamAiModel,
+            teamAiApiKeyEnc = existing.teamAiApiKeyEnc,
+            teamAiKeyHint = existing.teamAiKeyHint,
+            automationDigestEnabled = existing.automationDigestEnabled
+        )
+
+    private fun writeSettings(
+        teamNumber: Int,
+        incoming: ApiSettings,
+        keepCustomUserPages: Boolean,
+        keepTeamAgentSettings: Boolean = true
+    ): ApiSettings =
+        synchronized(writeLock(teamNumber, incoming.program)) {
+            writeSettingsLocked(teamNumber, incoming, keepCustomUserPages, keepTeamAgentSettings)
+        }
+
+    private fun writeSettingsLocked(
+        teamNumber: Int,
+        incoming: ApiSettings,
+        keepCustomUserPages: Boolean,
+        keepTeamAgentSettings: Boolean = true
+    ): ApiSettings {
         val program = incoming.program
         val existing = loadStoredSettings(teamNumber, program)
         // The settings form never sends per-user grants, so a normal save keeps the stored ones.
         val withPages = if (keepCustomUserPages) incoming.copy(customUserPages = existing.customUserPages) else incoming
+        val withTeamAi = mergeTeamAgentSettings(existing, withPages, keepTeamAgentSettings)
         // With Statbotics flagged off the form can't show the EPA switch, so keep the stored choice for when it returns.
         val statboticsOn = com.obsidianscout.config.FeatureFlags.isOn(com.obsidianscout.config.FeatureFlags.STATBOTICS, teamNumber, program)
-        val settings = if (statboticsOn) withPages else withPages.copy(useStatboticsEpa = existing.useStatboticsEpa)
+        val settings = if (statboticsOn) withTeamAi else withTeamAi.copy(useStatboticsEpa = existing.useStatboticsEpa)
         val mergedKeys = settings.apiKeys.copy(
             tbaKey = if (settings.apiKeys.tbaKey == "********") existing.apiKeys.tbaKey else settings.apiKeys.tbaKey,
             firstKey = if (settings.apiKeys.firstKey == "********") existing.apiKeys.firstKey else settings.apiKeys.firstKey,

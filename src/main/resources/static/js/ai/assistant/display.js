@@ -55,7 +55,41 @@ const TOOL_TITLES = {
     make_chart: ["ai.card.custom_chart", "Custom chart"],
     qualitative_overview: ["ai.card.qualitative_overview", "Qualitative scouting"],
     pit_overview: ["ai.card.pit_overview", "Pit scouting"],
-    match_reports: ["ai.card.match_reports", "Match scouting reports"]
+    match_reports: ["ai.card.match_reports", "Match scouting reports"],
+    list_scouts: ["agent.tool.list_scouts", "Scouts and workload"],
+    propose_assignments: ["agent.tool.propose_assignments", "Draft assignments"],
+    propose_pick_list: ["agent.tool.propose_pick_list", "Draft pick list"],
+    propose_rebalance: ["agent.tool.propose_rebalance", "Draft even workload"],
+    propose_conflict_fixes: ["agent.tool.propose_conflict_fixes", "Draft conflict fixes"],
+    propose_double_scouting: ["agent.tool.propose_double_scouting", "Draft double-scouting"],
+    propose_shifts: ["agent.tool.propose_shifts", "Draft shifts"],
+    propose_pit_groups: ["agent.tool.propose_pit_groups", "Draft pit groups"],
+    propose_match_plan: ["agent.tool.propose_match_plan", "Draft match plan"],
+    propose_checklist: ["agent.tool.propose_checklist", "Draft checklist"],
+    propose_battery_plan: ["agent.tool.propose_battery_plan", "Draft battery plan"],
+    propose_do_not_pick: ["agent.tool.propose_do_not_pick", "Draft Do Not Pick"],
+    propose_pick_comments: ["agent.tool.propose_pick_comments", "Draft pick list comments"],
+    selection_advice: ["agent.tool.selection_advice", "Selection advice"],
+    pick_scenarios: ["agent.tool.pick_scenarios", "Pick scenarios"],
+    list_disagreements: ["agent.tool.list_disagreements", "Double-scout disagreements"],
+    propose_disagreement_decisions: ["agent.tool.propose_disagreement_decisions", "Draft double-scout decisions"],
+    data_outliers: ["agent.tool.data_outliers", "Suspicious entries"],
+    propose_entry_fixes: ["agent.tool.propose_entry_fixes", "Draft entry fixes"],
+    pit_gaps: ["agent.tool.pit_gaps", "Pit scouting gaps"],
+    propose_event_post: ["agent.tool.propose_event_post", "Draft Event Info post"],
+    propose_chat_message: ["agent.tool.propose_chat_message", "Draft chat message"],
+    propose_notification: ["agent.tool.propose_notification", "Draft notification"],
+    propose_scout_reminders: ["agent.tool.propose_scout_reminders", "Draft scout reminders"],
+    propose_banner: ["agent.tool.propose_banner", "Draft banner"],
+    propose_slack_post: ["agent.tool.propose_slack_post", "Draft Slack message"],
+    device_status: ["agent.tool.device_status", "Scout devices"],
+    event_readiness: ["agent.tool.event_readiness", "Event readiness"],
+    morning_brief: ["agent.tool.morning_brief", "Morning brief"],
+    event_retrospective: ["agent.tool.event_retrospective", "Event retrospective"],
+    propose_report: ["agent.tool.propose_report", "Draft report"],
+    propose_share_link: ["agent.tool.propose_share_link", "Draft share link"],
+    propose_schedule_import: ["agent.tool.propose_schedule_import", "Draft schedule import"],
+    scratchpad: ["agent.tool.scratchpad", "Working notes"]
 };
 
 export function toolTitle(name) {
@@ -197,10 +231,19 @@ export function historyDisplayNote(display, maxChars = 220) {
             if (c) parts.push(`${CHART_NAMES[c.type] || "chart"} ${quote(c.title)}`);
         }
         if (d.artifact) parts.push(`document ${quote(d.artifact.title)}`);
+        // Drafts: their status and any reviewer note, so "try again" knows what was wrong.
+        if (d.proposal) {
+            const p = d.proposal;
+            const origin = (typeof window !== "undefined" && window.location && window.location.origin) ? window.location.origin : "";
+            const linkNote = p.result && p.result.link ? `, link: ${origin}${p.result.link}` : "";
+            const statusText = p.status === "applied" ? "APPLIED (live now)" : p.status;
+            parts.push(`draft ${quote(p.title)} (${statusText}${p.reviewNote ? `, reviewer said: "${String(p.reviewNote).replace(/"/g, "'").slice(0, 400)}"` : ""}${linkNote})`);
+        }
     });
     if (!parts.length) return "";
     const note = `[Shown with this reply: ${parts.join("; ")}]`;
-    return note.length > maxChars ? `${note.slice(0, maxChars - 4)}...]` : note;
+    const limit = display.some((d) => d.proposal && (d.proposal.reviewNote || (d.proposal.result && d.proposal.result.link))) ? Math.max(maxChars, 700) : maxChars;
+    return note.length > limit ? `${note.slice(0, limit - 4)}...]` : note;
 }
 
 // ------------------------------------------------------------------ facts digest

@@ -156,6 +156,17 @@ object AllianceSelectionService {
                 it[updatedAt] = now
             }
             PickListsResponse(clean, now.toEpochMilli())
+        }.also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "picklist_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = request.eventKey,
+                    reason = "Pick lists updated for ${request.eventKey} by ${session.username}",
+                    context = mapOf("actor" to session.username)
+                )
+            }
         }
     }
 
@@ -284,6 +295,17 @@ object AllianceSelectionService {
             }
 
             AllianceSelectionUpdateResponse(updatedAt = now.toEpochMilli())
+        }.also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "picklist_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = request.eventKey,
+                    reason = "Alliance selection updated for ${request.eventKey} by ${session.username}",
+                    context = mapOf("actor" to session.username)
+                )
+            }
         }
     }
 }

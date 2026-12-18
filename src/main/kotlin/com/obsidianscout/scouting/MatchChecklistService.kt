@@ -101,7 +101,17 @@ object MatchChecklistService {
         load(ownerKey(session), "", TEMPLATE_KEY) ?: MatchChecklistDoc("{}")
 
     fun saveTemplate(session: UserSession, request: MatchChecklistTemplateRequest): MatchChecklistDoc =
-        store(ownerKey(session), "", TEMPLATE_KEY, request.dataJson, session.username)
+        store(ownerKey(session), "", TEMPLATE_KEY, request.dataJson, session.username).also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "checklist_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    reason = "Drive-team checklist template updated by ${session.username}",
+                    context = mapOf("actor" to session.username)
+                )
+            }
+        }
 
     fun getMatch(session: UserSession, eventKey: String, matchKey: String): MatchChecklistDoc {
         validateKey("eventKey", eventKey)
@@ -112,7 +122,18 @@ object MatchChecklistService {
     fun saveMatch(session: UserSession, request: MatchChecklistUpdateRequest): MatchChecklistDoc {
         validateKey("eventKey", request.eventKey)
         validateKey("matchKey", request.matchKey)
-        return store(ownerKey(session), request.eventKey, request.matchKey, request.dataJson, session.username)
+        return store(ownerKey(session), request.eventKey, request.matchKey, request.dataJson, session.username).also {
+            runCatching {
+                com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
+                    triggerType = "checklist_updated",
+                    teamNumber = session.teamNumber,
+                    program = session.program,
+                    eventKey = request.eventKey,
+                    reason = "Match checklist updated for ${request.matchKey} by ${session.username}",
+                    context = mapOf("match_key" to request.matchKey, "actor" to session.username)
+                )
+            }
+        }
     }
 
     /** All filled-out checklists for an event, used to show per-match progress. */

@@ -10,6 +10,9 @@ import { getDocGuide } from "./docs-guide.js";
 import { BUILDER_TOOLS } from "./builder.js";
 import { EXTRA_TOOLS } from "./tools-extra.js";
 import { DATA_TOOLS } from "./tools-data.js";
+import { ACTION_TOOLS } from "./tools-actions.js";
+import { AGENT_TOOLS } from "./tools-agent.js";
+import { UI_TOOLS } from "./tools-ui.js";
 import { statboticsOn } from "../../base/statbotics.js";
 import { evaluate, fmtTeamPage, metricOrDefault, r1, t, toTeamNumbers, unknownTeams } from "./shared.js";
 
@@ -1245,23 +1248,37 @@ export const TOOLS = {
     },
 
     capabilities_help: {
-        description: "List all assistant skills, chart capabilities, artifact generation abilities, and data query tools.",
+        description: "List all assistant skills, chart capabilities, artifact generation abilities, drafting proposals, and data query tools.",
         params: {},
         async run(ctx) {
             const showEpa = statboticsOn();
+            const kinds = Array.isArray(ctx && ctx.agent && ctx.agent.kinds) ? ctx.agent.kinds : [];
+            const draftSection = kinds.length
+                ? [
+                    "",
+                    "## Drafts & Proposals (Reviewed Before Applying)",
+                    "With an External API model, the assistant can draft changes for review (nothing changes until a person approves on `/agent-review` or in chat):",
+                    ...kinds.map((k) => `- **${k.label}** (\`${k.id}\`): ${k.description}${k.canDraft === false ? " *(requires higher role to draft)*" : ""}`)
+                ]
+                : [
+                    "",
+                    "## Drafts & Proposals (Reviewed Before Applying)",
+                    "- With an External API model, the assistant can draft scouting assignments, shifts, pit groups, match plans, drive-team checklists, battery plans, pick-list rankings/comments, double-scout resolutions, entry fixes, announcements, custom analytics reports, share links, and schedule imports for human review on `/agent-review`."
+                ];
             const md = [
-                `# 🧭 ObsidianScout AI Assistant Capabilities & Data Sources`,
-                `The Local AI Assistant runs 100% locally on your device with access to all event scouting data, match schedules, and analytics tools.`,
+                `# ObsidianScout AI Assistant Capabilities & Data Sources`,
+                `The assistant answers questions from your live event data (and can switch to other or older events on demand) and drafts reviewed proposals. Visit \`/assistant-features\` for the full interactive catalog.`,
                 "",
                 "---",
                 "",
-                "## 🗄️ Available Data Sources",
-                "- **Scouted Match Data:** Local scouting match reports (Total points, Auto, Teleop, Endgame, custom game counters, and qualitative notes).",
+                "## Available Data Sources",
+                "- **Scouted Match Data:** Local scouting match reports (Total points, Auto, Teleop, Endgame, custom game counters, qualitative scouting, and pit data).",
                 ...(showEpa ? ["- **Statbotics EPA (Expected Points Added):** Model-computed rating of expected scoring contribution per match."] : []),
                 "- **Match 13 xP (Expected Points):** Predictive statistical metric reflecting expected point generation.",
                 "- **TBA / FTC Scout OPR (Offensive Power Rating):** Traditional linear algebra offensive scoring power.",
+                "- **Cross-Event Access:** List available events (`list_events`) and load older or other events on demand (`load_event`).",
                 "",
-                "## 📊 Charts & Visualizations",
+                "## Charts & Visualizations",
                 "- **Match-by-Match Line Trends:** Multi-line progression across qualification matches (`metric_trend` / `match_by_match`).",
                 "- **2D Scatter Plots:** Two-metric correlation analysis (e.g., Total Points vs Auto, OPR vs xP, xP vs Total) (`scatter`).",
                 "- **Phase Breakdown Stacked Bars:** Auto, Teleop, and Endgame phase contributions (`stacked_breakdown`).",
@@ -1269,31 +1286,28 @@ export const TOOLS = {
                 "- **Box Plot Distributions:** Score variance, spread, and match-to-match consistency (`score_distribution`).",
                 "- **Ranking Bar Charts:** Top teams by any metric (`top_teams`).",
                 "",
-                "## 📑 Tactical Artifacts & Reports",
+                "## Tactical Artifacts & Reports",
                 "- **Match Strategy Briefs:** Full pre-match tactical game plan and win probabilities (`create_strategy_brief`).",
                 "- **Alliance Selection Worksheets:** Tiered draft pick list with first-pick anchors & specialists (`create_alliance_sheet`).",
                 "- **Team Scouting Dossiers:** In-depth profiles with pit specs, match history, and scoring metrics (`create_team_dossier`).",
+                "- **Morning Brief & Event Retrospective:** Daily match brief (`morning_brief`) and post-event accuracy review (`event_retrospective`).",
                 "- **Tournament Projections:** Monte Carlo simulation of final qualification standings and RP (`projected_rankings`).",
                 "",
-                "## 🔍 Data Query & Team Analytics",
+                "## Data Query, Operations & Quality",
                 "- **Team Overviews & Comparisons:** Compare 2+ teams across all scoring metrics (`compare_teams`, `team_overview`).",
-                "- **Match Schedules & Previews:** Upcoming alliance strength and match lists (`match_preview`, `all_matches`).",
-                "- **Scout Notes Summaries:** Synthesize qualitative notes and observer comments (`summarize_notes`).",
-                "- **Pick Recommendations:** Filter candidates based on defense, consistency, or autonomous power (`pick_candidates`).",
+                "- **Match Schedules & Previews:** Upcoming alliance strength, match reports, and match lists (`match_preview`, `match_reports`, `all_matches`).",
+                "- **Scout Notes & Pit Summaries:** Search or summarize qualitative and pit scouting (`summarize_notes`, `qualitative_overview`, `pit_overview`, `search_notes`, `pit_search`).",
+                "- **Pick & Selection Advice:** Filter pick candidates, live selection advisor, and pick scenarios (`pick_candidates`, `selection_advice`, `pick_scenarios`).",
+                "- **Operations & Readiness:** Scouting coverage (`scouting_coverage`), scout workload (`list_scouts`), shifts (`get_shifts`), pit groups (`get_pit_groups`), device status (`device_status`), and event readiness (`event_readiness`).",
+                "- **Strategy & Prep Inspection:** Drive-team checklists (`get_checklist`), battery plans (`get_battery_plan`), and saved match plans (`get_match_plan`).",
+                "- **Data Quality Audits:** Outliers (`data_outliers`), double-scout disagreements (`list_disagreements`), and pit gaps (`pit_gaps`).",
                 "- **Documentation Guide:** Site manuals, export instructions, and setup help (`read_docs`).",
                 "",
-                "## 🛠️ Custom Tables & Charts",
+                "## Custom Tables & Charts",
                 "- **Any table:** pick the teams, columns (any metric, max / min / std dev, matches scouted or played, official rank, record, or arithmetic like `OPR - xP`), filters, sorting and row limit (`make_table`).",
                 "- **Any chart:** bar, grouped, stacked, line, scatter, radar, box or pie, for any metrics and teams (`make_chart`).",
                 "- **Edit what is on screen:** \"remove OPR from that table\", \"only the top 10\", \"sort by xP\", \"add auto\", \"as a pie chart\".",
-                "",
-                "## 🧮 More Analysis Tools",
-                "- **Schedules & Head-to-Head:** Any team's matches with partners, opponents, results and expected scores (`team_schedule`), and two teams' history together or against each other (`head_to_head`).",
-                "- **Consistency & Recent Form:** Most / least consistent teams (`consistency`) and who is improving or slumping over their last matches (`recent_form`).",
-                "- **Alliance Builder:** Expected points by phase for any 2-3 teams, optionally against an opposing alliance with a win chance (`alliance_builder`).",
-                "- **Event Statistics & Percentiles:** Mean, median and spread of any metric with a histogram (`metric_summary`), and where one team ranks on every metric (`team_percentiles`).",
-                "- **Search:** Find words in scout notes (`search_notes`) or pit answers such as drivetrain type (`pit_search`).",
-                "- **Event Status:** Event at a glance (`event_summary`), missing scouting reports (`scouting_coverage`) and every available metric (`list_metrics`)."
+                ...draftSection
             ].join("\n");
 
             const artifact = {
@@ -1702,6 +1716,6 @@ export const TOOLS = {
     }
 };
 
-Object.assign(TOOLS, EXTRA_TOOLS, BUILDER_TOOLS, DATA_TOOLS);
+Object.assign(TOOLS, EXTRA_TOOLS, BUILDER_TOOLS, DATA_TOOLS, ACTION_TOOLS, AGENT_TOOLS, UI_TOOLS);
 
 /** Built-in ObsidianScout documentation knowledge base. */

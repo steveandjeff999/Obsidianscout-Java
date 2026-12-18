@@ -324,7 +324,7 @@ object IntegrationService {
         matches: List<MatchSyncRecord>
     ) {
         val now = Instant.now()
-        withContext(Dispatchers.IO) {
+        val (addedKeys, completedKeys) = withContext(Dispatchers.IO) {
             transaction {
                 upsertEvent(event, now)
                 val removed = MatchCanonical.deduplicateDatabaseForEvent(eventKey)
@@ -380,6 +380,8 @@ object IntegrationService {
 
                 val existingMatchesMap = ApiMatches.selectAll().where { ApiMatches.eventKey eq eventKey }
                     .associateBy { it[ApiMatches.matchKey] }
+                val newlyAddedMatchKeys = mutableListOf<String>()
+                val newlyCompletedMatchKeys = mutableListOf<String>()
                 matches.forEach { match ->
                     val incoming = MatchCanonical.canonicalize(match)
                     val existing = existingMatchesMap[incoming.matchKey]
@@ -391,6 +393,7 @@ object IntegrationService {
                     val redJson = JsonSupport.json.encodeToString(ListSerializer(String.serializer()), canonical.redTeams)
                     val blueJson = JsonSupport.json.encodeToString(ListSerializer(String.serializer()), canonical.blueTeams)
                     if (existing == null) {
+                        newlyAddedMatchKeys.add(canonical.matchKey)
                         ApiMatches.insert {
                             it[ApiMatches.matchKey] = canonical.matchKey
                             it[ApiMatches.eventKey] = canonical.eventKey
@@ -415,6 +418,9 @@ object IntegrationService {
                         existing[ApiMatches.blueTeams] != blueJson ||
                         existing[ApiMatches.dataJson] != canonical.dataJson
                     ) {
+                        if (existing[ApiMatches.actualTime] == null && canonical.actualTime != null) {
+                            newlyCompletedMatchKeys.add(canonical.matchKey)
+                        }
                         ApiMatches.update({ ApiMatches.id eq existing[ApiMatches.id] }) {
                             it[ApiMatches.eventKey] = canonical.eventKey
                             it[ApiMatches.compLevel] = canonical.compLevel
@@ -430,7 +436,14 @@ object IntegrationService {
                     }
                 }
                 MatchCanonical.deduplicateDatabaseForEvent(eventKey)
+                newlyAddedMatchKeys to newlyCompletedMatchKeys
             }
+        }
+        if (addedKeys.isNotEmpty()) {
+            runCatching { com.obsidianscout.ai.agent.AgentAutomationService.onMatchesAdded(eventKey, addedKeys) }
+        }
+        completedKeys.forEach { mk ->
+            runCatching { com.obsidianscout.ai.agent.AgentAutomationService.onMatchCompleted(eventKey, mk) }
         }
     }
 
