@@ -275,6 +275,7 @@ const ASSETS = [
     '/js/ai/assistant/router.js',
     '/js/ai/assistant/tool-calls.js',
     '/js/ai/assistant/tool-schemas.js',
+    '/js/ai/assistant/tool-groups.js',
     '/js/ai/assistant/gemma-format.js',
     '/js/ai/assistant/eval.js',
     '/js/ai/assistant/briefs.js',

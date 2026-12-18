@@ -31,6 +31,7 @@ import { hasIntent, ruleRoute } from "./assistant/router.js";
 import { evaluate, t } from "./assistant/shared.js";
 import { coerceArgsDetailed, describeTool, eventDigest, findEventInText, metricList, parseJsonLoose, parseToolCalls, questionEntities, routerSystemPrompt, routerTools, stepSchema } from "./assistant/tool-calls.js";
 import { toolDeclarations, toolSchema, validateCall } from "./assistant/tool-schemas.js";
+import { groupedDeclarations, unfoldToolCall } from "./assistant/tool-groups.js";
 import { TOOLS } from "./assistant/tools.js";
 import { cleanGraphRefusalText, unverifiedNumbers, verifyAndCorrectAnswer } from "./assistant/verify.js";
 import { statboticsOn } from "../base/statbotics.js";
@@ -271,7 +272,7 @@ async function modelRoute({ question, history, ctx, profile, allowed, results, r
         try { liveSnap = ctx.uiControl.snapshot(); } catch (_) {}
         pending += `\n\nLIVE WEB UI CONTROL IS CURRENTLY ACTIVE${liveSnap ? ` on ${liveSnap.path} ("${liveSnap.title}")` : ""}.`
             + (liveSnap ? `\nVisible interactive elements: ${JSON.stringify((liveSnap.elements || []).slice(0, 45))}` : "")
-            + `\nYou HAVE user permission to control this ObsidianScout page right now. Use ui_click, ui_type, ui_select, ui_navigate, ui_snapshot, or ask_user to carry out the user's request—do NOT say you cannot control the web UI.`;
+            + `\nYou HAVE user permission to control this ObsidianScout page right now. Use ui_click, ui_type, ui_select, ui_navigate, ui_snapshot, or ask_user to carry out the user's requestÃ¢â‚¬â€do NOT say you cannot control the web UI.`;
     }
     if (followsScreen) pending += `\n\nOn screen from the previous reply (context only; to change it, call the same tool with the complete new spec): ${JSON.stringify(onScreen)}`;
     if (draft && draft.changed) pending += `\nSuggested call (the on-screen spec with this change applied; use it unless the question asks for something else): ${JSON.stringify({ tool: draft.tool, args: draft.args })}`;
@@ -559,11 +560,7 @@ async function callServerAgentTurnStream(payload, signal, onEvent) {
  * On-device models (Lite, Gemma 4 E2B/E4B) never use this path and stay 100% client-side.
  */
 async function serverAgentAnswer({ question, history, ctx, profile, allowed, results, runTool, signal, onEvent, reviseProposal, noTools, isZachary }) {
-    const toolDecls = noTools ? [] : allowed.filter((n) => TOOLS[n]).map((name) => ({
-        name,
-        description: describeTool(name),
-        parameters: toolSchema(name)
-    }));
+    const toolDecls = noTools ? [] : groupedDeclarations(allowed);
     const turnMessages = history.slice(-(profile.historyTurns || 12) * 2).map((h) => historyMessage(h, 500));
     const onScreen = lastVisualSpec(history, ctx);
     const activeProposal = reviseProposal && reviseProposal.proposal
@@ -650,17 +647,26 @@ async function serverAgentAnswer({ question, history, ctx, profile, allowed, res
         });
 
         const toolResults = [];
-        for (const tc of resp.toolCalls) {
+        for (const wireCall of resp.toolCalls) {
+            const unfolded = unfoldToolCall(wireCall.name, wireCall.args);
+            const tc = { id: wireCall.id, name: unfolded.name, args: unfolded.args };
+            const wireName = wireCall.name;
+            if (unfolded.error || !allowed.includes(tc.name)) {
+                const errors = [unfolded.error || `Tool ${tc.name} is not available.`];
+                onEvent({ type: "tool_rejected", name: tc.name, args: tc.args || {}, errors });
+                toolResults.push({ id: wireCall.id, name: wireName, content: `ERROR: not run. ${errors.join(" ")}`, isError: true });
+                continue;
+            }
             const { args: cleaned, unknownTeams } = coerceArgsDetailed(ctx, tc.args || {});
             const { args, errors } = validateCall(ctx, tc.name, cleaned, { unknownTeams });
             if (errors.length) {
                 onEvent({ type: "tool_rejected", name: tc.name, args: tc.args || {}, errors });
-                toolResults.push({ id: tc.id, name: tc.name, content: `ERROR: not run. ${errors.join(" ")}`, isError: true });
+                toolResults.push({ id: wireCall.id, name: wireName, content: `ERROR: not run. ${errors.join(" ")}`, isError: true });
                 continue;
             }
             const entry = await runTool(tc.name, args, { coerced: true });
             if (entry && entry.facts && entry.facts.error) {
-                toolResults.push({ id: tc.id, name: tc.name, content: `ERROR: ${entry.facts.error}`, isError: true });
+                toolResults.push({ id: wireCall.id, name: wireName, content: `ERROR: ${entry.facts.error}`, isError: true });
             } else {
                 const shown = displayManifest([entry], ctx);
                 let content;
@@ -675,14 +681,14 @@ async function serverAgentAnswer({ question, history, ctx, profile, allowed, res
                 } else {
                     content = `SUCCESS${shown ? ` (shown to the user: ${shown.replace(/^\d+\.\s*/gm, "")})` : ""}\n${digestFacts([entry], 3500)}`;
                 }
-                const check = selfChecks > 0 ? selfCheckNote(entry, tc.name) : "";
+                const check = selfChecks > 0 ? selfCheckNote(entry, wireName === tc.name ? tc.name : `${wireName} with action "${tc.name}"`) : "";
                 if (check) {
                     selfChecks--;
                     if (ctx && ctx.agent) ctx.agent.revise = entry.proposal.kind;
                     onEvent({ type: "status", text: t("agent.status.self_check", "Checking the draft...") });
                     content += check;
                 }
-                toolResults.push({ id: tc.id, name: tc.name, content, isError: false });
+                toolResults.push({ id: wireCall.id, name: wireName, content, isError: false });
             }
         }
         turnMessages.push({ role: "tool", toolResults });
