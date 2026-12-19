@@ -13,7 +13,7 @@ object ContentSecurityPolicy {
 
     private const val REST = "worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " +
         "img-src 'self' data: blob:; font-src 'self' data: https://cdnjs.cloudflare.com; " +
-        "connect-src 'self' https://cloudflareinsights.com; frame-src 'self' https://www.youtube-nocookie.com; " +
+        "connect-src 'self' https://cloudflareinsights.com wss://generativelanguage.googleapis.com; frame-src 'self' https://www.youtube-nocookie.com; " +
         "frame-ancestors 'self'; object-src 'none'; " +
         "base-uri 'self'; form-action 'self';"
 

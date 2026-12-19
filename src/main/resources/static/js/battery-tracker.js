@@ -513,7 +513,7 @@ function renderRotation() {
         return;
     }
     const slots = schedule();
-    const usable = batteries().filter((b) => !b.retired);
+    const usable = rotation;
     const nextKey = state.matches.find((m) => !m.assumedPlayed && slots[m.matchKey].source !== "used")?.matchKey;
 
     el.rotation.innerHTML = `<ul class="battery-matches">${state.matches.map((m) => {

@@ -20,7 +20,7 @@ object JsonSupport {
         val excludedKeys = setOf(
             "eventKey", "matchKey", "matchNumber", "targetTeamNumber",
             "scouterName", "scouter", "scoutName", "alliance", "id",
-            "ownerTeamNumber", "createdAt", "isPrescout"
+            "ownerTeamNumber", "createdAt", "isPrescout", "voiceLog"
         )
         val fields1 = data1.filterKeys { it !in excludedKeys }.mapValues { normalizePhoto(it.value) }
         val fields2 = data2.filterKeys { it !in excludedKeys }.mapValues { normalizePhoto(it.value) }

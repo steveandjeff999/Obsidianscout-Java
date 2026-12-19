@@ -236,22 +236,6 @@
 
                     <div class="field">
 
-                        <label for="personal-local-ai-pref"><span data-i18n="ai.settings.label">AI Assistant</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Enables AI models (on-device or your own External AI API key) for notes summaries and the Assistant page." data-i18n-title="ai.settings.tip">info</span></label>
-
-                        <select id="personal-local-ai-pref">
-
-                            <option value="disabled" data-i18n="ai.settings.disabled">Disabled (Default)</option>
-
-                            <option value="enabled" data-i18n="ai.settings.enabled">Enabled</option>
-
-                        </select>
-
-                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="ai.settings.notice">Enables AI models for notes summaries and the Assistant page. Use on-device local models (nothing leaves this device) or add your own External AI API key below.</p>
-
-                    </div>
-
-                    <div class="field">
-
                         <label for="personal-non-scouting-tools-pref"><span data-i18n="config.non_scouting_tools">Non-Scouting Tools</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Shows drive-team tools that aren't part of scouting, such as the Match Checklist and Battery Tracker." data-i18n-title="config.non_scouting_tools_tip">info</span></label>
 
                         <select id="personal-non-scouting-tools-pref">
@@ -384,12 +368,42 @@
 
                 </div>
 
+                <details id="personal-ai-section" class="card soft mt-16" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 16px; border-radius: var(--radius);">
+                    <summary style="cursor: pointer; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="color: var(--accent);">memory</span> <span data-i18n="ai.settings.section_title">AI Features</span>
+                    </summary>
+                    <div class="form-grid mt-16">
+                    <div class="field">
+
+                        <label for="personal-local-ai-pref"><span data-i18n="ai.settings.label">AI Assistant</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Enables AI models (on-device or your own External AI API key) for notes summaries and the Assistant page." data-i18n-title="ai.settings.tip">info</span></label>
+
+                        <select id="personal-local-ai-pref">
+
+                            <option value="disabled" data-i18n="ai.settings.disabled">Disabled (Default)</option>
+
+                            <option value="enabled" data-i18n="ai.settings.enabled">Enabled</option>
+
+                        </select>
+
+                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="ai.settings.notice">Enables AI models for notes summaries and the Assistant page. Use on-device local models (nothing leaves this device) or add your own External AI API key below.</p>
+
+                    </div>
+                        <div class="field">
+                            <label for="personal-voice-scout-pref"><span data-i18n="ai.voice.label">Voice Scouting</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Fill in the scouting form by speaking. Uses your External AI API key (Google Gemini)." data-i18n-title="ai.voice.tip">info</span></label>
+                            <select id="personal-voice-scout-pref">
+                                <option value="disabled" data-i18n="ai.settings.disabled">Disabled (Default)</option>
+                                <option value="enabled" data-i18n="ai.settings.enabled">Enabled</option>
+                            </select>
+                            <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="ai.voice.notice">Adds a microphone button to the scouting form so you can dictate entries. While the microphone is on, audio is streamed to Google Gemini (gemini-live-1) using your External AI API key. Requires a saved Gemini key below.</p>
+                        </div>
+                    </div>
                 <div id="personal-local-ai-panel" class="card soft mt-16 hidden" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 16px; border-radius: var(--radius);">
                     <h4 style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
                         <span class="material-symbols-outlined" style="color: var(--accent);">memory</span> <span data-i18n="ai.settings.models_title">AI models &amp; external API key</span>
                     </h4>
                     <div id="personal-local-ai-models"></div>
                 </div>
+                </details>
 
                 <div class="card soft mt-16" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 16px; border-radius: var(--radius); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
                     <div>

@@ -81,7 +81,7 @@ private val documentHeaders = listOf(
     // Rendered pages set their own policy with their inline scripts' hashes (see respondStaticHtml); this covers the rest.
     "Content-Security-Policy" to com.obsidianscout.security.ContentSecurityPolicy.DEFAULT,
     "Referrer-Policy" to "strict-origin-when-cross-origin",
-    "Permissions-Policy" to "geolocation=(), microphone=(), camera=(self)",
+    "Permissions-Policy" to "geolocation=(), microphone=(self), camera=(self)",
 )
 
 

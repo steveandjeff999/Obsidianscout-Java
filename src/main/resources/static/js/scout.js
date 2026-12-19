@@ -432,6 +432,7 @@ async function loadScoutPageData(me) {
                 const matchNumberRaw = selectedMatch ? selectedMatch.dataset.matchNumber : "";
                 payload.matchNumber = matchNumberRaw ? Number(matchNumberRaw) : null;
                 payload.type = "scout";
+                attachVoiceLog(payload);
                 if (!(await reviewMatchEntry(payload, "json"))) return;
 
                 const filename = `scout_${eventKey || 'event'}_team${payload.targetTeamNumber}_match${payload.matchNumber || 'unknown'}.json`;
@@ -453,6 +454,30 @@ async function loadScoutPageData(me) {
             });
         }
 
+        let voiceSession = null;
+        const attachVoiceLog = (payload) => {
+            const log = voiceSession ? voiceSession.getLog() : [];
+            if (log.length) payload.voiceLog = log;
+        };
+        const voiceBtn = document.getElementById("scout-voice");
+        if (voiceBtn && window.VoiceScout && window.VoiceScout.isEnabled()) {
+            voiceBtn.classList.remove("hidden");
+            voiceSession = window.VoiceScout.mount({
+                button: voiceBtn,
+                form,
+                getFields: () => config.fields,
+                getPhases: () => Array.from(document.querySelectorAll("#scouting-tabs .tab")).map((b) => b.dataset.tab),
+                onSwitchPhase: (id) => {
+                    const known = Array.from(document.querySelectorAll("#scouting-tabs .tab")).map((b) => b.dataset.tab);
+                    const hit = known.find((p) => p.toLowerCase() === id);
+                    if (!hit) return false;
+                    switchTab(hit);
+                    return true;
+                },
+                onStatus: (msg, type) => Obsidianscout.showToast(msg, type)
+            });
+        }
+
         const genQrBtn = document.getElementById("scout-gen-qr");
         if (genQrBtn) {
             genQrBtn.addEventListener("click", async () => {
@@ -469,6 +494,7 @@ async function loadScoutPageData(me) {
                 const matchNumberRaw = selectedMatch ? selectedMatch.dataset.matchNumber : "";
                 payload.matchNumber = matchNumberRaw ? Number(matchNumberRaw) : null;
                 payload.type = "scout";
+                attachVoiceLog(payload);
                 if (!(await reviewMatchEntry(payload, "qr"))) return;
 
                 if (typeof Obsidianscout.clearDraft === 'function') {
@@ -747,6 +773,7 @@ async function loadScoutPageData(me) {
             const selectedMatch = matchSelect.value ? matchSelect.selectedOptions[0] : null;
             const matchNumberRaw = selectedMatch ? selectedMatch.dataset.matchNumber : "";
             payload.matchNumber = matchNumberRaw ? Number(matchNumberRaw) : null;
+            attachVoiceLog(payload);
 
             if (!(await reviewMatchEntry(payload, mode))) return;
 
@@ -757,6 +784,7 @@ async function loadScoutPageData(me) {
                 scoutName: me ? me.username : null
             });
 
+            if ((result.where === "server" || result.where === "local") && voiceSession) voiceSession.reset();
             if (result.where === "server") {
                 const response = result.response;
                 const newEntry = (response && response.entry) ? response.entry : {

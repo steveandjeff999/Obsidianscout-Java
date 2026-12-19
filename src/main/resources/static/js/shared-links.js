@@ -146,19 +146,19 @@ function renderTable(shares) {
             statusBadge = `<span class="share-badge share-badge-expired">${t('shares.status_expired', 'EXPIRED')}</span>`;
         }
 
-        let scopeBadge = `<span class="share-badge share-badge-${s.accessScope}">${t('shares.scope_' + s.accessScope, s.accessScope.toUpperCase())}</span>`;
+        let scopeBadge = `<span class="share-badge share-badge-${s.accessScope}">${t('shares.scope_' + s.accessScope, s.accessScope === 'team' ? 'Team Only' : s.accessScope.toUpperCase())}</span>`;
         if (s.hasPin) {
             scopeBadge += ` <span class="material-symbols-outlined" style="font-size: 0.75rem; color: #eab308;" title="PIN Protected">lock</span>`;
         }
 
         const typeLabels = {
-            graph: t('shares.type_graph', 'Graph'),
+            graph: t('shares.type_graph', 'Graphs'),
             predictor: t('shares.type_predictor', 'Predictor'),
-            event_predictor: t('shares.type_predictor', 'Event Predictor'),
+            event_predictor: t('shares.type_event_predictor', 'Event Predictor'),
             all_data: t('shares.type_all_data', 'All Data'),
-            qual_data: t('shares.type_all_data', 'Qual Data'),
-            pit_data: t('shares.type_all_data', 'Pit Data'),
-            match_data: t('shares.type_all_data', 'Match Data'),
+            qual_data: t('shares.type_qual_data', 'Qual Data'),
+            pit_data: t('shares.type_pit_data', 'Pit Data'),
+            match_data: t('shares.type_match_data', 'Match Data'),
             custom_analytics: t('shares.type_custom_analytics', 'Custom Analytics')
         };
 
@@ -181,14 +181,14 @@ function renderTable(shares) {
                         <button class="shares-action-btn btn-copy-link" data-url="${fullUrl}" title="${t('shares.copy_link', 'Copy Link')}" aria-label="${t('shares.copy_link', 'Copy Link')}">
                             ${SVG_ICONS.copy}
                         </button>
-                        <button class="shares-action-btn btn-qr-link" data-url="${fullUrl}" data-title="${escapeHtml(s.title)}" title="${t('shares.view_qr', 'Show QR Code')}" aria-label="${t('shares.view_qr', 'Show QR Code')}">
+                        <button class="shares-action-btn btn-qr-link" data-url="${fullUrl}" data-title="${escapeHtml(s.title)}" title="${t('shares.view_qr', 'View QR Code')}" aria-label="${t('shares.view_qr', 'View QR Code')}">
                             ${SVG_ICONS.qr}
                         </button>
                         <a href="/shared/${s.token}" target="_blank" class="shares-action-btn" title="${t('shares.preview', 'Open Preview')}" aria-label="${t('shares.preview', 'Open Preview')}">
                             ${SVG_ICONS.preview}
                         </a>
-                        ${!s.isRevoked ? `
-                            <button class="shares-action-btn danger btn-revoke-link" data-token="${s.token}" title="${t('shares.revoke', 'Revoke Link')}" aria-label="${t('shares.revoke', 'Revoke Link')}">
+                        ${!s.isRevoked && !s.isExpired ? `
+                            <button class="shares-action-btn danger btn-revoke-link" data-token="${s.token}" title="${t('shares.revoke', 'Revoke')}" aria-label="${t('shares.revoke', 'Revoke')}">
                                 ${SVG_ICONS.revoke}
                             </button>
                         ` : ''}

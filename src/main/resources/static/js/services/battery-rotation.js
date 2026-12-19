@@ -97,7 +97,7 @@
             if (typeof entry.used === "string" && all.has(entry.used)) {
                 batteryId = entry.used;
                 source = "used";
-            } else if (typeof entry.pinned === "string" && all.has(entry.pinned) && !all.get(entry.pinned).retired && !skip.has(entry.pinned)) {
+            } else if (typeof entry.pinned === "string" && all.has(entry.pinned) && !all.get(entry.pinned).retired && all.get(entry.pinned).type === "match" && !skip.has(entry.pinned)) {
                 batteryId = entry.pinned;
                 source = "pinned";
             } else {

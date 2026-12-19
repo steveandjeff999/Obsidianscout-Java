@@ -291,8 +291,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         // Per-device model picker (loaded only when the feature is on).
         async function syncPanel() {
             if (!panel) return;
-            panel.classList.toggle("hidden", !currentMe.localAiEnabled);
-            if (currentMe.localAiEnabled && modelsHost) {
+            const showPanel = currentMe.localAiEnabled || window.localStorage.getItem("obsidianscout.voiceScout") === "1";
+            panel.classList.toggle("hidden", !showPanel);
+            if (showPanel && modelsHost) {
                 try {
                     const ui = (await import("/js/ai/ai-ui.js")).default;
                     await ui.mountSettingsPanel(modelsHost);
@@ -304,6 +305,17 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         localAiPref.value = currentMe.localAiEnabled ? "enabled" : "disabled";
         syncPanel();
+
+        // Voice scouting is a per-device preference, off by default.
+        const voicePref = document.getElementById("personal-voice-scout-pref");
+        if (voicePref) {
+            voicePref.value = window.localStorage.getItem("obsidianscout.voiceScout") === "1" ? "enabled" : "disabled";
+            voicePref.addEventListener("change", () => {
+                if (voicePref.value === "enabled") window.localStorage.setItem("obsidianscout.voiceScout", "1");
+                else window.localStorage.removeItem("obsidianscout.voiceScout");
+                syncPanel();
+            });
+        }
 
         localAiPref.addEventListener("change", async (e) => {
             const enabled = e.target.value === "enabled";

@@ -86,6 +86,23 @@ fun Route.localAiApiRoutes() {
                 call.respond(result)
             }
 
+            post("/voice-token") {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                val result = try {
+                    withContext(Dispatchers.IO) {
+                        ExternalAiService.createVoiceScoutToken(userId, session.teamNumber, session.program)
+                    }
+                } catch (e: IllegalArgumentException) {
+                    throw ApiException(HttpStatusCode.BadRequest, e.message ?: "Voice scouting unavailable")
+                } catch (e: IllegalStateException) {
+                    throw ApiException(HttpStatusCode.BadRequest, e.message ?: "Voice scouting unavailable")
+                }
+                call.respond(result)
+            }
+
             post("/chat") {
                 val session = call.requireSession()
                 requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)

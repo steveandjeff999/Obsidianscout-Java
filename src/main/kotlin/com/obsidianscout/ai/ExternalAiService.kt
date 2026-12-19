@@ -171,6 +171,9 @@ data class ExternalAiChatRequest(
     val jsonMode: Boolean = false
 )
 
+@Serializable
+data class VoiceScoutTokenResponse(val token: String, val model: String)
+
 internal data class ResolvedExternalAiConfig(
     val provider: ExternalAiProvider,
     val baseUrl: String,
@@ -380,6 +383,34 @@ object ExternalAiService {
         return runCatching { loadResolvedConfig(userId) }.getOrElse { userErr ->
             loadTeamFallbackConfig(teamNumber, program) ?: throw userErr
         }
+    }
+
+    const val VOICE_SCOUT_MODEL = "gemini-live-1"
+    private const val GEMINI_ALPHA_BASE = "https://generativelanguage.googleapis.com/v1alpha"
+
+    /**
+     * Mints a short-lived, single-use Gemini Live token so the browser can open the realtime
+     * socket without ever seeing the stored API key.
+     */
+    fun createVoiceScoutToken(userId: UUID, teamNumber: Int, program: String): VoiceScoutTokenResponse {
+        val config = loadResolvedConfigWithTeamFallback(userId, teamNumber, program)
+        if (config.provider != ExternalAiProvider.GEMINI) {
+            throw IllegalArgumentException("Voice scouting requires a Google Gemini API key in the External AI API settings.")
+        }
+        val now = Instant.now()
+        val body = buildJsonObject {
+            put("uses", 1)
+            put("expireTime", now.plusSeconds(30 * 60).toString())
+            put("newSessionExpireTime", now.plusSeconds(60).toString())
+        }.toString()
+        val resp = executePost("$GEMINI_ALPHA_BASE/auth_tokens", body, geminiHeaders(config), 30)
+        val text = resp.body().use { it.readBytes().toString(StandardCharsets.UTF_8) }
+        if (resp.statusCode() !in 200..299) {
+            throw IllegalStateException(extractUpstreamError(resp.statusCode(), text))
+        }
+        val name = runCatching { json.parseToJsonElement(text).jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        if (name.isNullOrBlank()) throw IllegalStateException("Could not create a voice session token.")
+        return VoiceScoutTokenResponse(token = name, model = VOICE_SCOUT_MODEL)
     }
 
     fun getTeamAgentSettings(teamNumber: Int, program: String): TeamAgentSettingsResponse {

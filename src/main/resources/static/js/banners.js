@@ -197,7 +197,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.preventDefault();
 
         const submitBtn = creationForm.querySelector('button[type="submit"]');
-        const message = document.getElementById("banner-message").value;
+        const message = document.getElementById("banner-message").value.trim();
+        if (!message) {
+            Obsidianscout.showToast(t("banners.err_empty_message", "Please enter a banner message."), "error");
+            Obsidianscout.setButtonLoading(submitBtn, false);
+            return;
+        }
         const bannerType = document.getElementById("banner-type").value;
         const teamNumber = parseInt(document.getElementById("banner-team-number").value, 10);
 
@@ -277,7 +282,12 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         const editSaveBtn = editForm.querySelector('button[type="submit"]');
         const id = document.getElementById("edit-banner-id").value;
-        const message = document.getElementById("edit-banner-message").value;
+        const message = document.getElementById("edit-banner-message").value.trim();
+        if (!message) {
+            Obsidianscout.showToast(t("banners.err_empty_message", "Please enter a banner message."), "error");
+            Obsidianscout.setButtonLoading(editSaveBtn, false);
+            return;
+        }
         const bannerType = document.getElementById("edit-banner-type").value;
         const teamNumber = parseInt(document.getElementById("edit-banner-team-number").value, 10);
 

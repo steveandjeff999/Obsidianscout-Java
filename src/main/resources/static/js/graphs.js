@@ -296,6 +296,7 @@ function initEventFilter(state) {
         observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     }
         if (status) {
+            status.removeAttribute("data-i18n");
             status.textContent = state.eventKey ? `Filtered to ${eventFilter.selectedOptions[0].text}` : "Showing all events";
         }
     });
@@ -303,6 +304,7 @@ function initEventFilter(state) {
     if (status && defaultEventKey) {
         const selectedOpt = eventFilter.selectedOptions[0];
         if (selectedOpt) {
+            status.removeAttribute("data-i18n");
             status.textContent = `Filtered to ${selectedOpt.text}`;
         }
     }

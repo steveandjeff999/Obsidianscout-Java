@@ -367,6 +367,9 @@ fun Route.bannerRoutes() {
                 post {
                     val session = call.requireAdminOrPage("banners")
                     val request = call.receive<com.obsidianscout.routes.BannerCreateRequest>()
+                    if (com.obsidianscout.db.BannerService.sanitizeContent(request.message).isBlank()) {
+                        throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Banner message cannot be empty")
+                    }
                     
                     val targetTeam = request.teamNumber ?: 0
                     if (targetTeam == 0) {
@@ -394,6 +397,9 @@ fun Route.bannerRoutes() {
                     val id = call.parameters["id"]
                         ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Missing or invalid id")
                     val request = call.receive<com.obsidianscout.routes.BannerUpdateRequest>()
+                    if (request.message != null && com.obsidianscout.db.BannerService.sanitizeContent(request.message).isBlank()) {
+                        throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Banner message cannot be empty")
+                    }
 
                     val existing = com.obsidianscout.db.BannerService.getById(id)
                         ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.NotFound, "Banner not found")

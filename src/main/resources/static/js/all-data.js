@@ -680,6 +680,31 @@ function renderDetail(state, entry) {
     metaGroup.appendChild(buildDetailItem("Created At", formatDateTime(entry.createdAt)));
     container.appendChild(metaGroup);
 
+    // Voice scouting transcript and actions, when the entry was dictated.
+    const voiceLog = entry.data && Array.isArray(entry.data.voiceLog) ? entry.data.voiceLog : [];
+    if (voiceLog.length) {
+        const logGroup = document.createElement("details");
+        logGroup.className = "pit-detail-group";
+        const summary = document.createElement("summary");
+        summary.style.cursor = "pointer";
+        summary.textContent = `Voice log (${voiceLog.length})`;
+        logGroup.appendChild(summary);
+        const labels = { heard: "Heard", action: "Did", question: "Asked", session: "Session" };
+        voiceLog.forEach((row) => {
+            const line = document.createElement("div");
+            line.className = "pit-detail-item";
+            const when = document.createElement("span");
+            const d = new Date(row.t);
+            when.textContent = `${Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString()} ${labels[row.kind] || row.kind}`;
+            const what = document.createElement("strong");
+            what.textContent = row.text || "";
+            line.appendChild(when);
+            line.appendChild(what);
+            logGroup.appendChild(line);
+        });
+        container.appendChild(logGroup);
+    }
+
     // Load type configuration
     const configKey = entry.type.toLowerCase();
     const config = state.configs[configKey];
