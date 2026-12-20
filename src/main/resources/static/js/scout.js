@@ -78,6 +78,8 @@ async function loadScoutPageData(me) {
         }
 
         let entryCache = [];
+        // Id of the scout's own saved entry shown in the form; saving then updates it instead of adding another.
+        let loadedEntryId = null;
         let matches = [];
         let teams = [];
 
@@ -781,28 +783,36 @@ async function loadScoutPageData(me) {
                 kind: "match-scouting",
                 entry: payload,
                 mode,
-                scoutName: me ? me.username : null
+                scoutName: me ? me.username : null,
+                entryId: loadedEntryId
             });
 
             if ((result.where === "server" || result.where === "local") && voiceSession) voiceSession.reset();
             if (result.where === "server") {
                 const response = result.response;
-                const newEntry = (response && response.entry) ? response.entry : {
+                // The server answers with the saved entry itself (older builds wrapped it in `entry`).
+                const newEntry = (response && response.id) ? response : (response && response.entry) ? response.entry : {
+                    id: loadedEntryId,
                     eventKey: payload.eventKey,
                     targetTeamNumber: payload.targetTeamNumber,
                     matchKey: payload.matchKey,
                     matchNumber: payload.matchNumber,
                     data: payload,
                     scoutName: me ? me.username : null,
+                    username: me ? me.username : null,
+                    submittedByUserId: me ? me.userId : null,
                     updatedAt: new Date().toISOString()
                 };
-                const existingIdx = entryCache.findIndex(e => e.eventKey === newEntry.eventKey && e.targetTeamNumber === newEntry.targetTeamNumber && e.matchKey === newEntry.matchKey);
+                // Replace only this scout's own copy; a teammate's entry for the same match stays as it is.
+                const replaceId = loadedEntryId || newEntry.id;
+                const existingIdx = replaceId ? entryCache.findIndex(e => e.id === replaceId) : -1;
                 if (existingIdx >= 0) {
                     entryCache[existingIdx] = newEntry;
                 } else {
                     entryCache.push(newEntry);
                 }
                 Obsidianscout.safeSetItem("cache:/api/scouting", JSON.stringify(entryCache));
+                loadedEntryId = newEntry.id || loadedEntryId;
                 Obsidianscout.clearDraft("match-scout");
                 await advanceAfterSave(payload);
             } else if (result.where === "local") {
@@ -848,14 +858,16 @@ async function loadScoutPageData(me) {
 
             clearFormFields(fields, form);
             updatePointsPreview(fields, form, pointsPreview);
+            loadedEntryId = null;
 
             if (!ready) {
                 return;
             }
 
             const teamNumber = Number(teamValue);
-            const entry = findEntry(entryCache, eventKey, teamNumber, matchValue);
+            const entry = findOwnEntry(entryCache, eventKey, teamNumber, matchValue, me);
             if (entry) {
+                loadedEntryId = entry.id || null;
                 applyEntryToForm(entry, fields, form);
                 updatePointsPreview(fields, form, pointsPreview);
             }
@@ -1635,10 +1647,20 @@ async function loadEntryCache() {
     }
 }
 
-function findEntry(entries, eventKey, teamNumber, matchKey) {
+// Only the scout's own entry is loaded into the form: a teammate's answers for the same match would otherwise be
+// pre-filled and saved again as a near-copy, which hides real disagreements from data validation.
+function findOwnEntry(entries, eventKey, teamNumber, matchKey, me) {
     return entries.find((entry) =>
-        entry.eventKey === eventKey && entry.targetTeamNumber === teamNumber && entry.matchKey === matchKey
+        entry.eventKey === eventKey && entry.targetTeamNumber === teamNumber && entry.matchKey === matchKey &&
+        isOwnEntry(entry, me)
     );
+}
+
+function isOwnEntry(entry, me) {
+    if (!entry || !me) return false;
+    if (entry.submittedByUserId) return entry.submittedByUserId === me.userId;
+    // Entries cached before the server sent submittedByUserId only carry the username.
+    return Boolean(entry.username) && entry.username === me.username;
 }
 
 function applyEntryToForm(entry, fields, form) {

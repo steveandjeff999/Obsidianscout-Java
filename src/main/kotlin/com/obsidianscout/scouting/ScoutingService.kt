@@ -45,7 +45,11 @@ data class ScoutingEntryRecord(
     val hasDiscrepancy: Boolean = false,
     val conflictingTeams: List<Int> = emptyList(),
     val username: String? = null,
-    val completenessPct: Float? = null
+    val completenessPct: Float? = null,
+    /** Who submitted it, so a form can tell the scout's own entry (to edit) from a teammate's. Left out when unknown. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val submittedByUserId: String? = null
 )
 
 object ScoutingService {
@@ -158,7 +162,8 @@ object ScoutingService {
                 hasDiscrepancy = row[ScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = userNames[row[ScoutingEntries.submittedByUserId].value],
-                completenessPct = row[ScoutingEntries.completenessPct]
+                completenessPct = row[ScoutingEntries.completenessPct],
+                submittedByUserId = row[ScoutingEntries.submittedByUserId].value.toString()
             )
         }
         return rawRecords
@@ -327,7 +332,8 @@ object ScoutingService {
                 hasDiscrepancy = duplicate[ScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = session.username,
-                completenessPct = duplicate[ScoutingEntries.completenessPct]
+                completenessPct = duplicate[ScoutingEntries.completenessPct],
+                submittedByUserId = duplicate[ScoutingEntries.submittedByUserId].value.toString()
             )
         }
 
@@ -397,7 +403,8 @@ object ScoutingService {
                 hasDiscrepancy = updatedRow[ScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = session.username,
-                completenessPct = completeness
+                completenessPct = completeness,
+                submittedByUserId = session.userId
             ) to conflictStr
         }
         if (record.conflictingTeams.isNotEmpty()) {
@@ -536,7 +543,8 @@ object ScoutingService {
                 matchPlayedTime = matchPlayedTime,
                 hasDiscrepancy = updatedRow[ScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
-                completenessPct = completeness
+                completenessPct = completeness,
+                submittedByUserId = updatedRow[ScoutingEntries.submittedByUserId].value.toString()
             )
         }.also { entriesChanged(session) }
     }

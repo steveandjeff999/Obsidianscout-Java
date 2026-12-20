@@ -46,7 +46,11 @@ data class QualitativeScoutingEntryRecord(
     val hasDiscrepancy: Boolean = false,
     val conflictingTeams: List<Int> = emptyList(),
     val username: String? = null,
-    val completenessPct: Float? = null
+    val completenessPct: Float? = null,
+    /** Who submitted it, so a form can tell the scout's own entry (to edit) from a teammate's. Left out when unknown. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val submittedByUserId: String? = null
 )
 
 object QualitativeScoutingService {
@@ -156,7 +160,8 @@ object QualitativeScoutingService {
                 hasDiscrepancy = row[QualitativeScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = userNames[row[QualitativeScoutingEntries.submittedByUserId].value],
-                completenessPct = row[QualitativeScoutingEntries.completenessPct]
+                completenessPct = row[QualitativeScoutingEntries.completenessPct],
+                submittedByUserId = row[QualitativeScoutingEntries.submittedByUserId].value.toString()
             )
         }
         return rawRecords
@@ -325,7 +330,8 @@ object QualitativeScoutingService {
                 hasDiscrepancy = duplicate[QualitativeScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = session.username,
-                completenessPct = duplicate[QualitativeScoutingEntries.completenessPct]
+                completenessPct = duplicate[QualitativeScoutingEntries.completenessPct],
+                submittedByUserId = duplicate[QualitativeScoutingEntries.submittedByUserId].value.toString()
             )
         }
 
@@ -393,7 +399,8 @@ object QualitativeScoutingService {
                 hasDiscrepancy = updatedRow[QualitativeScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = session.username,
-                completenessPct = completeness
+                completenessPct = completeness,
+                submittedByUserId = session.userId
             )
         }.also {
             entriesChanged(session)
@@ -514,7 +521,8 @@ object QualitativeScoutingService {
                 matchPlayedTime = matchPlayedTime,
                 hasDiscrepancy = updatedRow[QualitativeScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
-                completenessPct = completeness
+                completenessPct = completeness,
+                submittedByUserId = updatedRow[QualitativeScoutingEntries.submittedByUserId].value.toString()
             )
         }.also { entriesChanged(session) }
     }

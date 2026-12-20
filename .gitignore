@@ -29,3 +29,4 @@ docs/dev/INTRUSION_DETECTION_PLAN.md
 
 # Local install for scripts/capture-doc-screenshots.js
 scripts/.doc-shots/
+qa-report/

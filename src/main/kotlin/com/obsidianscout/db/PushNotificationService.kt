@@ -11,19 +11,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import nl.martijndwars.webpush.Notification
-import nl.martijndwars.webpush.PushService
 import nl.martijndwars.webpush.Subscription
-import nl.martijndwars.webpush.Encoding
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import com.obsidianscout.db.readTransaction
-import java.security.Security
 import java.util.UUID
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.db.PushNotificationService")
 
@@ -51,26 +46,18 @@ data class TargetUserNotification(
 
 object PushNotificationService {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var pushServiceInstance: PushService? = null
+    @Volatile private var vapidInstance: WebPushSender.Vapid? = null
 
-    init {
-        // Ensure Bouncy Castle is registered
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-            Security.addProvider(BouncyCastleProvider())
+    private fun getPushService(): WebPushSender.Vapid =
+        vapidInstance ?: synchronized(this) {
+            vapidInstance ?: run {
+                val appConfig = AppConfigLoader.load()
+                WebPushSender.Vapid(appConfig.vapid.publicKey, appConfig.vapid.privateKey, appConfig.vapid.subject)
+            }.also { vapidInstance = it }
         }
-    }
 
-    private fun getPushService(): PushService {
-        if (pushServiceInstance == null) {
-            val appConfig = AppConfigLoader.load()
-            pushServiceInstance = PushService(
-                appConfig.vapid.publicKey,
-                appConfig.vapid.privateKey,
-                appConfig.vapid.subject
-            )
-        }
-        return pushServiceInstance!!
-    }
+    private fun send(vapid: WebPushSender.Vapid, sub: Subscription, payload: String): Int =
+        WebPushSender.send(sub.endpoint, sub.keys.p256dh, sub.keys.auth, payload, vapid)
 
     fun sendChatNotification(message: ChatMessageDto) {
         scope.launch {
@@ -189,9 +176,7 @@ object PushNotificationService {
                     )
 
                     try {
-                        val notification = Notification(target.subscription, payload)
-                        val response = pushService.send(notification, Encoding.AES128GCM)
-                        val statusCode = response.statusLine.statusCode
+                        val statusCode = send(pushService, target.subscription, payload)
                         if (statusCode == 410 || statusCode == 404) {
                             consoleLog.info("[Push] Subscription expired or invalid (HTTP $statusCode). Deleting: ${target.endpoint}")
                             transaction {
@@ -300,8 +285,7 @@ object PushNotificationService {
         )
         for (sub in subscriptions) {
             try {
-                val response = pushService.send(Notification(sub, payload), Encoding.AES128GCM)
-                val statusCode = response.statusLine.statusCode
+                val statusCode = send(pushService, sub, payload)
                 if (statusCode == 410 || statusCode == 404) {
                     transaction { PushSubscriptions.deleteWhere { PushSubscriptions.endpoint eq sub.endpoint } }
                 }
@@ -353,8 +337,7 @@ object PushNotificationService {
                 val pushService = getPushService()
                 for (sub in subscriptions) {
                     try {
-                        val response = pushService.send(Notification(sub, payload), Encoding.AES128GCM)
-                        val statusCode = response.statusLine.statusCode
+                        val statusCode = send(pushService, sub, payload)
                         if (statusCode == 410 || statusCode == 404) {
                             transaction { PushSubscriptions.deleteWhere { PushSubscriptions.endpoint eq sub.endpoint } }
                         }

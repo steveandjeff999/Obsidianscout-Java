@@ -123,12 +123,26 @@ private fun ApplicationCall.cloudflaredTargetVersion(): String {
 fun Route.adminRoutes() {
             route("/cluster") {
                 get("/status") {
+                    // Anyone may ask whether the node is up (the 503 page polls dbReady); node details such as its
+                    // Tailscale IP, quorum state and version go only to peers with a cluster signature or a superadmin.
+                    val dbReady = com.obsidianscout.db.DatabaseFactory.isReady
+                    val sessionRole = runCatching { call.sessions.get<UserSession>() }.getOrNull()?.role
+                    val showDetails = sessionRole == UserRole.SUPERADMIN || call.hasValidClusterSignature()
+                    if (!showDetails) {
+                        call.respond(
+                            buildJsonObject {
+                                put("status", if (dbReady) "online" else "booting")
+                                put("dbReady", dbReady)
+                            }
+                        )
+                        return@get
+                    }
                     val appConfig = AppConfigLoader.load()
                     val uptimeSec = com.obsidianscout.admin.ClusterManagementService.getLocalUptimeSeconds()
                     call.respond(
                         buildJsonObject {
-                            put("status", if (com.obsidianscout.db.DatabaseFactory.isReady) "online" else "booting")
-                            put("dbReady", com.obsidianscout.db.DatabaseFactory.isReady)
+                            put("status", if (dbReady) "online" else "booting")
+                            put("dbReady", dbReady)
                             put("isDbActive", com.obsidianscout.db.orchestration.CockroachOrchestrator.isDbActive)
                             put("isQuorumLost", com.obsidianscout.db.orchestration.CockroachOrchestrator.isQuorumLost)
                             put("quorumDetails", com.obsidianscout.db.orchestration.CockroachOrchestrator.quorumLossDetails ?: "")
@@ -950,6 +964,8 @@ fun Route.adminRoutes() {
                 }
                 route("/cluster") {
                     get("/status") {
+                        // Node IP and version: peers and superadmins only, like the other /admin/cluster reads.
+                        call.requireSuperAdminOrClusterAuth()
                         val localIp = com.obsidianscout.admin.ClusterManagementService.getLocalTailscaleIp()
                         val appConfig = AppConfigLoader.load()
                         val uptimeSec = com.obsidianscout.admin.ClusterManagementService.getLocalUptimeSeconds()

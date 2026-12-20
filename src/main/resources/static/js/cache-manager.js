@@ -326,10 +326,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         try {
-            await Obsidianscout.request(entry.config.endpoint, {
-                method: "POST",
-                json: entry.item
-            });
+            // A queued edit of the scout's own entry replaces it (added instead if that entry is gone).
+            const editId = entry.item && entry.item.entryId;
+            const upload = (method, path) => Obsidianscout.request(path, { method, json: entry.item, background: true });
+            if (editId) {
+                try {
+                    await upload("PUT", `${entry.config.endpoint}/${encodeURIComponent(editId)}`);
+                } catch (error) {
+                    if (!error || error.status !== 404) throw error;
+                    await upload("POST", entry.config.endpoint);
+                }
+            } else {
+                await upload("POST", entry.config.endpoint);
+            }
             
             // Remove from cache
             await Obsidianscout.removePendingItem(entry.config.key, entry.item && entry.item.clientId);

@@ -44,7 +44,11 @@ data class PitScoutingEntryRecord(
     val hasDiscrepancy: Boolean = false,
     val conflictingTeams: List<Int> = emptyList(),
     val username: String? = null,
-    val completenessPct: Float? = null
+    val completenessPct: Float? = null,
+    /** Who submitted it, so a form can tell the scout's own entry (to edit) from a teammate's. Left out when unknown. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val submittedByUserId: String? = null
 )
 
 object PitScoutingService {
@@ -139,7 +143,8 @@ object PitScoutingService {
                 hasDiscrepancy = row[PitScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = userNames[row[PitScoutingEntries.submittedByUserId].value],
-                completenessPct = row[PitScoutingEntries.completenessPct]
+                completenessPct = row[PitScoutingEntries.completenessPct],
+                submittedByUserId = row[PitScoutingEntries.submittedByUserId].value.toString()
             )
         }
         return rawRecords
@@ -292,7 +297,8 @@ object PitScoutingService {
                 hasDiscrepancy = duplicate[PitScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = session.username,
-                completenessPct = duplicate[PitScoutingEntries.completenessPct]
+                completenessPct = duplicate[PitScoutingEntries.completenessPct],
+                submittedByUserId = duplicate[PitScoutingEntries.submittedByUserId].value.toString()
             )
         }
 
@@ -338,7 +344,8 @@ object PitScoutingService {
                 hasDiscrepancy = updatedRow[PitScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
                 username = session.username,
-                completenessPct = completeness
+                completenessPct = completeness,
+                submittedByUserId = session.userId
             )
         }.also {
             entriesChanged(session)
@@ -454,7 +461,8 @@ object PitScoutingService {
                 isPrescout = updatedRow[PitScoutingEntries.isPrescout],
                 hasDiscrepancy = updatedRow[PitScoutingEntries.hasDiscrepancy],
                 conflictingTeams = conflicting,
-                completenessPct = completeness
+                completenessPct = completeness,
+                submittedByUserId = updatedRow[PitScoutingEntries.submittedByUserId].value.toString()
             )
         }.also { entriesChanged(session) }
     }

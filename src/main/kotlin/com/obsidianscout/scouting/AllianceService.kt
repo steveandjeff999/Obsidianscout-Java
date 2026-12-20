@@ -111,6 +111,11 @@ private const val STATUS_DECLINED = "DECLINED"
 
 object AllianceService {
 
+    /** A malformed alliance id from the path is the caller's mistake: 400, not a 500 that alerts admins. */
+    fun parseAllianceId(allianceId: String?): UUID =
+        allianceId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid alliance id format")
+
     private data class CachedSettings(
         val settings: com.obsidianscout.integrations.ApiSettings,
         /** The tables it was read from and their versions; null when Redis was down, and then only [isExpired] retires it. */
@@ -301,7 +306,7 @@ object AllianceService {
         year: Int? = null,
         eventCode: String? = null
     ): AllianceRecord {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         requireAdmin(session, allianceUuid)
         if (name.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "Alliance name is required")
 
@@ -358,7 +363,7 @@ object AllianceService {
      * Only an alliance admin may call this.
      */
     fun deleteAlliance(session: UserSession, allianceId: String) {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         requireAdmin(session, allianceUuid)
         transaction {
             // Before the rows go: they say who to tell.
@@ -374,7 +379,7 @@ object AllianceService {
      * Only an alliance admin may invite.
      */
     fun inviteTeam(session: UserSession, allianceId: String, partnerTeamNumber: Int) {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         requireAdmin(session, allianceUuid)
         if (partnerTeamNumber <= 0) throw ApiException(HttpStatusCode.BadRequest, "Invalid team number")
         if (partnerTeamNumber == session.teamNumber) {
@@ -497,7 +502,7 @@ object AllianceService {
      * A member can remove themselves (leave alliance).
      */
     fun removeMember(session: UserSession, allianceId: String, targetTeamNumber: Int) {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         transaction {
             val allianceRow = ScoutingAlliances.selectAll().where { ScoutingAlliances.id eq allianceUuid }.firstOrNull()
                 ?: throw ApiException(HttpStatusCode.NotFound, "Alliance not found")
@@ -566,7 +571,7 @@ object AllianceService {
         includePitScouting: Boolean,
         includeQualitativeScouting: Boolean
     ): AllianceImportResult {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         requireAdmin(session, allianceUuid)
         if (sourceTeamNumber <= 0) {
             throw ApiException(HttpStatusCode.BadRequest, "Invalid source team number")
@@ -959,7 +964,7 @@ object AllianceService {
      * Promotes an ACCEPTED member to ADMIN.
      */
     fun promoteMember(session: UserSession, allianceId: String, targetTeamNumber: Int) {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         requireAdmin(session, allianceUuid)
         transaction {
             val membership = AllianceMemberships
@@ -992,7 +997,7 @@ object AllianceService {
      * Gets a single alliance by ID, checking membership.
      */
     fun getAlliance(session: UserSession, allianceId: String): AllianceRecord {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         return readTransaction {
             val isMember = AllianceMemberships
                 .selectAll().where {
@@ -1014,7 +1019,7 @@ object AllianceService {
      * Toggles the active status for a team's membership in an alliance, deactivating others in the same program.
      */
     fun toggleDisabledMembership(session: UserSession, allianceId: String, disabled: Boolean) {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         transaction {
             AllianceMemberships
                 .selectAll().where {
@@ -1042,7 +1047,7 @@ object AllianceService {
     }
 
     fun toggleActiveMembership(session: UserSession, allianceId: String, active: Boolean) {
-        val allianceUuid = UUID.fromString(allianceId)
+        val allianceUuid = parseAllianceId(allianceId)
         transaction {
             AllianceMemberships
                 .selectAll().where {

@@ -1012,6 +1012,10 @@ private fun Throwable.isIgnorableException(): Boolean {
         if (current is SSLHandshakeException || current is SSLException) {
             return true
         }
+        // "Cannot write to channel": the browser dropped the request (navigated away) while we were responding.
+        if (current is io.ktor.utils.io.ClosedByteChannelException) {
+            return true
+        }
         if (current is java.io.IOException) {
             val msg = current.message?.lowercase() ?: ""
             if (msg.contains("connection reset") ||

@@ -378,12 +378,25 @@ async function runSync() {
             continue;
         }
         try {
-            await request(config.endpoint, {
-                method: "POST",
+            // An edit of the scout's own entry (see scouting-save.js) replaces it; if that entry is gone, it is added.
+            const upload = (method, path) => request(path, {
+                method,
                 json: item,
                 // Uploading in the background must never navigate away from a form being filled in.
-                authRedirect: false
+                authRedirect: false,
+                // Nor hold a submit button's spinner (see releaseSubmitterWhenSettled in common.js).
+                background: true
             });
+            if (item.entryId) {
+                try {
+                    await upload("PUT", `${config.endpoint}/${encodeURIComponent(item.entryId)}`);
+                } catch (error) {
+                    if (!error || error.status !== 404) throw error;
+                    await upload("POST", config.endpoint);
+                }
+            } else {
+                await upload("POST", config.endpoint);
+            }
             successCount++;
             setSignInNeededForUpload(false);
             await removePendingItem(config.key, item.clientId);

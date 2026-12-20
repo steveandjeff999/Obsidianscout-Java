@@ -60,6 +60,8 @@ function historyFor(kind, data, scoutName, action, extra) {
  *   button     submit button to show as busy while uploading.
  *   loadingText
  *   quiet      skip the receipt (the caller shows its own).
+ *   entryId    id of the scout's own saved entry this replaces: sent as PUT {endpoint}/{id} (and queued that way)
+ *              so an edit updates the entry instead of adding another. Single entry only.
  *
  * Resolves to { where, response, error, items }, where `where` is "server", "local", "rejected" or "not-saved".
  * The form should be cleared only for "server" and "local".
@@ -75,14 +77,16 @@ export async function saveScoutingEntries(options) {
         scoutName = null,
         button = null,
         loadingText = null,
-        quiet = false
+        quiet = false,
+        entryId = null
     } = options || {};
     const config = CACHE_CONFIGS[kind];
     if (!config) throw new Error(`Unknown scouting kind: ${kind}`);
     const list = (entries || []).filter(Boolean);
     const createdAt = new Date().toISOString();
     // The id goes up with the first attempt too, so a retry of an upload that timed out is recognised.
-    const items = list.map((data) => ({ ...itemExtras, data, clientId: newClientId(), createdAt }));
+    const editId = entryId && list.length === 1 && !endpoint ? String(entryId) : null;
+    const items = list.map((data) => ({ ...itemExtras, ...(editId ? { entryId: editId } : {}), data, clientId: newClientId(), createdAt }));
     const receipt = (where, extra = {}) => {
         if (!quiet) showSaveReceipt({ where, kindLabel: config.label, entries: list, ...extra });
     };
@@ -114,13 +118,25 @@ export async function saveScoutingEntries(options) {
 
     let response;
     try {
-        response = await request(endpoint || config.endpoint, {
-            method: "POST",
+        const send = (method, path) => request(path, {
+            method,
             queueable: true,
             json: body ? body(items) : items[0],
             button: button || undefined,
             loadingText: loadingText || undefined
         });
+        if (editId) {
+            try {
+                response = await send("PUT", `${config.endpoint}/${encodeURIComponent(editId)}`);
+            } catch (error) {
+                // The entry was deleted meanwhile: save the answers as a new entry rather than losing them.
+                if (!error || error.status !== 404) throw error;
+                items.forEach((item) => { delete item.entryId; });
+                response = await send("POST", config.endpoint);
+            }
+        } else {
+            response = await send("POST", endpoint || config.endpoint);
+        }
     } catch (error) {
         if (shouldKeepOnDevice(error)) return keepOnDevice(error);
         receipt("rejected", { message: (error && error.message) || "" });

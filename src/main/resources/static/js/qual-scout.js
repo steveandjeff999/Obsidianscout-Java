@@ -69,6 +69,9 @@ async function loadQualScoutPageData(me) {
         }
 
         let entryCache = [];
+        // Id of the scout's own saved entry shown in the team form; saving then updates it instead of adding another.
+        // (Alliance cards keep theirs in data-entry-id.)
+        let loadedEntryId = null;
         let matches = [];
 
         const dataBundle = await loadTeamsAndMatches(eventKey, teamSelect, matchSelect, eventTz);
@@ -204,8 +207,9 @@ async function loadQualScoutPageData(me) {
                 teamCard.appendChild(body);
 
                 // Populate with cached entry if present
-                const cached = findEntry(entryCache, eventKey, team.teamNumber, matchSelect.value);
+                const cached = findOwnEntry(entryCache, eventKey, team.teamNumber, matchSelect.value, me);
                 if (cached) {
+                    if (cached.id) teamCard.dataset.entryId = cached.id;
                     applyEntryToForm(cached, fields, teamCard);
                 }
 
@@ -912,18 +916,27 @@ async function loadQualScoutPageData(me) {
             });
         }
 
-        function rememberSavedEntries(payloads, response) {
-            payloads.forEach(payload => {
-                const newEntry = (payloads.length === 1 && response && response.entry) ? response.entry : {
+        // responses[i] is the server's saved entry for payloads[i] when known; ids[i] the own entry it replaced.
+        function rememberSavedEntries(payloads, responses = [], ids = []) {
+            payloads.forEach((payload, i) => {
+                const response = responses[i];
+                const replacedId = ids[i] || null;
+                // The server answers with the saved entry itself (older builds wrapped it in `entry`).
+                const newEntry = (response && response.id) ? response : (response && response.entry) ? response.entry : {
+                    id: replacedId,
                     eventKey: payload.eventKey,
                     targetTeamNumber: payload.targetTeamNumber,
                     matchKey: payload.matchKey,
                     matchNumber: payload.matchNumber,
                     data: payload,
                     scoutName: me ? me.username : null,
+                    username: me ? me.username : null,
+                    submittedByUserId: me ? me.userId : null,
                     updatedAt: new Date().toISOString()
                 };
-                const existingIdx = entryCache.findIndex(e => e.eventKey === newEntry.eventKey && e.targetTeamNumber === newEntry.targetTeamNumber && e.matchKey === newEntry.matchKey);
+                // Replace only this scout's own copy; a teammate's entry for the same match stays as it is.
+                const replaceId = replacedId || newEntry.id;
+                const existingIdx = replaceId ? entryCache.findIndex(e => e.id === replaceId) : -1;
                 if (existingIdx >= 0) {
                     entryCache[existingIdx] = newEntry;
                 } else {
@@ -959,10 +972,11 @@ async function loadQualScoutPageData(me) {
                 if (!(await reviewQualTeamEntry(payload, mode))) return;
 
                 const result = await Obsidianscout.saveScoutingEntry({
-                    kind: "qual-scouting", entry: payload, mode, itemExtras, scoutName
+                    kind: "qual-scouting", entry: payload, mode, itemExtras, scoutName, entryId: loadedEntryId
                 });
                 if (result.where === "server") {
-                    rememberSavedEntries([payload], result.response);
+                    rememberSavedEntries([payload], [result.response], [loadedEntryId]);
+                    if (result.response && result.response.id) loadedEntryId = result.response.id;
                     Obsidianscout.clearDraft("qual-scout");
                     window.dispatchEvent(new CustomEvent("obsidianscout:qualitative-entries-changed"));
                     await advanceAfterSave(teamSelection(payload));
@@ -985,6 +999,40 @@ async function loadQualScoutPageData(me) {
 
             if (!(await reviewQualAllianceEntries(entriesToSave, mode))) return;
 
+            // Teams this scout already has an entry for are updated one by one (the batch endpoint only adds).
+            const cardIds = entriesToSave.map((entry) => {
+                const card = fieldContainer.querySelector(`[data-team-number='${entry.targetTeamNumber}']`);
+                return (card && card.dataset.entryId) || null;
+            });
+            if (cardIds.some(Boolean)) {
+                const results = [];
+                for (let i = 0; i < entriesToSave.length; i++) {
+                    results.push(await Obsidianscout.saveScoutingEntry({
+                        kind: "qual-scouting", entry: entriesToSave[i], mode, itemExtras, scoutName,
+                        entryId: cardIds[i], quiet: true
+                    }));
+                }
+                const saved = results.filter((r) => r.where === "server" || r.where === "local");
+                const onServer = results.map((r, i) => r.where === "server" ? i : -1).filter((i) => i >= 0);
+                rememberSavedEntries(onServer.map((i) => entriesToSave[i]), onServer.map((i) => results[i].response), onServer.map((i) => cardIds[i]));
+                onServer.forEach((i) => {
+                    const id = results[i].response && results[i].response.id;
+                    const card = fieldContainer.querySelector(`[data-team-number='${entriesToSave[i].targetTeamNumber}']`);
+                    if (id && card) card.dataset.entryId = id;
+                });
+                if (saved.length === results.length) {
+                    const allServer = onServer.length === results.length;
+                    Obsidianscout.showToast(allServer ? `Saved ${results.length} entries` : `Saved ${results.length} entries (some on this device only)`, "success");
+                    Obsidianscout.clearDraft("qual-scout");
+                    window.dispatchEvent(new CustomEvent("obsidianscout:qualitative-entries-changed"));
+                    await advanceAfterSave(allianceSelection());
+                } else {
+                    const failed = results.find((r) => r.where !== "server" && r.where !== "local");
+                    Obsidianscout.showToast(`Saved ${saved.length} of ${results.length} entries${failed && failed.error && failed.error.message ? `: ${failed.error.message}` : ""}`, "error");
+                }
+                return;
+            }
+
             const result = await Obsidianscout.saveScoutingEntries({
                 kind: "qual-scouting",
                 entries: entriesToSave,
@@ -995,7 +1043,12 @@ async function loadQualScoutPageData(me) {
                 body: (items) => ({ entries: items.map(item => item.data) })
             });
             if (result.where === "server") {
-                rememberSavedEntries(entriesToSave, null);
+                const responses = Array.isArray(result.response) ? result.response : [];
+                rememberSavedEntries(entriesToSave, responses);
+                responses.forEach((saved) => {
+                    const card = saved && saved.id ? fieldContainer.querySelector(`[data-team-number='${saved.targetTeamNumber}']`) : null;
+                    if (card) card.dataset.entryId = saved.id;
+                });
             }
             if (result.where === "server" || result.where === "local") {
                 Obsidianscout.clearDraft("qual-scout");
@@ -1035,14 +1088,16 @@ async function loadQualScoutPageData(me) {
             syncPrediction();
 
             clearFormFields(fields, form);
+            loadedEntryId = null;
 
             if (!ready) {
                 return;
             }
 
             const teamNumber = Number(teamValue);
-            const entry = findEntry(entryCache, eventKey, teamNumber, matchValue);
+            const entry = findOwnEntry(entryCache, eventKey, teamNumber, matchValue, me);
             if (entry) {
+                loadedEntryId = entry.id || null;
                 applyEntryToForm(entry, fields, form);
             }
         }
@@ -1799,10 +1854,20 @@ async function loadEntryCache() {
     }
 }
 
-function findEntry(entries, eventKey, teamNumber, matchKey) {
+// Only the scout's own entry is loaded into the form: a teammate's answers for the same match would otherwise be
+// pre-filled and saved again as a near-copy.
+function findOwnEntry(entries, eventKey, teamNumber, matchKey, me) {
     return entries.find((entry) =>
-        entry.eventKey === eventKey && entry.targetTeamNumber === teamNumber && entry.matchKey === matchKey
+        entry.eventKey === eventKey && entry.targetTeamNumber === teamNumber && entry.matchKey === matchKey &&
+        isOwnEntry(entry, me)
     );
+}
+
+function isOwnEntry(entry, me) {
+    if (!entry || !me) return false;
+    if (entry.submittedByUserId) return entry.submittedByUserId === me.userId;
+    // Entries cached before the server sent submittedByUserId only carry the username.
+    return Boolean(entry.username) && entry.username === me.username;
 }
 
 function applyEntryToForm(entry, fields, form) {

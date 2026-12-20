@@ -315,8 +315,11 @@ object ClusterManagementService {
     internal fun fetchNodeStatusAndVersion(ip: String, appPort: Int, dbPort: Int = 26257): NodeProbeDetails {
         // 1. HTTP Probe to ObsidianScout server port
         try {
-            val req = HttpRequest.newBuilder()
-                .uri(URI.create("http://$ip:$appPort/api/cluster/status"))
+            // Signed so the peer includes its version and uptime; an anonymous caller gets only status and dbReady.
+            // If signing isn't possible (no cluster secret yet), the unsigned answer still says whether it is up.
+            val statusUrl = "http://$ip:$appPort/api/cluster/status"
+            val req = (runCatching { buildSignedClusterRequest(statusUrl, "GET") }.getOrNull()
+                ?: HttpRequest.newBuilder().uri(URI.create(statusUrl)))
                 .timeout(Duration.ofSeconds(4))
                 .GET()
                 .build()

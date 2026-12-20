@@ -354,6 +354,7 @@ export function setButtonLoading(button, isLoading, loadingTextOrOptions = null)
 
         btn.removeAttribute("data-loading");
         btn.classList.remove("is-loading");
+        delete btn.dataset.autoLoading;
     }
 }
 
@@ -432,7 +433,51 @@ export async function purgeScoutingCache() {
     }
 }
 
+// Requests started and not yet settled, numbered in start order, so a form's submit button can stop its spinner once
+// the requests it started are done. Requests made with `background: true` (queue uploads) are not counted.
+let requestSeq = 0;
+const inFlight = new Set();
+let idleWaiters = [];
+
+/** The number of the last request started; pass it to whenRequestsIdle to wait only for requests started later. */
+export function requestSequence() {
+    return requestSeq;
+}
+
+function busyAfter(afterSeq) {
+    for (const seq of inFlight) if (seq > afterSeq) return true;
+    return false;
+}
+
+/** Resolves once no request started after [afterSeq] is in flight (immediately if none is). */
+export function whenRequestsIdle(afterSeq = 0) {
+    if (!busyAfter(afterSeq)) return Promise.resolve();
+    return new Promise((resolve) => idleWaiters.push({ afterSeq, resolve }));
+}
+
+export function pendingRequestCount() {
+    return inFlight.size;
+}
+
 export async function request(path, options = {}) {
+    const seq = ++requestSeq;
+    const counted = !options.background;
+    if (counted) inFlight.add(seq);
+    try {
+        return await requestInner(path, options);
+    } finally {
+        if (counted) {
+            inFlight.delete(seq);
+            const ready = idleWaiters.filter((w) => !busyAfter(w.afterSeq));
+            if (ready.length) {
+                idleWaiters = idleWaiters.filter((w) => !ready.includes(w));
+                ready.forEach((w) => w.resolve());
+            }
+        }
+    }
+}
+
+async function requestInner(path, options = {}) {
     // Public data views read another team's data through /api/public/...: no session, caches or offline stores.
     if (isPublicMode()) {
         if (options.button) setButtonLoading(options.button, true, options.loadingText);

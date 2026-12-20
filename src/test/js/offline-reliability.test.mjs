@@ -482,3 +482,43 @@ test("http: 401 on a non-form page still redirects for ordinary requests", async
         reset();
     }
 });
+
+test("whenRequestsIdle waits only for requests started after the given point, and never for background ones", async () => {
+    reset();
+    const releases = [];
+    globalThis.fetch = (url) => new Promise((resolve) => releases.push(() =>
+        resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }))));
+    const before = http.request("/api/earlier-poll", { noCache: true }).catch(() => {});
+    const background = http.request("/api/scouting", { method: "POST", json: {}, background: true }).catch(() => {});
+    const startSeq = http.requestSequence();
+    assert.equal(await Promise.race([http.whenRequestsIdle(startSeq).then(() => "idle"), new Promise((r) => setTimeout(() => r("busy"), 20))]),
+        "idle", "requests from before the submit, and background ones, don't count");
+    const own = http.request("/api/pit-scouting", { method: "POST", json: {} }).catch(() => {});
+    let idle = false;
+    const waiting = http.whenRequestsIdle(startSeq).then(() => { idle = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(idle, false, "the submit's own request holds it");
+    while (releases.length < 3) await new Promise((r) => setTimeout(r, 5));
+    releases[2]();
+    await own;
+    await waiting;
+    assert.equal(idle, true);
+    releases[0](); releases[1]();
+    await before; await background;
+    reset();
+});
+
+test("a queued edit of the scout's own entry is sent as PUT, and added with POST if that entry is gone", async () => {
+    reset();
+    await offline.enqueueOfflineEntries("match-scouting", [{ data: entry(1), entryId: "abc" }]);
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+        calls.push(`${init.method} ${new URL(url, "http://localhost").pathname}`);
+        const status = init.method === "PUT" ? 404 : 200;
+        return new Response(JSON.stringify(status === 404 ? { error: "Scouting entry not found" } : {}), { status, headers: { "Content-Type": "application/json" } });
+    };
+    await offline.syncOfflineEntries();
+    assert.deepEqual(calls, ["PUT /api/scouting/abc", "POST /api/scouting"]);
+    assert.equal(queued().length, 0);
+    reset();
+});

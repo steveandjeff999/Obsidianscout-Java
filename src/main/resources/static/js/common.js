@@ -1200,6 +1200,13 @@ async function onDOMContentLoaded() {
         initThemeSync();
     });
 
+    // Before the form's own handlers run (capture phase), note where the request count stands, so only the requests
+    // the submit starts hold the spinner below, not a background poll or sync already under way.
+    const submitStartSeq = new WeakMap();
+    document.addEventListener("submit", (e) => {
+        if (e.target && httpModule.requestSequence) submitStartSeq.set(e.target, httpModule.requestSequence());
+    }, true);
+
     // Global form submit listener to automatically show button loading indicators
     document.addEventListener("submit", (e) => {
         const form = e.target;
@@ -1209,9 +1216,48 @@ async function onDOMContentLoaded() {
             setButtonLoading(submitter, true);
             if (form.checkValidity && !form.checkValidity()) {
                 setButtonLoading(submitter, false);
+                return;
             }
+            releaseSubmitterWhenSettled(submitter, submitStartSeq.get(form) ?? 0);
         }
     });
+
+    // Dialogs (a review-before-submit, a confirm) shown and not containing the button, so the spinner can wait them out.
+    function openDialogsOutside(btn) {
+        return Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]')).filter((el) =>
+            el.isConnected && !el.contains(btn) && el.getClientRects().length > 0 && !el.classList.contains("hidden"));
+    }
+
+    // The listener above can't know when a page's own submit handler is done, and many never turn the spinner off
+    // (a save that closes its modal, or a "please pick a team" early return), which left the button disabled until a
+    // reload. Turn it off once the requests the submit started have settled and no dialog it opened is still up,
+    // unless the handler already did.
+    function releaseSubmitterWhenSettled(btn, startSeq) {
+        const token = `${Date.now()}-${Math.random()}`;
+        btn.dataset.autoLoading = token;
+        const waitIdle = httpModule.whenRequestsIdle
+            ? () => httpModule.whenRequestsIdle(startSeq)
+            : () => new Promise((resolve) => setTimeout(resolve, 1500));
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const stillOurs = () => btn.dataset.autoLoading === token;
+        const dialogsBefore = new Set(openDialogsOutside(btn));
+        const newDialogOpen = () => openDialogsOutside(btn).some((el) => !dialogsBefore.has(el));
+        (async () => {
+            // A short head start lets the handler send its request or open its dialog first (it may read a file before).
+            await sleep(250);
+            for (;;) {
+                await waitIdle();
+                if (!stillOurs()) return;
+                if (!newDialogOpen()) break;
+                // A dialog the submit opened: the save goes ahead (or not) when it closes. Wait, then give the
+                // handler its head start again to send what the answer asked for.
+                while (newDialogOpen() && stillOurs()) await sleep(200);
+                await sleep(250);
+            }
+            delete btn.dataset.autoLoading;
+            if (btn.dataset.loading === "true") setButtonLoading(btn, false);
+        })();
+    }
 
     // If native form validation fails (invalid event fires), instantly restore submit button and trigger Zachary diagnostic if enabled (or toast on login)
     let lastInvalidToastTime = 0;

@@ -68,6 +68,8 @@ async function loadPitScoutPageData(me) {
 
         await loadTeams(eventKey, teamSelect);
         let entryCache = await loadEntryCache();
+        // Id of the scout's own saved entry shown in the form; saving then updates it instead of adding another.
+        let loadedEntryId = null;
 
         const reserved = new Set(["eventKey", "targetTeamNumber"]);
         const fields = config.fields || [];
@@ -336,25 +338,33 @@ async function loadPitScoutPageData(me) {
                 kind: "pit-scouting",
                 entry: payload,
                 mode,
-                scoutName: me ? me.username : null
+                scoutName: me ? me.username : null,
+                entryId: loadedEntryId
             });
 
             if (result.where === "server") {
                 const response = result.response;
-                const newEntry = (response && response.entry) ? response.entry : {
+                // The server answers with the saved entry itself (older builds wrapped it in `entry`).
+                const newEntry = (response && response.id) ? response : (response && response.entry) ? response.entry : {
+                    id: loadedEntryId,
                     eventKey: payload.eventKey,
                     targetTeamNumber: payload.targetTeamNumber,
                     data: payload,
                     scoutName: me ? me.username : null,
+                    username: me ? me.username : null,
+                    submittedByUserId: me ? me.userId : null,
                     updatedAt: new Date().toISOString()
                 };
-                const existingIdx = entryCache.findIndex(e => e.eventKey === newEntry.eventKey && e.targetTeamNumber === newEntry.targetTeamNumber);
+                // Replace only this scout's own copy; a teammate's entry for the same team stays as it is.
+                const replaceId = loadedEntryId || newEntry.id;
+                const existingIdx = replaceId ? entryCache.findIndex(e => e.id === replaceId) : -1;
                 if (existingIdx >= 0) {
                     entryCache[existingIdx] = newEntry;
                 } else {
                     entryCache.push(newEntry);
                 }
                 Obsidianscout.safeSetItem("cache:/api/pit-scouting", JSON.stringify(entryCache));
+                loadedEntryId = newEntry.id || loadedEntryId;
                 Obsidianscout.clearDraft("pit-scout");
                 await advanceAfterSave(payload);
             } else if (result.where === "local") {
@@ -393,13 +403,15 @@ async function loadPitScoutPageData(me) {
             refreshLocalOnlyChip();
             setFormEnabled(form, formBlocked, ready);
             clearFormFields(fields, form);
+            loadedEntryId = null;
 
             if (!ready) {
                 return;
             }
 
-            const entry = findEntry(entryCache, eventKey, Number(teamValue));
+            const entry = findOwnEntry(entryCache, eventKey, Number(teamValue), me);
             if (entry) {
+                loadedEntryId = entry.id || null;
                 applyEntryToForm(entry, fields, form);
             }
         }
@@ -993,10 +1005,19 @@ async function loadEntryCache() {
     }
 }
 
-function findEntry(entries, eventKey, teamNumber) {
+// Only the scout's own entry is loaded into the form: a teammate's answers would otherwise be pre-filled and saved
+// again as a near-copy.
+function findOwnEntry(entries, eventKey, teamNumber, me) {
     return entries.find((entry) =>
-        entry.eventKey === eventKey && entry.targetTeamNumber === teamNumber
+        entry.eventKey === eventKey && entry.targetTeamNumber === teamNumber && isOwnEntry(entry, me)
     );
+}
+
+function isOwnEntry(entry, me) {
+    if (!entry || !me) return false;
+    if (entry.submittedByUserId) return entry.submittedByUserId === me.userId;
+    // Entries cached before the server sent submittedByUserId only carry the username.
+    return Boolean(entry.username) && entry.username === me.username;
 }
 
 function applyEntryToForm(entry, fields, form) {

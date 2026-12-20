@@ -222,12 +222,10 @@ fun Route.allianceRoutes() {
                     val kind = call.parameters["kind"]
                         ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Invalid kind")
                     
+                    val idUuid = AllianceService.parseAllianceId(id)
                     // Verify membership (throws if not member)
                     AllianceService.getAlliance(session, id)
-                    
-                    val idUuid = runCatching { java.util.UUID.fromString(id) }.getOrElse {
-                        throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Invalid alliance id format")
-                    }
+
                     val normalizedKind = com.obsidianscout.collab.ConfigCollabScope.normalizeKind(kind)
                         ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Invalid kind")
                     val configJson = com.obsidianscout.db.readTransaction {
