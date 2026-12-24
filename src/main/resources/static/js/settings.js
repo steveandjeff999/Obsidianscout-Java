@@ -459,6 +459,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
+    function wirePersonalNextMatchToastPrefWidget() {
+        const pref = document.getElementById("personal-next-match-toast-pref");
+        if (!pref) return;
+
+        pref.value = Obsidianscout.safeGetItem("obsidianscout:next_match_toast") || "enabled";
+
+        pref.addEventListener("change", (e) => {
+            const enabled = e.target.value !== "disabled";
+            Obsidianscout.safeSetItem("obsidianscout:next_match_toast", enabled ? "enabled" : "disabled");
+            if (typeof Obsidianscout.setNextMatchToastEnabled === "function") {
+                Obsidianscout.setNextMatchToastEnabled(enabled);
+            }
+            Obsidianscout.showToast("Personal settings saved", "success");
+        });
+    }
+
     function wirePersonalKeepScreenOnPrefWidget() {
         const pref = document.getElementById("personal-keep-screen-on-pref");
         if (!pref) return;
@@ -511,12 +527,35 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!themeSelect) return;
 
         const syncThemeSelect = () => {
+            const style = typeof Obsidianscout.getUiStyle === "function"
+                ? Obsidianscout.getUiStyle()
+                : (Obsidianscout.safeGetItem("obsidian-ui-style") || "frosted");
+            const frosted = style === "frosted";
+            const t = typeof Obsidianscout.t === "function" ? Obsidianscout.t : (_k, fallback) => fallback;
+            themeSelect.replaceChildren();
+            const makeOpt = (value, i18nKey, fallback) => {
+                const opt = document.createElement("option");
+                opt.value = value;
+                opt.setAttribute("data-i18n", i18nKey);
+                opt.textContent = t(i18nKey, fallback);
+                return opt;
+            };
+            if (!frosted) {
+                themeSelect.appendChild(makeOpt("default", "theme.mode_default_option", "Default (Dark Grey & Purple)"));
+            }
+            themeSelect.appendChild(makeOpt("dark", "theme.mode_dark_option", "Dark Mode"));
+            themeSelect.appendChild(makeOpt("light", "theme.mode_light_option", "Light Mode"));
             const current = typeof Obsidianscout.getThemeMode === "function"
                 ? Obsidianscout.getThemeMode()
                 : (Obsidianscout.safeGetItem("obsidian-theme") || "default");
-            themeSelect.value = (current === "dark" || current === "light") ? current : "default";
+            if (frosted) {
+                themeSelect.value = current === "light" ? "light" : "dark";
+            } else {
+                themeSelect.value = (current === "dark" || current === "light") ? current : "default";
+            }
         };
         syncThemeSelect();
+        window.addEventListener("obsidian:ui-style-changed", syncThemeSelect);
 
         themeSelect.addEventListener("change", (e) => {
             const val = e.target.value;
@@ -540,10 +579,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         const sync = () => {
             const style = typeof Obsidianscout.getUiStyle === "function"
                 ? Obsidianscout.getUiStyle()
-                : (Obsidianscout.safeGetItem("obsidian-ui-style") || "standard");
+                : (Obsidianscout.safeGetItem("obsidian-ui-style") || "frosted");
             styleSelect.value = style;
-            // The poster style brings its own colours and masthead; these two don't apply while it is on.
-            const poster = style !== "standard";
+            // Only poster styles bring their own colours and masthead; both frosted and old default use theme controls.
+            const poster = String(style).startsWith("poster-");
             if (themeSelect) themeSelect.disabled = poster;
             if (navSelect) navSelect.disabled = poster;
         };
@@ -1104,6 +1143,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     wirePersonalHapticPrefWidget();
     wirePersonalKeepScreenOnPrefWidget();
     wirePersonalReviewBeforeSubmitPrefWidget();
+    function wirePersonalPageColorsPrefWidget() {
+        const checkbox = document.getElementById("personal-page-colors-pref");
+        if (!checkbox) return;
+        const enabled = typeof Obsidianscout.isPageColorsEnabled === "function"
+            ? Obsidianscout.isPageColorsEnabled()
+            : Obsidianscout.safeGetItem("obsidianscout:enable_page_colors") !== "0";
+        checkbox.checked = enabled;
+        checkbox.addEventListener("change", (e) => {
+            const next = Boolean(e.target.checked);
+            if (typeof Obsidianscout.setPageColorsEnabled === "function") {
+                Obsidianscout.setPageColorsEnabled(next);
+            } else {
+                Obsidianscout.safeSetItem("obsidianscout:enable_page_colors", next ? "1" : "0");
+            }
+            Obsidianscout.showToast("Personal settings saved", "success");
+        });
+    }
+
+    wirePersonalNextMatchToastPrefWidget();
+    wirePersonalPageColorsPrefWidget();
     wireLowBandwidthPrefWidget();
     wirePersonalNavLayoutWidget();
     wirePersonalThemeWidget();

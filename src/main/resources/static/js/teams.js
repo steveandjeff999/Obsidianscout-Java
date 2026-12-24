@@ -171,6 +171,9 @@ function renderTeamsTable(teams, eventKey) {
         `;
         body.appendChild(row);
     });
+    if (eventKey && window.Obsidianscout && typeof window.Obsidianscout.applyAvatarsToContainer === "function") {
+        window.Obsidianscout.applyAvatarsToContainer(body, eventKey, "a.team-profile-link");
+    }
 
     // Wire edit & delete buttons
     if (isAdmin) {

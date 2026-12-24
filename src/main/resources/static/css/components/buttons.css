@@ -275,7 +275,7 @@ body.theme-dark .btn-icon-edit {
     font-size: 11px;
     border-radius: var(--radius-pill);
     background: var(--accent-2);
-    color: white;
+    color: var(--on-primary, #ffffff);
     font-weight: bold;
     border: none;
     cursor: pointer;
@@ -342,7 +342,7 @@ body.theme-dark .btn-icon-edit {
 
 .btn-role-filter.active {
     background-color: var(--primary);
-    color: #ffffff;
+    color: var(--on-primary, #ffffff);
     border-color: var(--primary);
 }
 

@@ -341,4 +341,7 @@ function renderTable() {
         `;
         body.appendChild(row);
     });
+    if (currentEventKey && window.Obsidianscout && typeof window.Obsidianscout.applyAvatarsToContainer === "function") {
+        window.Obsidianscout.applyAvatarsToContainer(body, currentEventKey, "a.team-profile-link");
+    }
 }

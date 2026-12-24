@@ -590,19 +590,17 @@ export function wireSidebarSearch(sidebar) {
         }
     });
 
-    // Global keyboard shortcut listener for / and Ctrl+K / Cmd+K
+    // Global keyboard shortcut listener for / (Ctrl+K / Cmd+K is owned by command-palette.js)
     if (!window._sidebarSearchGlobalKeyListenerAdded) {
         window._sidebarSearchGlobalKeyListenerAdded = true;
         document.addEventListener("keydown", (e) => {
             const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
             const isEditing = activeTag === "input" || activeTag === "textarea" || activeTag === "select" || (document.activeElement && document.activeElement.isContentEditable);
 
-            // Ctrl+K / Cmd+K works globally
-            const isCmdK = (e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K");
-            // Slash key works when not actively typing into an input
+            // Slash key focuses sidebar search when not actively typing into an input
             const isSlash = e.key === "/" && !isEditing && !e.ctrlKey && !e.metaKey && !e.altKey;
 
-            if (isCmdK || isSlash) {
+            if (isSlash) {
                 const currentSidebar = document.querySelector(".sidebar");
                 if (!currentSidebar) return;
                 const searchInput = currentSidebar.querySelector(".sidebar-search-input");

@@ -190,6 +190,16 @@ fun Route.eventAndMatchRoutes() {
                         }
                     )
                 }
+                get("/avatars") {
+                    val session = call.requireSession()
+                    val settings = AllianceService.getEffectiveSettings(session.teamNumber, session.program)
+                    val eventKey = (call.request.queryParameters["eventKey"] ?: settings.resolvedEventKey())
+                        .lowercase()
+                        .trim()
+                    val avatars = com.obsidianscout.integrations.TeamAvatarService.getEventAvatars(eventKey, settings, session)
+                    call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=3600")
+                    call.respond(com.obsidianscout.integrations.TeamAvatarsResponse(eventKey = eventKey, avatars = avatars))
+                }
                 post {
                     val session = call.requireAdmin()
                     val request = call.receive<TeamRecord>()

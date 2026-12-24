@@ -361,6 +361,14 @@ const ASSETS = [
     '/js/schedule-import.js',
     '/js/season-rollover.js',
     '/js/match-planning-defense.js',
+    // UX enhancements (command palette, next match toast, team hover preview)
+    '/css/components/ux-enhancements.css',
+    '/js/components/command-palette.js',
+    '/js/components/next-match-toast.js',
+    '/js/components/team-hover-preview.js',
+    '/js/services/team-avatars.js',
+    '/css/base/frosted.css',
+    '/js/components/frosted-select.js',
 ];
 
 /** Whether the URL's `?v=` is the app version this worker was served with (CACHE_NAME carries it, dots as dashes). */

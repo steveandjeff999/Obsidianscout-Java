@@ -28,19 +28,46 @@ export const POSTER_PRINTS = {
     "poster-blueprint": { slug: "blueprint", tone: "light" },
     "poster-jazz": { slug: "jazz", tone: "dark" }
 };
-export const UI_STYLES = ["standard", ...Object.keys(POSTER_PRINTS)];
+export const UI_STYLES = ["frosted", "standard", ...Object.keys(POSTER_PRINTS)];
 const UI_STYLE_KEY = "obsidian-ui-style";
+const PAGE_COLORS_KEY = "obsidianscout:enable_page_colors";
 
 export function normalizeUiStyle(style) {
-    return UI_STYLES.includes(style) ? style : "standard";
+    return UI_STYLES.includes(style) ? style : "frosted";
 }
 
 export function getUiStyle() {
     return normalizeUiStyle(safeGetItem(UI_STYLE_KEY));
 }
 
+export function isFrostedUi(style = getUiStyle()) {
+    return normalizeUiStyle(style) === "frosted";
+}
+
 export function isPosterUi(style = getUiStyle()) {
     return Object.prototype.hasOwnProperty.call(POSTER_PRINTS, style);
+}
+
+export function isPageColorsEnabled() {
+    return safeGetItem(PAGE_COLORS_KEY) !== "0";
+}
+
+export function syncPageColorsClass(enabled = isPageColorsEnabled()) {
+    if (typeof document === "undefined") return;
+    [document.documentElement, document.body].forEach((el) => {
+        if (!el || !el.classList) return;
+        el.classList.toggle("no-page-colors", !enabled);
+    });
+}
+
+export function setPageColorsEnabled(enabled, { persist = true } = {}) {
+    const next = Boolean(enabled);
+    if (persist) safeSetItem(PAGE_COLORS_KEY, next ? "1" : "0");
+    syncPageColorsClass(next);
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("obsidian:page-colors-changed", { detail: { enabled: next } }));
+    }
+    return next;
 }
 
 function syncUiStyleClasses(style) {
@@ -48,10 +75,12 @@ function syncUiStyleClasses(style) {
     const normalized = normalizeUiStyle(style);
     const meta = isPosterUi(normalized) ? POSTER_PRINTS[normalized] : null;
     const poster = Boolean(meta);
+    const frosted = normalized === "frosted";
     const printClasses = Object.values(POSTER_PRINTS).map((entry) => `poster-print-${entry.slug}`);
     [document.documentElement, document.body].forEach((el) => {
         if (!el || !el.classList) return;
         el.classList.toggle("ui-poster", poster);
+        el.classList.toggle("ui-frosted", frosted);
         el.classList.remove(...printClasses);
         if (meta) {
             el.classList.add(`poster-print-${meta.slug}`);
@@ -82,6 +111,9 @@ export function getThemeMode() {
 
 export function getNextThemeMode(current = getThemeMode()) {
     const normalized = normalizeThemeMode(current);
+    if (isFrostedUi()) {
+        return normalized === "light" ? "dark" : "light";
+    }
     const idx = THEME_MODES.indexOf(normalized);
     return THEME_MODES[(idx + 1) % THEME_MODES.length];
 }
@@ -510,8 +542,9 @@ function syncRootTheme(mode) {
     if (typeof document === "undefined") return;
     const normalized = normalizeThemeMode(mode);
     const poster = isPosterUi();
+    const frosted = isFrostedUi();
     const isDark = !poster && normalized !== "light";
-    const isDefault = !poster && normalized === "default";
+    const isDefault = !poster && !frosted && normalized === "default";
     const root = document.documentElement;
     if (root) {
         root.classList.toggle("theme-dark", isDark);
@@ -606,6 +639,7 @@ export function setThemeMode(mode, { persist = true } = {}) {
 export function initTheme() {
     const mode = getThemeMode();
     syncUiStyleClasses(getUiStyle());
+    syncPageColorsClass(isPageColorsEnabled());
     syncRootTheme(mode);
     if (typeof document !== "undefined" && document.body) {
         console.log("[Theme] Initialized theme:", mode, "| body classList:", Array.from(document.body.classList).join(" "));

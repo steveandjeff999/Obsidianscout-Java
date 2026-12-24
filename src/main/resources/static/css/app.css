@@ -35,6 +35,7 @@
 @import url('./components/canvas-form.css');
 @import url('./components/action-bar.css');
 @import url('./components/selected-features.css');
+@import url('./components/ux-enhancements.css');
 
 /* 4. Page-Specific Styles */
 @import url('./pages/dashboard.css');
@@ -56,7 +57,10 @@
 @import url('./utilities/helpers.css');
 @import url('./utilities/animations.css');
 
-/* 7. Poster layer: 50s/60s screen-print look (halftone, inked outlines, off-register headlines). Loaded last. */
+/* 7. Frosted Monochrome default theme (loaded before poster layer so poster overrides cleanly). */
+@import url('./base/frosted.css');
+
+/* 8. Poster layer: 50s/60s screen-print look (halftone, inked outlines, off-register headlines). Loaded last. */
 @import url('./base/poster.css');
 
 /* Statbotics feature flag (config/FeatureFlags.kt "statbotics"): js/base/statbotics.js adds .statbotics-on to <html>

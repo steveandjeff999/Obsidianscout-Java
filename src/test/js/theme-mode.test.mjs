@@ -221,14 +221,36 @@ test("THEME_MODES, normalizeThemeMode, and getNextThemeMode follow default -> da
     assert.equal(normalizeThemeMode("dark"), "dark");
     assert.equal(normalizeThemeMode("light"), "light");
 
-    assert.equal(getNextThemeMode("default"), "dark");
-    assert.equal(getNextThemeMode("dark"), "light");
-    assert.equal(getNextThemeMode("light"), "default");
-    assert.equal(getNextThemeMode(null), "dark");
+    // The three-way cycle belongs to the standard interface style.
+    withMockDom({ "obsidian-ui-style": "standard" }, () => {
+        assert.equal(getNextThemeMode("default"), "dark");
+        assert.equal(getNextThemeMode("dark"), "light");
+        assert.equal(getNextThemeMode("light"), "default");
+        assert.equal(getNextThemeMode(null), "dark");
+    });
+});
+
+test("frosted (the default interface style) toggles only light <-> dark and never applies theme-default", () => {
+    withMockDom({}, ({ documentElement, body }) => {
+        assert.equal(getNextThemeMode("default"), "light");
+        assert.equal(getNextThemeMode("dark"), "light");
+        assert.equal(getNextThemeMode("light"), "dark");
+
+        initTheme();
+        assert.equal(body.classList.contains("ui-frosted"), true);
+        assert.equal(documentElement.classList.contains("ui-frosted"), true);
+        assert.equal(body.classList.contains("theme-dark"), true);
+        assert.equal(body.classList.contains("theme-default"), false);
+        assert.equal(documentElement.classList.contains("theme-default"), false);
+
+        setThemeMode("light");
+        assert.equal(body.classList.contains("theme-dark"), false);
+        assert.equal(body.classList.contains("theme-default"), false);
+    });
 });
 
 test("unset localStorage initializes to default mode with dark-grey classes and dark color-scheme", () => {
-    withMockDom({}, ({ store, meta, documentElement, body, sidebarBtn, textBtn }) => {
+    withMockDom({ "obsidian-ui-style": "standard" }, ({ store, meta, documentElement, body, sidebarBtn, textBtn }) => {
         initTheme();
 
         assert.equal(getThemeMode(), "default");
@@ -273,7 +295,7 @@ test("saved dark and light preferences initialize cleanly without losing user ch
 });
 
 test("toggleThemeMode cycles default -> dark -> light -> default, updating DOM, storage, buttons, and events", () => {
-    withMockDom({}, ({ store, meta, documentElement, body, sidebarBtn, textBtn, dispatched }) => {
+    withMockDom({ "obsidian-ui-style": "standard" }, ({ store, meta, documentElement, body, sidebarBtn, textBtn, dispatched }) => {
         initTheme();
 
         const first = toggleThemeMode();
@@ -319,7 +341,7 @@ test("toggleThemeMode cycles default -> dark -> light -> default, updating DOM, 
 });
 
 test("setThemeMode switches directly, clears loading overrides, and storage event syncs without persisting", () => {
-    withMockDom({}, ({ store, meta, documentElement, body, sidebarBtn, emitStorage }) => {
+    withMockDom({ "obsidian-ui-style": "standard" }, ({ store, meta, documentElement, body, sidebarBtn, emitStorage }) => {
         initTheme();
 
         setThemeMode("light");
@@ -409,7 +431,7 @@ test("applyCustomTheme overrides per-field only when customized and leaves uncha
         }
     };
 
-    withMockDom({ "obsidian-custom-theme-config": JSON.stringify(legacyUntouchedDefault.theme) }, ({ documentElement, body }) => {
+    withMockDom({ "obsidian-ui-style": "standard", "obsidian-custom-theme-config": JSON.stringify(legacyUntouchedDefault.theme) }, ({ documentElement, body }) => {
         initTheme();
 
         // 1. Legacy untouched Default preset leaves inline overrides empty in default & dark modes

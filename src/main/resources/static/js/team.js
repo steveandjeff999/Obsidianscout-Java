@@ -282,6 +282,18 @@ function renderHeader() {
     titleEl.replaceChildren(numEl, nameEl);
     document.title = `ObsidianScout | Team ${t.teamNumber} ${nameEl.textContent}`;
 
+    if (currentEventKey && window.Obsidianscout && typeof window.Obsidianscout.loadEventAvatars === "function") {
+        window.Obsidianscout.loadEventAvatars(currentEventKey).then((avatars) => {
+            const url = avatars && avatars[String(t.teamNumber)];
+            if (!url || titleEl.querySelector(".team-avatar-hero")) return;
+            const img = document.createElement("img");
+            img.className = "team-avatar-hero";
+            img.src = url;
+            img.alt = `Team ${t.teamNumber} avatar`;
+            titleEl.prepend(img);
+        }).catch(() => {});
+    }
+
     const locationStr = [t.city, t.state, t.country].filter(Boolean).join(", ");
     locEl.textContent = locationStr || "Location unknown";
 

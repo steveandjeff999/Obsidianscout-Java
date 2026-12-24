@@ -160,6 +160,22 @@
 
                     <div class="field">
 
+                        <label for="personal-next-match-toast-pref"><span data-i18n="config.next_match_toast">Next Match Reminder Toast</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Shows a floating reminder with your next assigned match and a quick link to scout it. Hidden on scouting forms." data-i18n-title="config.next_match_toast_tip">info</span></label>
+
+                        <select id="personal-next-match-toast-pref">
+
+                            <option value="enabled" data-i18n="config.haptic_enabled">Enabled</option>
+
+                            <option value="disabled" data-i18n="config.haptic_disabled">Disabled</option>
+
+                        </select>
+
+                        <p class="notice mt-6" style="margin-bottom: 0;">Shows a quick-jump reminder for your next assigned match on non-scouting pages.</p>
+
+                    </div>
+
+                    <div class="field">
+
                         <label for="personal-low-bandwidth-pref"><span data-i18n="config.slow_connection_mode">Slow Connection Mode</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Reduces background polling and defers heavy images when venue Wi-Fi or cellular signal is weak." data-i18n-title="config.slow_connection_mode_tip">info</span></label>
 
                         <select id="personal-low-bandwidth-pref">
@@ -250,23 +266,13 @@
 
                     </div>
 
-                    <div class="field">
+                </div>
 
-                        <label for="personal-theme-mode"><span data-i18n="config.theme_mode">Color Theme</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Choose between Default (dark grey with purple accent), Dark, or Light mode for this device." data-i18n-title="config.theme_mode_tip">info</span></label>
-
-                        <select id="personal-theme-mode">
-
-                            <option value="default" data-i18n="theme.mode_default_option">Default (Dark Grey &amp; Purple)</option>
-
-                            <option value="dark" data-i18n="theme.mode_dark_option">Dark Mode</option>
-
-                            <option value="light" data-i18n="theme.mode_light_option">Light Mode</option>
-
-                        </select>
-
-                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.theme_mode_hint">Choose the appearance for this device. New users start on the Default dark-grey theme.</p>
-
-                    </div>
+                <div class="card soft mt-16" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 18px; border-radius: var(--radius);">
+                    <h4 style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="color: var(--accent);">palette</span> <span>Appearance &amp; UI</span>
+                    </h4>
+                    <div class="form-grid mt-16">
 
                     <div class="field">
 
@@ -274,7 +280,9 @@
 
                         <select id="personal-ui-style">
 
-                            <option value="standard" data-i18n="config.ui_style_standard">Standard</option>
+                            <option value="frosted" data-i18n="config.ui_style_frosted">Default</option>
+
+                            <option value="standard" data-i18n="config.ui_style_old">Default (Old)</option>
 
                             <option value="poster-sheet" data-i18n="config.ui_style_poster_sheet">Poster (Cream)</option>
 
@@ -287,6 +295,36 @@
                             <option value="poster-jazz" data-i18n="config.ui_style_poster_jazz">Poster (Dark)</option>
 
                         </select>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label for="personal-theme-mode"><span data-i18n="config.theme_mode">Color Theme</span> <span class="material-symbols-outlined recency-tip" tabindex="0" role="img" title="Choose between Dark and Light mode for the default theme, or Default/Dark/Light in Default (Old)." data-i18n-title="config.theme_mode_tip">info</span></label>
+
+                        <select id="personal-theme-mode">
+
+                            <option value="dark" data-i18n="theme.mode_dark_option">Dark Mode</option>
+
+                            <option value="light" data-i18n="theme.mode_light_option">Light Mode</option>
+
+                        </select>
+
+                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.theme_mode_hint">Choose Dark or Light mode for this device. Switch Interface Style to Default (Old) for the previous dark-grey &amp; purple theme.</p>
+
+                    </div>
+
+                    <div class="field">
+
+                        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500;">
+
+                            <input type="checkbox" id="personal-page-colors-pref" checked />
+
+                            <span data-i18n="config.page_colors">Enable page colors (red &amp; blue highlights)</span>
+
+                        </label>
+
+                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.page_colors_hint">Keep red/blue alliance highlights and status colors enabled on pages. Turn off for a pure black &amp; white look.</p>
 
                     </div>
 
@@ -366,6 +404,7 @@
                         <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.cb_patterns_hint">Adds dashed borders, status icons, and R/B cues alongside colors.</p>
                     </div>
 
+                    </div>
                 </div>
 
                 <details id="personal-ai-section" class="card soft mt-16" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 16px; border-radius: var(--radius);">

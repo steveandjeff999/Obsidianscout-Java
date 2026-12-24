@@ -121,8 +121,11 @@ const setThemeMode = themeModule.setThemeMode || ((mode) => {
     return next;
 });
 const updateThemeToggleButtons = themeModule.updateThemeToggleButtons || (() => {});
-const getUiStyle = themeModule.getUiStyle || (() => "standard");
+const getUiStyle = themeModule.getUiStyle || (() => "frosted");
 const setUiStyle = themeModule.setUiStyle || ((style) => style);
+const isFrostedUi = themeModule.isFrostedUi || (() => false);
+const isPageColorsEnabled = themeModule.isPageColorsEnabled || (() => true);
+const setPageColorsEnabled = themeModule.setPageColorsEnabled || ((enabled) => enabled);
 
 import {
     setUserBadge,
@@ -163,6 +166,11 @@ import {
 } from './components/banners.js';
 
 import { initActionBars } from './components/action-bar.js';
+import { initCommandPalette } from './components/command-palette.js';
+import { initNextMatchToast } from './components/next-match-toast.js';
+import { initTeamHoverPreview } from './components/team-hover-preview.js';
+import { initFrostedSelects } from './components/frosted-select.js';
+import { loadEventAvatars, getCachedTeamAvatar, applyAvatarsToContainer } from './services/team-avatars.js';
 
 import {
     injectConnectionWidget,
@@ -1199,6 +1207,21 @@ async function onDOMContentLoaded() {
         initNotificationSocket();
         initThemeSync();
     });
+
+    initCommandPalette();
+    initNextMatchToast();
+    initTeamHoverPreview();
+    initFrostedSelects();
+
+    if (typeof window !== "undefined") {
+        window.Obsidianscout = window.Obsidianscout || {};
+        window.Obsidianscout.loadEventAvatars = loadEventAvatars;
+        window.Obsidianscout.getCachedTeamAvatar = getCachedTeamAvatar;
+        window.Obsidianscout.applyAvatarsToContainer = applyAvatarsToContainer;
+        window.Obsidianscout.isFrostedUi = isFrostedUi;
+        window.Obsidianscout.isPageColorsEnabled = isPageColorsEnabled;
+        window.Obsidianscout.setPageColorsEnabled = setPageColorsEnabled;
+    }
 
     // Before the form's own handlers run (capture phase), note where the request count stands, so only the requests
     // the submit starts hold the spinner below, not a background poll or sync already under way.
