@@ -4,7 +4,7 @@
 const CACHE_NAME = 'obsidianscout-shell-v0-7-8-5';
 
 
-const NAVIGATION_TIMEOUT_MS = 4000;
+const NAVIGATION_TIMEOUT_MS = 1500;
 
 // Application shell assets cached during install
 const ASSETS = [
@@ -353,6 +353,8 @@ const ASSETS = [
     '/js/components/device-warning.js',
     '/js/assignments-device-status.js',
     '/js/components/user-export.js',
+    '/js/components/debug-config.js',
+    '/js/components/debug-import.js',
     '/js/team-sos.js',
     '/js/match-planning-sos.js',
     '/js/events-compare.js',
@@ -369,6 +371,8 @@ const ASSETS = [
     '/js/services/team-avatars.js',
     '/css/base/frosted.css',
     '/js/components/frosted-select.js',
+    '/js/components/select-keys.js',
+    '/js/utilities/match-search.js',
 ];
 
 /** Whether the URL's `?v=` is the app version this worker was served with (CACHE_NAME carries it, dots as dashes). */
@@ -415,21 +419,48 @@ function navigationResponse(request, url) {
     });
 }
 
+function onSlowLink() {
+    const link = self.navigator && self.navigator.connection;
+    return !!link && (link.saveData || /(^|-)2g$|^3g$/.test(link.effectiveType || ''));
+}
+
+async function previousShellCaches() {
+    const keys = await caches.keys();
+    return Promise.all(keys.filter((key) => key.startsWith('obsidianscout-shell-') && key !== CACHE_NAME).map((key) => caches.open(key)));
+}
+
+/**
+ * Downloads a shell file for a new version, unless it is the same as in the previous version's cache: the server then
+ * answers 304 and that copy is reused, so a release costs only what changed. Low priority, so the page being looked
+ * at gets the bandwidth first.
+ */
+async function fetchShellAsset(url, fetchUrl, previous) {
+    for (const cache of previous) {
+        const old = await cache.match(url);
+        const etag = old && old.headers.get('ETag');
+        if (!etag) continue;
+        const response = await fetch(fetchUrl, { cache: 'no-store', priority: 'low', headers: { 'If-None-Match': etag } });
+        return response.status === 304 ? old : response;
+    }
+    return fetch(fetchUrl, { cache: 'reload', priority: 'low' });
+}
+
 // Install: Cache all application shell assets in parallel batches for fast installation and full offline readiness
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then(async (cache) => {
                 console.log(`[ServiceWorker] Pre-caching offline shell assets for ${CACHE_NAME}`);
-                const BATCH_SIZE = 8;
+                const BATCH_SIZE = onSlowLink() ? 2 : 8;
+                const previous = await previousShellCaches();
                 for (let i = 0; i < ASSETS.length; i += BATCH_SIZE) {
                     const batch = ASSETS.slice(i, i + BATCH_SIZE);
                     await Promise.all(batch.map(async (url) => {
                         try {
                             // Append version query parameter to bypass Cloudflare edge cache and intermediate CDN caches
                             const fetchUrl = `${url}${url.includes('?') ? '&' : '?'}_sw_ver=${encodeURIComponent(CACHE_NAME)}`;
-                            const response = await fetch(fetchUrl, { cache: 'reload' });
-                            if (response.status === 200) {
+                            const response = await fetchShellAsset(url, fetchUrl, previous);
+                            if (response && response.status === 200) {
                                 // Store under clean URL so normal app requests match cache keys directly
                                 await cache.put(url, response);
                             }

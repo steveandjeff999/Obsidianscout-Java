@@ -8,8 +8,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ObsidianScout | Data Sharing</title>
     <link rel="stylesheet" href="/css/app.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/brands.min.css" />
     <link rel="manifest" href="/manifest.json" />
 </head>
 <body data-page="backup">
@@ -110,6 +108,37 @@
                     </div>
                 </div>
 
+                <!-- Load a debug file (superadmins only, shown by debug-import.js) -->
+                <div id="debug-import-card" class="card soft mt-24 hidden">
+                    <h3 data-i18n="debugfile.load_title">Load debug file</h3>
+                    <p class="notice" data-i18n="debugfile.load_desc">Sets up a test team with the settings, forms and user from a debug file someone sent you. API keys are never in the file. The test team is private, closed to sign-ups and sends no reminders.</p>
+                    <div class="field mt-12">
+                        <label for="debug-import-file" data-i18n="debugfile.choose">Debug file (.json)</label>
+                        <input type="file" id="debug-import-file" accept=".json,application/json" />
+                    </div>
+                    <div id="debug-import-preview" class="mt-12 hidden"></div>
+                    <form id="debug-import-form" class="mt-12 hidden" autocomplete="off">
+                        <div class="field">
+                            <label for="debug-import-team" data-i18n="debugfile.test_team">Test team number</label>
+                            <input type="number" id="debug-import-team" min="1" required />
+                        </div>
+                        <div class="field mt-12">
+                            <label for="debug-import-username" data-i18n="debugfile.test_user">Test username</label>
+                            <input type="text" id="debug-import-username" maxlength="64" required autocomplete="off" />
+                        </div>
+                        <div class="field mt-12">
+                            <label for="debug-import-password" data-i18n="debugfile.test_password">Choose a password for the test user</label>
+                            <input type="password" id="debug-import-password" required autocomplete="new-password" />
+                        </div>
+                        <button id="debug-import-load" class="btn mt-12" type="submit" data-i18n="debugfile.load_button">Set up test team</button>
+                    </form>
+                    <div id="debug-import-result" class="notice mt-12 hidden" role="status" aria-live="polite"></div>
+                    <div class="mt-12" style="display: flex; flex-wrap: wrap; gap: 8px;">
+                        <button id="debug-device-apply" class="btn secondary hidden" type="button" data-i18n="debugfile.apply_web">Use their browser settings here</button>
+                        <button id="debug-device-undo" class="btn secondary hidden" type="button" data-i18n="debugfile.undo">Put my settings back</button>
+                    </div>
+                </div>
+
                 <!-- Report Container (hidden initially) -->
                 <div id="import-report-card" class="card soft mt-24 hidden" style="border: 1px solid var(--accent); background: var(--bg-soft);">
                     <h3 style="color: var(--accent);">Import Report</h3>
@@ -136,5 +165,7 @@
 
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/backup.js"></script>
+    <script defer src="/js/components/debug-config.js"></script>
+    <script defer src="/js/components/debug-import.js"></script>
 </body>
 </html>

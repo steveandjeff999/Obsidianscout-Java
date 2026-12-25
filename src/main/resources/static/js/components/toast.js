@@ -1,7 +1,6 @@
 /**
  * Component Toast Module - ObsidianScout
- * Non-blocking floating toast notification messages with haptic feedback, auto-dismiss,
- * and Zachary error diagnostics integration when enabled.
+ * Non-blocking floating toast notification messages with haptic feedback and auto-dismiss.
  */
 
 import { triggerHaptic } from '../utilities/haptics.js';
@@ -36,37 +35,6 @@ export function showToast(message, tone = "info") {
                 setButtonLoading(btn, false);
             });
         } catch (e) {}
-
-        // Trigger Zachary diagnostic explainer only if Zachary mode is explicitly active (never in concise/standard mode) and not on the login page
-        const isLoginPage = (document.body && (document.body.dataset.page === "login" || document.body.classList.contains("login-page"))) ||
-            (typeof window !== "undefined" && window.location && (window.location.pathname === "/login" || window.location.pathname === "/login.html" || window.location.pathname.endsWith("/login.html") || window.location.pathname.endsWith("/login")));
-
-        if (!isLoginPage) {
-            try {
-                const getMode = () => {
-                    if (window.Obsidianscout && typeof window.Obsidianscout.getTutorialMode === 'function') {
-                        return window.Obsidianscout.getTutorialMode();
-                    }
-                    try {
-                        return localStorage.getItem('obsidianscout:tutorial_mode') || 'standard';
-                    } catch {
-                        return 'standard';
-                    }
-                };
-                const currentMode = getMode();
-                if (currentMode === 'zachary') {
-                    if (window.Obsidianscout && typeof window.Obsidianscout.showZacharyErrorExplainer === 'function') {
-                        window.Obsidianscout.showZacharyErrorExplainer(message);
-                    } else {
-                        import('./tour-wizard.js').then(m => {
-                            if (m && typeof m.showZacharyErrorExplainer === 'function') {
-                                m.showZacharyErrorExplainer(message);
-                            }
-                        }).catch(() => {});
-                    }
-                }
-            } catch (e) {}
-        }
     } else if (tone === "warning") {
         triggerHaptic("warning");
         try {

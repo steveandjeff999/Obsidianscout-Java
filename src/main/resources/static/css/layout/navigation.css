@@ -636,7 +636,7 @@ body.theme-dark .nav-avatar-initials {
 
 .sidebar.collapsed .sidebar-link.active {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-primary, #ffffff);
     box-shadow: 0 2px 10px var(--accent-glow);
 }
 
@@ -820,7 +820,7 @@ body.theme-dark .nav {
 
 .nav-link.active {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-primary, #ffffff);
     box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 

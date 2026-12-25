@@ -102,7 +102,7 @@ body.theme-dark .tab {
 
 .tab.active {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-primary, #ffffff);
     border-color: var(--accent);
     box-shadow: var(--shadow-sm);
     font-weight: 600;
@@ -110,7 +110,7 @@ body.theme-dark .tab {
 
 body.theme-dark .tab.active {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-primary, #ffffff);
     border-color: var(--accent);
     box-shadow: var(--shadow-sm);
     font-weight: 600;

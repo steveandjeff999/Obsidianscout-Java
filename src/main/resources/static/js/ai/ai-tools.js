@@ -269,7 +269,7 @@ async function modelRoute({ question, history, ctx, profile, allowed, results, r
     let pending = native ? question : `Question: ${question}`;
     if (uiActive) {
         let liveSnap = null;
-        try { liveSnap = ctx.uiControl.snapshot(); } catch (_) {}
+        try { liveSnap = await ctx.uiControl.snapshot(); } catch (_) {}
         pending += `\n\nLIVE WEB UI CONTROL IS CURRENTLY ACTIVE${liveSnap ? ` on ${liveSnap.path} ("${liveSnap.title}")` : ""}.`
             + (liveSnap ? `\nVisible interactive elements: ${JSON.stringify((liveSnap.elements || []).slice(0, 45))}` : "")
             + `\nYou HAVE user permission to control this ObsidianScout page right now. Use ui_click, ui_type, ui_select, ui_navigate, ui_snapshot, or ask_user to carry out the user's requestÃ¢â‚¬â€do NOT say you cannot control the web UI.`;
@@ -457,10 +457,12 @@ export function allowedTools(ctx, profile) {
     const agent = (ctx && ctx.agent) || {};
     const draftable = new Set((agent.kinds || []).filter((k) => k.canDraft).map((k) => k.id));
     const agentOn = !!profile.actions && agent.mode !== false;
+    // An app that can't drive its own screens still answers ask_user.
+    const uiOn = !(ctx && ctx.uiControl && ctx.uiControl.askOnly);
     return Object.keys(TOOLS)
         .filter((name) => name !== "calculate" || profile.calculate)
         .filter((name) => name !== "ask_user" || agentOn)
-        .filter((name) => !(name in ACTION_TOOL_KINDS) || (agentOn && [].concat(ACTION_TOOL_KINDS[name]).some((k) => k === "__ui__" || draftable.has(k))));
+        .filter((name) => !(name in ACTION_TOOL_KINDS) || (agentOn && [].concat(ACTION_TOOL_KINDS[name]).some((k) => (k === "__ui__" ? uiOn : draftable.has(k)))));
 }
 
 /**
@@ -604,7 +606,7 @@ async function serverAgentAnswer({ question, history, ctx, profile, allowed, res
         const uiActive = uiActiveNow;
         let liveSnap = null;
         if (uiActive) {
-            try { liveSnap = ctx.uiControl.snapshot(); } catch (_) {}
+            try { liveSnap = await ctx.uiControl.snapshot(); } catch (_) {}
         }
         const matches = Array.isArray(ctx && ctx.matches) ? ctx.matches : [];
         const unplayed = matches.filter((m) => !((m.redScore !== null && m.redScore !== undefined && m.redScore >= 0) || !!m.assumedPlayed)).length;
@@ -621,6 +623,8 @@ async function serverAgentAnswer({ question, history, ctx, profile, allowed, res
             noTools: !!noTools || step === stepLimit - 1,
             manifest: displayManifest(results, ctx),
             pageContext: (ctx && ctx.pageContext) || "",
+            uiControlAvailable: !(ctx && ctx.uiControl && ctx.uiControl.askOnly),
+            appScreens: !!(ctx && ctx.uiControl && ctx.uiControl.appScreens),
             uiState: uiActive ? {
                 active: true,
                 path: (liveSnap && liveSnap.path) || "",

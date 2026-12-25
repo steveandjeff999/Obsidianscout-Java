@@ -137,7 +137,7 @@
         } catch (err) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="7" style="text-align: center; color: #ef4444; padding: 24px;">
+                    <td colspan="7" style="text-align: center; color: var(--danger); padding: 24px;">
                         Failed to load error reports: ${escapeHtml(err.message)}
                     </td>
                 </tr>

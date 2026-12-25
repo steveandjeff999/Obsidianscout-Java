@@ -339,7 +339,9 @@ input:checked + .slider {
 
 input:checked + .slider:before {
     transform: translateX(24px);
-    background: #ffffff;
+    /* The accent can be near-white (default dark style), so the knob takes the colour made to sit on it. */
+    background: var(--on-primary, #ffffff);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
 }
 
 .slider.round {

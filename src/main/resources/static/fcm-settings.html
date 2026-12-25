@@ -8,8 +8,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ObsidianScout | FCM Push Settings</title>
     <link rel="stylesheet" href="/css/app.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/brands.min.css" />
     <link rel="manifest" href="/manifest.json" />
     <style>
         .fcm-grid {
@@ -33,12 +31,12 @@
         }
         .status-badge.active {
             background: rgba(16, 185, 129, 0.15);
-            color: #10b981;
+            color: var(--success);
             border: 1px solid rgba(16, 185, 129, 0.3);
         }
         .status-badge.inactive {
             background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
+            color: var(--danger);
             border: 1px solid rgba(239, 68, 68, 0.3);
         }
         .dropzone {
@@ -136,7 +134,7 @@
                             </button>
                             <input type="file" id="google-services-file-input" accept=".json" style="display: none;" />
                             <button type="button" id="btn-upload-apple-plist" class="btn secondary" style="font-size: 12px; padding: 6px 12px;">
-                                <i class="fa-brands fa-apple"></i> <span data-i18n="fcm.btn_upload_apple_plist">Upload GoogleService-Info.plist</span>
+                                <span class="material-symbols-outlined" aria-hidden="true">smartphone</span> <span data-i18n="fcm.btn_upload_apple_plist">Upload GoogleService-Info.plist</span>
                             </button>
                             <input type="file" id="apple-plist-file-input" accept=".plist" style="display: none;" />
                         </div>

@@ -18,6 +18,7 @@ import com.obsidianscout.routes.configureMobileRoutes
 import com.obsidianscout.routes.MobileApiException
 import com.obsidianscout.routes.MobileErrorResponse
 import com.obsidianscout.routes.respondStaticHtml
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.http.HttpHeaders
@@ -280,11 +281,11 @@ fun Application.module(appConfig: AppConfig) {
     }
     // Pages ask for JS/CSS as ?v=<app version>, which changes every release, so browsers and the CDN may keep those
     // files. Not under `gradlew run` (resources served from a plain directory), where files change without a version bump.
-    val versionedAssetsCacheable = File("static").isDirectory ||
-        Thread.currentThread().contextClassLoader.getResource("static/index.html")?.protocol.let { it != null && it != "file" }
+    val versionedAssetsCacheable = com.obsidianscout.routes.StaticAssets.immutablePerVersion
     val isVersionedAsset = { call: io.ktor.server.application.ApplicationCall ->
         val path = call.request.path()
-        versionedAssetsCacheable && (path.endsWith(".js") || path.endsWith(".css")) && call.request.queryParameters["v"] != null
+        val isLocale = path.startsWith("/i18n/") && path.endsWith(".json")
+        versionedAssetsCacheable && (path.endsWith(".js") || path.endsWith(".css") || isLocale) && call.request.queryParameters["v"] != null
     }
 
     // Cache-Control comes from exactly one place per response: here for responses whose caching depends on their
@@ -301,7 +302,10 @@ fun Application.module(appConfig: AppConfig) {
             val type = content.contentType
             val isScriptOrStyle = type != null && (type.match(ContentType.Text.CSS) || type.contentSubtype.contains("javascript"))
             val visibility = if (isModel) CacheControl.Visibility.Private else CacheControl.Visibility.Public
-            if ((status == null || status.isSuccess()) && (isModel || isScriptOrStyle)) {
+            val isLocale = type != null && type.match(ContentType.Application.Json)
+            // A 304 has no body or type; its headers replace the stored ones, so it must stay cacheable too.
+            val isUnchanged = status == HttpStatusCode.NotModified
+            if (isUnchanged || (status == null || status.isSuccess()) && (isModel || isScriptOrStyle || isLocale)) {
                 CachingOptions(CacheControl.MaxAge(maxAgeSeconds = 31_536_000, visibility = visibility))
             } else {
                 CachingOptions(CacheControl.NoStore(visibility = CacheControl.Visibility.Private))
@@ -375,8 +379,9 @@ fun Application.module(appConfig: AppConfig) {
             val etag = "\"${java.lang.Long.toHexString(crc.value)}\""
             call.response.headers.append(HttpHeaders.ETag, etag)
 
+            // A CDN that recompresses the response weakens the tag (W/"..."), which still counts as a match.
             val ifNoneMatch = call.request.headers[HttpHeaders.IfNoneMatch]
-            if (ifNoneMatch != null && (ifNoneMatch == etag || ifNoneMatch == "*")) {
+            if (com.obsidianscout.routes.StaticAssets.matches(ifNoneMatch, etag)) {
                 call.respond(HttpStatusCode.NotModified)
                 finish()
             }
@@ -539,6 +544,22 @@ fun Application.module(appConfig: AppConfig) {
         }
     }
     
+    // Static files carry an ETag, so a browser or service worker checking an unchanged file gets a 304, not the file.
+    // Placed after the interceptor above, which sets Cache-Control on the 304 as well.
+    intercept(io.ktor.server.application.ApplicationCallPipeline.Plugins) {
+        val path = call.request.path()
+        if (call.request.local.method != HttpMethod.Get || path.startsWith("/api/") || path.startsWith("/models/") ||
+            '.' !in path.substringAfterLast('/')) return@intercept
+        val etag = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.obsidianscout.routes.StaticAssets.etag(path)
+        } ?: return@intercept
+        call.response.headers.append(HttpHeaders.ETag, etag)
+        if (com.obsidianscout.routes.StaticAssets.matches(call.request.headers[HttpHeaders.IfNoneMatch], etag)) {
+            call.respond(HttpStatusCode.NotModified)
+            finish()
+        }
+    }
+
     // Transparent cluster peer load-balancing / request offloading interceptor
     intercept(io.ktor.server.application.ApplicationCallPipeline.Plugins) {
         // Loop guard — never re-forward a peer-forwarded request

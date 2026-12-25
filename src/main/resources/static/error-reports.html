@@ -65,22 +65,22 @@
 
         .badge-open {
             background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
+            color: var(--danger);
         }
 
         .badge-resolved {
             background: rgba(16, 185, 129, 0.15);
-            color: #10b981;
+            color: var(--success);
         }
 
         .badge-server {
             background: rgba(245, 158, 11, 0.15);
-            color: #f59e0b;
+            color: var(--warning);
         }
 
         .badge-client {
             background: rgba(59, 130, 246, 0.15);
-            color: #3b82f6;
+            color: var(--alliance-blue);
         }
 
         .stat-value-error {
@@ -193,13 +193,13 @@
 
         .type-server {
             background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
+            color: var(--danger);
             border: 1px solid rgba(239, 68, 68, 0.3);
         }
 
         .type-client {
             background: rgba(59, 130, 246, 0.15);
-            color: #3b82f6;
+            color: var(--alliance-blue);
             border: 1px solid rgba(59, 130, 246, 0.3);
         }
 
@@ -236,7 +236,7 @@
 
         .btn-view {
             background: rgba(59, 130, 246, 0.1);
-            color: #3b82f6;
+            color: var(--alliance-blue);
             border-color: rgba(59, 130, 246, 0.2);
         }
         .btn-view:hover {
@@ -245,7 +245,7 @@
 
         .btn-resolve {
             background: rgba(16, 185, 129, 0.1);
-            color: #10b981;
+            color: var(--success);
             border-color: rgba(16, 185, 129, 0.2);
         }
         .btn-resolve:hover {
@@ -254,7 +254,7 @@
 
         .btn-reopen {
             background: rgba(245, 158, 11, 0.1);
-            color: #f59e0b;
+            color: var(--warning);
             border-color: rgba(245, 158, 11, 0.2);
         }
         .btn-reopen:hover {
@@ -263,7 +263,7 @@
 
         .btn-del {
             background: rgba(239, 68, 68, 0.1);
-            color: #ef4444;
+            color: var(--danger);
             border-color: rgba(239, 68, 68, 0.2);
         }
         .btn-del:hover {
@@ -292,7 +292,7 @@
             padding: 2px 8px;
             border-radius: var(--radius-pill);
             background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
+            color: var(--danger);
             border: 1px solid rgba(239, 68, 68, 0.3);
             white-space: nowrap;
             letter-spacing: 0.3px;
@@ -459,7 +459,7 @@
                         <button id="btn-refresh-errors" class="btn secondary" type="button">
                             Refresh Reports
                         </button>
-                        <button id="btn-clear-errors" class="btn ghost" style="color: #ef4444;" type="button">
+                        <button id="btn-clear-errors" class="btn ghost" style="color: var(--danger);" type="button">
                             Clear Errors
                         </button>
                         <a href="/cluster-management" class="btn ghost" style="text-decoration: none;">&larr; Server Management</a>
@@ -481,7 +481,7 @@
                             <span class="stat-label-error">Open Issues</span>
                             <span class="stat-badge badge-open">Unresolved</span>
                         </div>
-                        <div class="stat-value-error" id="stat-open-errors" style="color: #ef4444;">0</div>
+                        <div class="stat-value-error" id="stat-open-errors" style="color: var(--danger);">0</div>
                         <div class="stat-subtext">Requiring investigation</div>
                     </div>
                     <div class="stat-card-error">
@@ -489,7 +489,7 @@
                             <span class="stat-label-error">Resolved</span>
                             <span class="stat-badge badge-resolved">Fixed</span>
                         </div>
-                        <div class="stat-value-error" id="stat-resolved-errors" style="color: #10b981;">0</div>
+                        <div class="stat-value-error" id="stat-resolved-errors" style="color: var(--success);">0</div>
                         <div class="stat-subtext">Marked as resolved</div>
                     </div>
                     <div class="stat-card-error">
@@ -597,7 +597,7 @@
                     </tr>
                     <tr id="modal-row-resolved" style="border-bottom: 1px solid rgba(255, 255, 255, 0.06); display: none;">
                         <td style="padding: 6px 0; color: var(--muted); font-weight: 600;">Resolution:</td>
-                        <td id="modal-detail-resolved" style="padding: 6px 0; color: #10b981;">-</td>
+                        <td id="modal-detail-resolved" style="padding: 6px 0; color: var(--success);">-</td>
                     </tr>
                 </table>
 

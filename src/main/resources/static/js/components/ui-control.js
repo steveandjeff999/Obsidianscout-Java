@@ -38,6 +38,10 @@ export function formatSnapshotForAgent(snap) {
     if (Array.isArray(snap.headings) && snap.headings.length) {
         lines.push(`Headings: ${snap.headings.join(" | ")}`);
     }
+    if (Array.isArray(snap.text) && snap.text.length) {
+        lines.push("Text on the page:");
+        snap.text.forEach((line) => lines.push(`  - ${line}`));
+    }
     if (Array.isArray(snap.rows) && snap.rows.length) {
         lines.push(`Table rows (${snap.rows.length}):`);
         snap.rows.forEach((r) => lines.push(`  - ${r}`));

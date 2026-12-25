@@ -65,17 +65,17 @@
 
         .badge-safe {
             background: rgba(16, 185, 129, 0.15);
-            color: #10b981;
+            color: var(--success);
         }
 
         .badge-danger {
             background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
+            color: var(--danger);
         }
 
         .badge-info {
             background: rgba(59, 130, 246, 0.15);
-            color: #3b82f6;
+            color: var(--alliance-blue);
         }
 
         .stat-value-storage {
@@ -255,7 +255,7 @@
 
         .btn-table-action.purge {
             background: rgba(59, 130, 246, 0.1);
-            color: #3b82f6;
+            color: var(--alliance-blue);
             border-color: rgba(59, 130, 246, 0.2);
         }
 
@@ -266,7 +266,7 @@
 
         .btn-table-action.danger {
             background: rgba(239, 68, 68, 0.1);
-            color: #ef4444;
+            color: var(--danger);
             border-color: rgba(239, 68, 68, 0.2);
         }
 
@@ -283,7 +283,7 @@
             padding: 14px 16px;
             border-radius: var(--radius);
             margin-bottom: 16px;
-            color: #ef4444;
+            color: var(--danger);
         }
 
         .danger-banner h4 {
@@ -374,7 +374,7 @@
                             <span class="stat-label-storage" data-i18n="storage.api_caches">API Event Caches</span>
                             <span class="stat-badge badge-safe" data-i18n="storage.resyncable">Re-syncable</span>
                         </div>
-                        <div class="stat-value-storage" id="stat-api-cache-size" style="color: #3b82f6;">0 MB</div>
+                        <div class="stat-value-storage" id="stat-api-cache-size" style="color: var(--alliance-blue);">0 MB</div>
                         <div class="stat-subtext" id="stat-api-cache-records">0 cached event rows</div>
                     </div>
 
@@ -383,7 +383,7 @@
                             <span class="stat-label-storage" data-i18n="storage.user_scouting_data">User Scouting Data</span>
                             <span class="stat-badge badge-danger" data-i18n="storage.team_data">Team Data</span>
                         </div>
-                        <div class="stat-value-storage" id="stat-scouting-size" style="color: #10b981;">0 MB</div>
+                        <div class="stat-value-storage" id="stat-scouting-size" style="color: var(--success);">0 MB</div>
                         <div class="stat-subtext" id="stat-scouting-records">0 match/pit/qual forms</div>
                     </div>
 
@@ -392,7 +392,7 @@
                             <span class="stat-label-storage" data-i18n="storage.chat_accounts">Team Chat & Accounts</span>
                             <span class="stat-badge badge-info" data-i18n="storage.app_data">App Data</span>
                         </div>
-                        <div class="stat-value-storage" id="stat-chat-accounts-size" style="color: #f59e0b;">0 MB</div>
+                        <div class="stat-value-storage" id="stat-chat-accounts-size" style="color: var(--warning);">0 MB</div>
                         <div class="stat-subtext" id="stat-chat-accounts-records">0 messages & users</div>
                     </div>
 
@@ -582,7 +582,7 @@
                                     </select>
                                 </div>
                             </div>
-                            <button id="btn-prune-errors" class="btn secondary" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);" type="button" data-i18n="storage.btn_prune_errors">Delete Error Reports</button>
+                            <button id="btn-prune-errors" class="btn secondary" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.3);" type="button" data-i18n="storage.btn_prune_errors">Delete Error Reports</button>
                         </div>
 
                         <!-- Database Reclaim / Vacuum -->
@@ -636,7 +636,7 @@
     <div id="modal-danger-delete" class="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-container" style="max-width: 520px;">
             <div class="modal-header" style="border-bottom: 1px solid rgba(239, 68, 68, 0.2);">
-                <h3 class="modal-title" style="color: #ef4444;" data-i18n="storage.modal_danger_title">Permanent Team Data Loss Warning</h3>
+                <h3 class="modal-title" style="color: var(--danger);" data-i18n="storage.modal_danger_title">Permanent Team Data Loss Warning</h3>
                 <button class="modal-close" data-close-modal="modal-danger-delete">&times;</button>
             </div>
             <div class="modal-body">

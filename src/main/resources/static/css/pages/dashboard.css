@@ -526,7 +526,7 @@ body.cb-patterns .dash-alliance-group.blue {
 
 .dash-btn-mini:hover {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-primary, #ffffff);
     border-color: var(--accent);
 }
 

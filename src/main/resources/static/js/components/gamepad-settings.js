@@ -1074,7 +1074,7 @@
                             <span class="gamepad-key-pill" title="${keyName}">
                                 <span>${shortBadge}</span>
                             </span>
-                            ${hasConflict ? `<span style="color: #ef4444; margin-left: 4px; display: inline-flex; vertical-align: middle;" title="Duplicate key conflict in this phase!">${ICONS.warning}</span>` : ''}
+                            ${hasConflict ? `<span style="color: var(--danger); margin-left: 4px; display: inline-flex; vertical-align: middle;" title="Duplicate key conflict in this phase!">${ICONS.warning}</span>` : ''}
                         </td>
                         <td><span class="notice" style="margin: 0; font-size: 0.8rem; display: inline-block;">${triggerLabel}</span></td>
                         <td style="text-align: right;">
@@ -1172,14 +1172,14 @@
         formatActionType(type, b) {
             const step = b?.stepValue || 1;
             switch (type) {
-                case 'increment': return `<span style="color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.plus} +${step} Increment</span>`;
-                case 'decrement': return `<span style="color: #ef4444; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">-${step} Decrement</span>`;
-                case 'toggle': return `<span style="color: #3b82f6; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.toggle} Toggle</span>`;
+                case 'increment': return `<span style="color: var(--success); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.plus} +${step} Increment</span>`;
+                case 'decrement': return `<span style="color: var(--danger); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">-${step} Decrement</span>`;
+                case 'toggle': return `<span style="color: var(--alliance-blue); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.toggle} Toggle</span>`;
                 case 'cycleOption': return `<span style="color: #8b5cf6; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.cycle} Next Option</span>`;
-                case 'switchTab': return `<span style="color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.arrows} Switch Tab</span>`;
-                case 'submit': return `<span style="color: #10b981; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">${ICONS.check} Submit Form</span>`;
+                case 'switchTab': return `<span style="color: var(--warning); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.arrows} Switch Tab</span>`;
+                case 'submit': return `<span style="color: var(--success); font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">${ICONS.check} Submit Form</span>`;
                 case 'barcode': return `<span style="color: #06b6d4; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.export} Generate QR</span>`;
-                case 'clearForm': return `<span style="color: #ef4444; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.trash} Reset Form</span>`;
+                case 'clearForm': return `<span style="color: var(--danger); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${ICONS.trash} Reset Form</span>`;
                 default: return type;
             }
         }

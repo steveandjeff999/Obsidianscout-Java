@@ -135,8 +135,9 @@
                             <div class="field" style="display: flex; flex-direction: column; gap: 4px;">
                                 <label for="theme-light-radius">Button Style (Radius)</label>
                                 <select id="theme-light-radius" style="width: 100%; height: 38px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink); border: 1px solid rgba(255,255,255,0.1); padding: 0 8px;">
+                                    <option value="" data-i18n="theme.mode_default" selected>Default</option>
                                     <option value="0px">Square (0px)</option>
-                                    <option value="4px" selected>Tight (4px, default)</option>
+                                    <option value="4px">Tight (4px)</option>
                                     <option value="6px">Subtle Rounded (6px)</option>
                                     <option value="8px">Standard Rounded (8px)</option>
                                     <option value="12px">Large Rounded (12px)</option>
@@ -225,8 +226,9 @@
                             <div class="field" style="display: flex; flex-direction: column; gap: 4px;">
                                 <label for="theme-dark-radius">Button Style (Radius)</label>
                                 <select id="theme-dark-radius" style="width: 100%; height: 38px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink); border: 1px solid rgba(255,255,255,0.1); padding: 0 8px;">
+                                    <option value="" data-i18n="theme.mode_default" selected>Default</option>
                                     <option value="0px">Square (0px)</option>
-                                    <option value="4px" selected>Tight (4px, default)</option>
+                                    <option value="4px">Tight (4px)</option>
                                     <option value="6px">Subtle Rounded (6px)</option>
                                     <option value="8px">Standard Rounded (8px)</option>
                                     <option value="12px">Large Rounded (12px)</option>
@@ -251,13 +253,13 @@
                         </div>
 
                         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                            <button type="button" class="tab active" style="background: var(--preview-accent, #7065a2); color: #fff; border: none; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Active Tab</button>
+                            <button type="button" class="tab active" style="background: var(--preview-accent, #7065a2); color: var(--preview-on-accent, #fff); border: none; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Active Tab</button>
                             <button type="button" class="tab" style="background: rgba(255,255,255,0.08); color: var(--preview-ink, inherit); border: 1px solid rgba(255,255,255,0.15); padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Inactive Tab</button>
                         </div>
 
                         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
                             <button type="button" class="btn" style="background: var(--preview-accent, #7065a2); color: var(--preview-on-accent, #fff); border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Primary Button</button>
-                            <button type="button" class="btn secondary" style="background: var(--preview-accent2, #968cc9); color: #fff; border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Secondary Button</button>
+                            <button type="button" class="btn secondary" style="background: var(--preview-accent2, #968cc9); color: var(--preview-on-accent2, #fff); border: none; padding: 12px 22px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Secondary Button</button>
                             <button type="button" class="btn ghost" style="border: 2px solid var(--preview-accent3, #b4acdc); color: var(--preview-accent3, #b4acdc); background: transparent; padding: 10px 20px; font-weight: bold; cursor: default; border-radius: var(--preview-radius, 999px);">Outline Button</button>
                         </div>
 
@@ -271,7 +273,7 @@
                         <div id="theme-preview-card" style="padding: 16px 20px; border-radius: var(--preview-card-radius, 16px); background: var(--preview-card-bg, #2b2c32); border: 1px solid var(--preview-card-border, rgba(255,255,255,0.12)); box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: all 0.25s;">
                             <div style="font-weight: 700; font-size: 14px; color: var(--preview-ink, inherit); display: flex; align-items: center; justify-content: space-between;">
                                 <span>Card Surface Preview</span>
-                                <span style="font-size: 11px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--preview-accent, #7065a2); color: #fff;">Custom Style</span>
+                                <span style="font-size: 11px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--preview-accent, #7065a2); color: var(--preview-on-accent, #fff);">Custom Style</span>
                             </div>
                             <p style="margin: 6px 0 0 0; color: var(--preview-muted, inherit); font-size: 13px;">
                                 Cards, metric overviews, and dialog surfaces dynamically adapt to custom themes.

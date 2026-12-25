@@ -1637,7 +1637,7 @@
             height: 26px;
             border-radius: 50%;
             background-color: var(--accent);
-            color: white;
+            color: var(--on-primary, #ffffff);
             font-weight: 700;
             font-size: 11px;
             display: flex;
@@ -2213,12 +2213,11 @@
 
         function renderSharedEntriesList() {
             sharedEntriesList.innerHTML = "";
-            const filtered = sharedEntries.filter(e => {
-                if (!searchFilter) return true;
-                const targetTeam = String(e.targetTeamNumber || "");
-                const ownerTeam = String(e.ownerTeamNumber || "");
-                const matchNum = String(e.matchNumber || "");
-                return targetTeam.includes(searchFilter) || ownerTeam.includes(searchFilter) || matchNum.includes(searchFilter);
+            const filtered = Obsidianscout.searchMatches(sharedEntries, searchFilter, {
+                describe: (e) => {
+                    const match = Obsidianscout.describeMatch(e) || { level: null, set: null, number: null, teams: [Number(e.targetTeamNumber)] };
+                    return { ...match, teams: [...match.teams, Number(e.ownerTeamNumber)] };
+                }
             });
 
             if (filtered.length === 0) {

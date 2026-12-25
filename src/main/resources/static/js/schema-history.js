@@ -82,7 +82,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             renderRevisions(revisions);
         } catch (err) {
             console.error("Failed to load revisions:", err);
-            revisionsList.innerHTML = `<div class="notice" style="color: #ef4444; padding: 20px; text-align: center;">Failed to load revisions: ${err.message}</div>`;
+            revisionsList.innerHTML = `<div class="notice" style="color: var(--danger); padding: 20px; text-align: center;">Failed to load revisions: ${err.message}</div>`;
         }
     }
 

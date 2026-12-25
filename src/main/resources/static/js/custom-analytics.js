@@ -1821,7 +1821,7 @@
                     <div class="row items-center gap-8">
                         <strong style="font-size: 14px;">${escapeHtml(rep.title)}</strong>
                         <span class="bi-category-badge">${escapeHtml(rep.category)}</span>
-                        ${rep.isDefault ? `<span class="badge" style="background: var(--accent); color: white;">Default</span>` : ""}
+                        ${rep.isDefault ? `<span class="badge" style="background: var(--accent); color: var(--on-primary, #ffffff);">Default</span>` : ""}
                         ${rep.isShared ? `<span class="badge">Shared</span>` : ""}
                     </div>
                     <p class="notice" style="margin: 2px 0 0 0; font-size: 12px;">By ${escapeHtml(rep.authorUsername || "Unknown")} • Updated ${new Date(rep.updatedAt).toLocaleDateString()}</p>

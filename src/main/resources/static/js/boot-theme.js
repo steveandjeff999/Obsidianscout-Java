@@ -35,7 +35,9 @@
 
         if (ui === "frosted") {
             for (var f = 0; f < targets.length; f++) {
-                if (targets[f]) targets[f].classList.add("ui-frosted");
+                if (!targets[f]) continue;
+                targets[f].classList.remove("theme-default");
+                targets[f].classList.add("ui-frosted");
             }
         }
 

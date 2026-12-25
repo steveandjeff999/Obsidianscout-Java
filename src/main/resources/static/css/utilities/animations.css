@@ -29,6 +29,13 @@
     to { transform: rotate(360deg); }
 }
 
+/* Font Awesome's modifier classes, which icons keep after common.js swaps them for Material Symbols. */
+.fa-spin { display: inline-block; animation: spin 2s linear infinite; }
+.fa-2x { font-size: 2em; }
+@media (prefers-reduced-motion: reduce) {
+    .fa-spin { animation: none; }
+}
+
 @keyframes fadeInTab {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }

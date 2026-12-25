@@ -81,7 +81,7 @@ body.theme-dark .pit-detail-item {
 
 .team-header-card {
     background: var(--accent);
-    color: white;
+    color: var(--on-primary, #ffffff);
     padding: 32px;
     border-radius: var(--radius);
     margin-bottom: 24px;

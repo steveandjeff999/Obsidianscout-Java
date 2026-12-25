@@ -1,119 +1,122 @@
 /* ==========================================================================
-   Frosted Monochrome Default Theme (ui-frosted)
-   Full-width, rounded, deep-black/white semi-frosted glass with crisp highlights.
-   "Default (Old)" (ui-style: standard) and Poster styles remain untouched.
+   Default interface style (ui-frosted)
+   Monochrome, solid surfaces. The look is carried by the tokens below; rules
+   further down only cover what tokens can't express.
+
+   - Glass is for things that float: dropdown menu, command palette, toast,
+     hover card. Never put backdrop-filter on a card: it traps position:fixed
+     children inside it.
+   - --signal is the only accent colour. It marks keyboard focus and the current
+     page in the sidebar, nothing else. Selected states are neutral.
+   - Token selectors use :where() so the colour-vision profiles in
+     variables.css keep a higher specificity and win.
    ========================================================================== */
 
-/* ---------- Design Tokens: Dark (Default) ---------- */
-html.ui-frosted.theme-dark,
-body.ui-frosted.theme-dark {
+/* ---------- Tokens: dark ---------- */
+:root:where(.ui-frosted).theme-dark,
+body:where(.ui-frosted).theme-dark {
     color-scheme: dark;
-    --bg: #020203;
-    --ink: #f7f7f9;
-    --muted: rgba(247, 247, 249, 0.54);
-    --surface: rgba(8, 8, 10, 0.80);
-    --surface-2: rgba(14, 14, 18, 0.88);
-    --surface-3: rgba(22, 22, 28, 0.92);
+    --bg: #060607;
+    --ink: #f4f4f5;
+    --muted: #9c9ca5;
+    --surface: #0f0f11;
+    --surface-2: #17171a;
+    --surface-3: #212125;
     --surface-1: var(--surface);
     --surface-glass: var(--surface);
     --card-bg: var(--surface);
     --bg-card: var(--surface);
     --card-hover-bg: var(--surface-2);
-    --accent: #f5f5f7;
+    --accent: #f4f4f5;
     --accent-2: #d4d4d8;
     --accent-3: #ffffff;
-    --accent-glow: rgba(255, 255, 255, 0.09);
-    --primary: #f5f5f7;
+    --accent-glow: transparent;
+    --primary: #f4f4f5;
     --primary-light: #ffffff;
     --secondary-light: #d4d4d8;
-    --on-primary: #050507;
-    --border: rgba(255, 255, 255, 0.12);
-    --border-subtle: rgba(255, 255, 255, 0.07);
-    --border-glass: rgba(255, 255, 255, 0.12);
-    --border-color: rgba(255, 255, 255, 0.12);
-    --border-focus: rgba(255, 255, 255, 0.34);
-    --radius: 16px;
-    --radius-sm: 11px;
+    --on-primary: #09090b;
+    --signal: #8b7cf6;
+    --border: rgba(255, 255, 255, 0.10);
+    --border-subtle: rgba(255, 255, 255, 0.06);
+    --border-glass: var(--border);
+    --border-color: var(--border);
+    --border-focus: rgba(255, 255, 255, 0.36);
+    --radius: 12px;
+    --radius-sm: 10px;
     --radius-pill: 999px;
-    --card-radius: 18px;
-    --frosted-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.015) 36%, rgba(0, 0, 0, 0.22) 100%);
-    --frosted-specular: inset 0 1px 0 rgba(255, 255, 255, 0.17), inset 0 0 0 1px rgba(255, 255, 255, 0.035);
-    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45), var(--frosted-specular);
-    --shadow: 0 12px 32px rgba(0, 0, 0, 0.58), var(--frosted-specular);
-    --shadow-hover: 0 20px 48px rgba(0, 0, 0, 0.72), var(--frosted-specular);
-    --frosted-input-bg: rgba(0, 0, 0, 0.62);
-    --frosted-sidebar-bg: rgba(6, 6, 8, 0.84);
-    --frosted-glow-1: rgba(255, 255, 255, 0.11);
-    --frosted-glow-2: rgba(255, 255, 255, 0.05);
-    --frosted-chip: rgba(255, 255, 255, 0.065);
-    --frosted-active: rgba(255, 255, 255, 0.16);
-    /* Page colors remain ON by default */
+    --card-radius: 16px;
+    --shadow-sm: none;
+    --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --frosted-overlay: rgba(23, 23, 26, 0.82);
+    --frosted-overlay-shadow: 0 20px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --frosted-input-bg: #0a0a0c;
+    --frosted-chip: rgba(255, 255, 255, 0.055);
+    --frosted-active: rgba(255, 255, 255, 0.11);
     --alliance-red: #ef4444;
     --alliance-blue: #3b82f6;
-    --alliance-red-surface: rgba(239, 68, 68, 0.16);
-    --alliance-blue-surface: rgba(59, 130, 246, 0.16);
+    --alliance-red-surface: rgba(239, 68, 68, 0.15);
+    --alliance-blue-surface: rgba(59, 130, 246, 0.15);
     --success: #3fc28f;
     --warning: #f2b23a;
     --danger: #f07171;
-    --danger-surface: rgba(240, 113, 113, 0.14);
+    --danger-surface: rgba(240, 113, 113, 0.12);
 }
 
-/* ---------- Design Tokens: Light ---------- */
-html.ui-frosted:not(.theme-dark),
-body.ui-frosted:not(.theme-dark) {
+/* ---------- Tokens: light ---------- */
+:root:where(.ui-frosted:not(.theme-dark)),
+body:where(.ui-frosted:not(.theme-dark)) {
     color-scheme: light;
-    --bg: #ececef;
-    --ink: #0a0a0c;
-    --muted: rgba(10, 10, 12, 0.56);
-    --surface: rgba(255, 255, 255, 0.72);
-    --surface-2: rgba(255, 255, 255, 0.86);
-    --surface-3: rgba(242, 242, 246, 0.94);
+    --bg: #f4f4f5;
+    --ink: #0c0c0e;
+    --muted: #62626b;
+    --surface: #ffffff;
+    --surface-2: #f7f7f8;
+    --surface-3: #ebebee;
     --surface-1: var(--surface);
     --surface-glass: var(--surface);
     --card-bg: var(--surface);
     --bg-card: var(--surface);
     --card-hover-bg: var(--surface-2);
-    --accent: #0a0a0c;
+    --accent: #0c0c0e;
     --accent-2: #3f3f46;
     --accent-3: #000000;
-    --accent-glow: rgba(0, 0, 0, 0.08);
-    --primary: #0a0a0c;
+    --accent-glow: transparent;
+    --primary: #0c0c0e;
     --primary-light: #27272a;
     --secondary-light: #52525b;
     --on-primary: #ffffff;
-    --border: rgba(0, 0, 0, 0.09);
+    --signal: #5b4ec7;
+    --border: rgba(0, 0, 0, 0.11);
     --border-subtle: rgba(0, 0, 0, 0.06);
-    --border-glass: rgba(0, 0, 0, 0.09);
-    --border-color: rgba(0, 0, 0, 0.09);
-    --border-focus: rgba(0, 0, 0, 0.28);
-    --radius: 16px;
-    --radius-sm: 11px;
+    --border-glass: var(--border);
+    --border-color: var(--border);
+    --border-focus: rgba(0, 0, 0, 0.42);
+    --radius: 12px;
+    --radius-sm: 10px;
     --radius-pill: 999px;
-    --card-radius: 18px;
-    --frosted-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.16) 45%, rgba(0, 0, 0, 0.02) 100%);
-    --frosted-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95);
-    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.06), var(--frosted-specular);
-    --shadow: 0 10px 28px rgba(0, 0, 0, 0.08), var(--frosted-specular);
-    --shadow-hover: 0 16px 38px rgba(0, 0, 0, 0.12), var(--frosted-specular);
-    --frosted-input-bg: rgba(255, 255, 255, 0.76);
-    --frosted-sidebar-bg: rgba(255, 255, 255, 0.72);
-    --frosted-glow-1: rgba(255, 255, 255, 0.95);
-    --frosted-glow-2: rgba(0, 0, 0, 0.05);
-    --frosted-chip: rgba(0, 0, 0, 0.05);
-    --frosted-active: rgba(0, 0, 0, 0.09);
+    --card-radius: 16px;
+    --shadow-sm: none;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-hover: 0 10px 28px rgba(0, 0, 0, 0.10);
+    --frosted-overlay: rgba(255, 255, 255, 0.86);
+    --frosted-overlay-shadow: 0 18px 44px rgba(0, 0, 0, 0.16);
+    --frosted-input-bg: #ffffff;
+    --frosted-chip: rgba(0, 0, 0, 0.04);
+    --frosted-active: rgba(0, 0, 0, 0.075);
     --alliance-red: #d23f3f;
     --alliance-blue: #2563eb;
-    --alliance-red-surface: rgba(210, 63, 63, 0.09);
-    --alliance-blue-surface: rgba(37, 99, 235, 0.09);
-    --success: #1f9d6b;
-    --warning: #d9890b;
-    --danger: #d23f3f;
-    --danger-surface: rgba(210, 63, 63, 0.09);
+    --alliance-red-surface: rgba(210, 63, 63, 0.08);
+    --alliance-blue-surface: rgba(37, 99, 235, 0.08);
+    --success: #187a53;
+    --warning: #925a06;
+    --danger: #c93636;
+    --danger-surface: rgba(201, 54, 54, 0.08);
 }
 
-/* ---------- Optional Monochrome Override when "Enable page colors" is OFF ---------- */
-html.ui-frosted.no-page-colors.theme-dark,
-body.ui-frosted.no-page-colors.theme-dark {
+/* ---------- "Enable page colors" off: status and alliance colours go grey ---------- */
+:root:where(.ui-frosted.no-page-colors).theme-dark,
+body:where(.ui-frosted.no-page-colors).theme-dark {
     --alliance-red: #e4e4e7;
     --alliance-blue: #a1a1aa;
     --alliance-red-surface: rgba(255, 255, 255, 0.11);
@@ -124,8 +127,8 @@ body.ui-frosted.no-page-colors.theme-dark {
     --danger-surface: rgba(255, 255, 255, 0.10);
 }
 
-html.ui-frosted.no-page-colors:not(.theme-dark),
-body.ui-frosted.no-page-colors:not(.theme-dark) {
+:root:where(.ui-frosted.no-page-colors:not(.theme-dark)),
+body:where(.ui-frosted.no-page-colors:not(.theme-dark)) {
     --alliance-red: #18181b;
     --alliance-blue: #52525b;
     --alliance-red-surface: rgba(0, 0, 0, 0.09);
@@ -136,17 +139,17 @@ body.ui-frosted.no-page-colors:not(.theme-dark) {
     --danger-surface: rgba(0, 0, 0, 0.08);
 }
 
-/* ---------- Ambient Backdrop ---------- */
 body.ui-frosted {
-    background-color: var(--bg);
-    background-image:
-        radial-gradient(920px 540px at 14% -6%, var(--frosted-glow-1), transparent 62%),
-        radial-gradient(760px 480px at 94% 12%, var(--frosted-glow-2), transparent 58%),
-        radial-gradient(720px 520px at 60% 98%, var(--frosted-glow-2), transparent 64%);
-    background-attachment: fixed;
+    background: var(--bg);
 }
 
-/* ---------- Full-Width Layout ---------- */
+/* ---------- Keyboard focus ---------- */
+body.ui-frosted :is(a, button, summary, [tabindex], input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+}
+
+/* ---------- Layout ---------- */
 body.ui-frosted .shell {
     width: min(100%, calc(100vw - 32px));
     max-width: none;
@@ -155,225 +158,295 @@ body.ui-frosted .shell {
 body.ui-frosted .main-content {
     width: 100%;
     max-width: none;
-    padding: 20px 24px 72px;
+    padding: 28px 32px 72px;
 }
 
-body.ui-frosted .main-content > .card,
-body.ui-frosted .main-content > section,
-body.ui-frosted .main-content > .panel,
-body.ui-frosted .main-content > .container,
-body.ui-frosted .page-container {
-    max-width: none;
-    width: 100%;
+/* Settings is one long form: a readable column in the middle of the page. */
+body.ui-frosted[data-page="settings"] #personal-panel {
+    margin-inline: auto;
 }
 
-/* Make dense form grids like Personal Settings fill widescreen monitors */
 body.ui-frosted .form-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
-    gap: 14px;
+    gap: 18px;
+    align-items: start;
 }
 
-/* ---------- Rounded Semi-Frosted Sidebar ---------- */
-body.ui-frosted .sidebar {
-    background: var(--frosted-sheen), var(--frosted-sidebar-bg);
-    border-right: 1px solid var(--border);
-    backdrop-filter: blur(24px) saturate(140%);
-    -webkit-backdrop-filter: blur(24px) saturate(140%);
-    box-shadow: var(--frosted-specular), 8px 0 32px rgba(0, 0, 0, 0.25);
-}
-
-body.ui-frosted .sidebar-link {
-    border-radius: 12px;
-    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-}
-
-body.ui-frosted .sidebar-link.active {
-    background: var(--frosted-active);
-    color: var(--ink);
-    box-shadow: var(--frosted-specular);
-}
-
-/* ---------- Deep Black Cards with Crisp Frosted Highlights ---------- */
-body.ui-frosted .card,
-body.ui-frosted .panel,
-body.ui-frosted .stat-card,
-body.ui-frosted .table-wrap,
-body.ui-frosted .modal-content,
-body.ui-frosted .modal-card,
-body.ui-frosted .next-match-toast,
-body.ui-frosted .team-hover-card,
-body.ui-frosted .cmdk-dialog {
-    background: var(--frosted-sheen), var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--card-radius);
-    backdrop-filter: blur(18px) saturate(135%);
-    -webkit-backdrop-filter: blur(18px) saturate(135%);
-    box-shadow: var(--shadow);
-}
-
-body.ui-frosted .card {
-    position: relative;
-}
-
-/* design.css / layouts.css flatten some header cards (transparent, zero padding).
-   Because frosted cards have visible borders & glass sheen, restore comfortable padding
-   even when page scripts (e.g. predictor.js) wrap content inside an extra container div. */
-body.ui-frosted .main-content > .card:first-child,
-body.ui-frosted .main-content > section > .card:first-child,
-body.ui-frosted .main-content > div > .card:first-child,
-body.ui-frosted .main-content .card:has(> h1:first-child) {
-    padding: 24px 28px;
-    margin-bottom: 16px;
-}
-
-body.ui-frosted .main-content > .card:first-child > h1:first-child,
-body.ui-frosted .main-content > .card:first-child > header:first-child h1,
-body.ui-frosted .main-content > .card:first-child > .card-header:first-child,
-body.ui-frosted .main-content > div > .card:first-child > h1:first-child,
-body.ui-frosted .main-content .card:has(> h1:first-child) > h1:first-child {
-    margin-top: 0;
-}
-
-body.ui-frosted .card.table-wrap,
-body.ui-frosted .table-wrap.card {
+body.ui-frosted .card.table-wrap {
     padding: 0;
 }
 
-/* Lift cards/fields above siblings whenever they hold an open frosted dropdown */
-body.ui-frosted .card.has-open-select,
-body.ui-frosted .panel.has-open-select,
-body.ui-frosted .field.has-open-select,
-body.ui-frosted .card:has(.fs-wrap.is-open),
-body.ui-frosted .field:has(.fs-wrap.is-open) {
-    position: relative;
-    z-index: 120;
+/* A table already inside a card doesn't need a second frame. */
+body.ui-frosted .card :is(.table-wrap:not(.card), .table-scroll) {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
-/* ---------- Buttons & Inputs ---------- */
+body.ui-frosted {
+    scrollbar-color: var(--border-focus) transparent;
+}
+
+body.ui-frosted :where(*) {
+    scrollbar-width: thin;
+}
+
+/* ---------- Sidebar ---------- */
+body.ui-frosted .sidebar {
+    background: var(--bg);
+    border-inline-end: 1px solid var(--border-subtle);
+    box-shadow: none;
+}
+
+body.ui-frosted .sidebar-link.active,
+body.ui-frosted .sidebar.collapsed .sidebar-link.active {
+    background: var(--frosted-active);
+    color: var(--ink);
+    box-shadow: none;
+}
+
+/* The one spot of colour: a small marker on the current page. */
+body.ui-frosted .sidebar .sidebar-link.active::before {
+    content: "";
+    display: block;
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    width: 3px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: 2px;
+    background: var(--signal);
+}
+
+body.ui-frosted .topbar-dropdown-menu .sidebar-link.active {
+    background: var(--frosted-active) !important;
+    color: var(--ink) !important;
+}
+
+body.ui-frosted .connection-widget {
+    background: var(--frosted-chip);
+    border-color: var(--border-subtle);
+}
+
+body.ui-frosted .sidebar-search {
+    height: 38px;
+    background: var(--frosted-input-bg);
+}
+
+body.ui-frosted .sidebar-search:focus-within {
+    border-color: var(--border-focus);
+    box-shadow: none;
+}
+
+/* ---------- Selected tabs and segments: raised and neutral, so white stays for primary buttons ---------- */
+body.ui-frosted :is(.tab, .tab-btn, .asgn-tab-btn, .modal-tab-btn, .ff-tab, .ff-seg-btn, .card-tab-btn,
+    .graph-datasource-btn, .docs-menu-item, .btn-filter, .nav-link, .bi-visual-type-btn, .btn-role-filter).active {
+    background: var(--frosted-active);
+    color: var(--ink);
+    border-color: var(--border-focus);
+    box-shadow: none;
+}
+
+/* ---------- Buttons: one shape ---------- */
+body.ui-frosted :is(.btn, .dash-btn-primary, .dash-btn-secondary, .profile-pic-label, .profile-pic-remove,
+    .nmt-btn-primary, .btn-sync-offline, .retry-btn) {
+    border-radius: var(--btn-radius, var(--radius-sm));
+    font-weight: 600;
+    box-shadow: none;
+}
+
 body.ui-frosted .btn:not(.ghost):not(.secondary):not(.danger),
-body.ui-frosted .profile-pic-label,
-body.ui-frosted .nmt-btn-primary,
-body.ui-frosted .btn-sync-offline {
+body.ui-frosted :is(.profile-pic-label, .nmt-btn-primary, .btn-sync-offline) {
     background: var(--primary);
     color: var(--on-primary);
     border: 1px solid transparent;
-    border-radius: 999px;
-    font-weight: 600;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 body.ui-frosted .btn:not(.ghost):not(.secondary):not(.danger) .material-symbols-outlined,
 body.ui-frosted .profile-pic-label .material-symbols-outlined {
-    color: var(--on-primary);
+    color: inherit;
 }
 
-body.ui-frosted .profile-pic-remove {
-    background: var(--frosted-chip);
-    color: var(--ink);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    box-shadow: var(--frosted-specular);
-}
-
-body.ui-frosted .btn.danger {
+body.ui-frosted .btn.danger:not(.ghost):not(.secondary) {
     background: var(--danger);
     color: #0b0b0e;
     border: 1px solid transparent;
-    border-radius: 999px;
-    font-weight: 600;
 }
 
-body.ui-frosted:not(.theme-dark) .btn.danger {
+body.ui-frosted:not(.theme-dark) .btn.danger:not(.ghost):not(.secondary) {
     color: #ffffff;
 }
 
-body.ui-frosted .btn.ghost,
-body.ui-frosted .btn.secondary {
+body.ui-frosted :is(.btn.ghost, .btn.secondary, .profile-pic-remove, .dash-btn-secondary) {
     background: var(--frosted-chip);
     color: var(--ink);
     border: 1px solid var(--border);
-    border-radius: 999px;
-    box-shadow: var(--frosted-specular);
 }
 
-body.ui-frosted .btn.ghost:hover,
-body.ui-frosted .btn.secondary:hover {
+body.ui-frosted :is(.btn.ghost, .btn.secondary, .profile-pic-remove, .dash-btn-secondary):hover {
     background: var(--frosted-active);
     border-color: var(--border-focus);
 }
 
-body.ui-frosted input[type="text"],
-body.ui-frosted input[type="number"],
-body.ui-frosted input[type="email"],
-body.ui-frosted input[type="password"],
-body.ui-frosted input[type="search"],
-body.ui-frosted input[type="url"],
-body.ui-frosted input[type="date"],
-body.ui-frosted input[type="datetime-local"],
-body.ui-frosted select,
-body.ui-frosted textarea {
-    background: var(--frosted-sheen), var(--frosted-input-bg);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+body.ui-frosted .btn.danger:is(.ghost, .secondary) {
+    color: var(--danger);
+}
+
+/* Medal colours are too pale to read on white. */
+body.ui-frosted:not(.theme-dark) .rank-badge:is(.rank-1, .rank-2, .rank-3) {
     color: var(--ink);
-    box-shadow: var(--frosted-specular);
-    transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
-body.ui-frosted input:focus,
-body.ui-frosted select:focus,
-body.ui-frosted textarea:focus {
-    outline: none;
+/* ---------- Fields ---------- */
+body.ui-frosted :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea) {
+    background-color: var(--frosted-input-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    box-shadow: none;
+}
+
+body.ui-frosted :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea):focus {
+    background-color: var(--frosted-input-bg);
     border-color: var(--border-focus);
-    box-shadow: var(--frosted-specular), 0 0 0 3px var(--frosted-active);
+    box-shadow: 0 0 0 3px var(--frosted-active);
 }
 
-/* ---------- Custom Frosted Dropdowns (js/components/frosted-select.js) ---------- */
+/* Fields that sit inside their own bordered row */
+body.ui-frosted :is(.sidebar-search-input, .cmdk-input, .fs-search):not(#_),
+body.ui-frosted :is(.sidebar-search-input, .cmdk-input, .fs-search):not(#_):focus {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+}
+
+/* Native selects stay on touch screens, so they need their own arrow. */
+body.ui-frosted select:not([multiple]):not([size]) {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808089' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 16px;
+    padding-inline-end: 36px;
+}
+
+[dir="rtl"] body.ui-frosted select:not([multiple]):not([size]) {
+    background-position: left 12px center;
+}
+
+/* ---------- Team page header ---------- */
+body.ui-frosted .team-header-card {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: var(--card-radius);
+    padding: 28px;
+}
+
+body.ui-frosted .team-header-card .meta-pill {
+    background: var(--frosted-chip);
+}
+
+/* ---------- Match planning: the field tools stay dark in both modes, but neutral instead of navy ---------- */
+body.ui-frosted[data-page="match-planning"] :is(.canvas-toolbar, .canvas-container, .field-team-marker, .stylus-quick-popup, .toolbar-select) {
+    background-color: #131316;
+}
+
+body.ui-frosted[data-page="match-planning"] .canvas-toolbar {
+    border-radius: var(--radius);
+}
+
+/* ---------- Floating layers: the only glass ---------- */
+body.ui-frosted :is(.next-match-toast, .team-hover-card, .cmdk-dialog),
+.fs-menu {
+    background: var(--frosted-overlay);
+    border: 1px solid var(--border);
+    border-radius: var(--card-radius);
+    backdrop-filter: blur(20px) saturate(130%);
+    -webkit-backdrop-filter: blur(20px) saturate(130%);
+    box-shadow: var(--frosted-overlay-shadow);
+}
+
+body.ui-frosted .cmdk-item.is-selected {
+    background: var(--frosted-active);
+    box-shadow: none;
+}
+
+body.ui-frosted .cmdk-input-row {
+    background: transparent;
+}
+
+body.ui-frosted :is(.modal-container, .modal-content, .modal-card) {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--card-radius);
+    box-shadow: var(--shadow-hover);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    body.ui-frosted :is(.next-match-toast, .team-hover-card, .cmdk-dialog),
+    .fs-menu {
+        background: var(--surface-2);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+/* ---------- Dropdown (js/components/frosted-select.js) ---------- */
 .fs-wrap {
     position: relative;
     width: 100%;
-    z-index: 1;
+    min-width: 0;
 }
 
-.fs-wrap.is-open {
-    z-index: 250;
+.fs-wrap[hidden] {
+    display: none;
 }
 
 .fs-native-hidden {
     position: absolute !important;
+    inset: auto auto 0 0 !important;
     width: 1px !important;
+    min-width: 0 !important;
     height: 1px !important;
+    min-height: 0 !important;
     padding: 0 !important;
-    margin: -1px !important;
+    margin: 0 !important;
     overflow: hidden !important;
-    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
     border: 0 !important;
     pointer-events: none !important;
 }
 
 .fs-trigger {
     width: 100%;
+    min-height: 42px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    text-align: left;
-    background: var(--frosted-sheen), var(--frosted-input-bg);
-    border: 1px solid var(--border);
-    color: var(--ink);
-    border-radius: 12px;
-    padding: 10px 12px;
+    padding: 9px 12px;
+    text-align: start;
     font-family: var(--font-sans);
     font-size: 0.92rem;
+    font-weight: 400;
     line-height: 1.3;
+    color: var(--ink);
+    background: var(--frosted-input-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    box-shadow: var(--frosted-specular);
-    transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    transition: border-color 0.15s ease;
 }
 
-.fs-trigger:hover:not(:disabled) {
+.fs-trigger:hover:not(:disabled),
+.fs-trigger[aria-expanded="true"] {
     border-color: var(--border-focus);
-    background: var(--frosted-sheen), var(--surface-2);
 }
 
 .fs-trigger:disabled {
@@ -381,9 +454,9 @@ body.ui-frosted textarea:focus {
     cursor: not-allowed;
 }
 
-.fs-wrap.is-open .fs-trigger {
-    border-color: var(--border-focus);
-    box-shadow: var(--frosted-specular), 0 0 0 3px var(--frosted-active);
+.fs-native-hidden.select-attention ~ .fs-trigger {
+    border-color: var(--warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 25%, transparent);
 }
 
 .fs-label {
@@ -399,84 +472,83 @@ body.ui-frosted textarea:focus {
     height: 16px;
     flex-shrink: 0;
     color: var(--muted);
-    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
 }
 
-.fs-wrap.is-open .fs-chevron {
-    transform: rotate(180deg);
-    color: var(--ink);
-}
-
+/* One menu for the whole page, placed next to the open trigger by script. */
 .fs-menu {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: calc(100% + 6px);
-    z-index: 300;
-    max-height: 280px;
+    position: fixed;
+    z-index: 13000;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius);
+    color: var(--ink);
+    overflow: hidden;
+    animation: fs-menu-in 0.12s ease-out;
+}
+
+.fs-menu[hidden] {
+    display: none;
+}
+
+@keyframes fs-menu-in {
+    from { opacity: 0; }
+}
+
+body.ui-frosted .fs-menu .fs-search:not(#_) {
+    flex-shrink: 0;
+    width: 100%;
+    margin: 0;
+    padding: 11px 14px;
+    font-size: 0.9rem;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+}
+
+.fs-list {
     overflow-y: auto;
-    padding: 6px;
-    border-radius: 14px;
-    background: var(--frosted-sheen), var(--surface-2);
-    border: 1px solid var(--border-focus);
-    backdrop-filter: blur(22px) saturate(145%);
-    -webkit-backdrop-filter: blur(22px) saturate(145%);
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55), var(--frosted-specular);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-6px) scale(0.98);
-    pointer-events: none;
-    transition:
-        opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-        visibility 0.16s;
+    overscroll-behavior: contain;
+    padding: 5px;
 }
 
-.fs-wrap.is-open .fs-menu {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0) scale(1);
-    pointer-events: auto;
+.fs-group {
+    padding: 9px 10px 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
 }
 
-.fs-wrap.open-up .fs-menu {
-    top: auto;
-    bottom: calc(100% + 6px);
-    transform: translateY(6px) scale(0.98);
-}
-
-.fs-wrap.open-up.is-open .fs-menu {
-    transform: translateY(0) scale(1);
+.fs-empty {
+    padding: 14px 10px;
+    font-size: 0.88rem;
+    color: var(--muted);
 }
 
 .fs-option {
-    width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8.5px 10px;
-    border-radius: 10px;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 0.88rem;
-    text-align: left;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
     cursor: pointer;
-    transition: background 0.14s ease;
 }
 
-.fs-option:hover:not(:disabled) {
-    background: var(--frosted-chip);
-}
-
-.fs-option.is-selected {
+.fs-option.is-active {
     background: var(--frosted-active);
+}
+
+.fs-option[aria-selected="true"] {
     font-weight: 600;
 }
 
-.fs-option:disabled {
+.fs-option[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
 }
@@ -485,16 +557,25 @@ body.ui-frosted textarea:focus {
     width: 14px;
     height: 14px;
     flex-shrink: 0;
-    opacity: 0;
-    color: var(--ink);
+    visibility: hidden;
 }
 
-.fs-option.is-selected .fs-check {
-    opacity: 1;
+.fs-option[aria-selected="true"] .fs-check {
+    visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fs-menu {
+        animation: none;
+    }
 }
 
 @media (max-width: 899px) {
     body.ui-frosted .main-content {
-        padding: 16px 14px 80px;
+        padding: 18px 16px 80px;
+    }
+
+    body:where(.ui-frosted) .card {
+        padding: 18px 16px;
     }
 }

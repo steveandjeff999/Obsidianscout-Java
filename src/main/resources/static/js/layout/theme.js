@@ -203,6 +203,50 @@ const DEFAULT_LIGHT_VALUES = {
     bg: new Set(["", "#f6f1e8", "#f5f4f0"])
 };
 
+/* What each interface style looks like with no custom theme, for the theme editor. Mirrors the tokens in
+   css/base/frosted.css and css/base/variables.css (test/js/theme-mode.test.mjs keeps them in step).
+   A theme stores "" for a field left at its default, so it follows whichever interface style is on. */
+const STYLE_DEFAULTS = {
+    frosted: {
+        light: { accent: "#0c0c0e", accent2: "#3f3f46", accent3: "#000000", ink: "#0c0c0e", muted: "#62626b", card: "#ffffff", bg: "#f4f4f5", radius: "10px", cardRadius: "16px" },
+        dark: { accent: "#f4f4f5", accent2: "#d4d4d8", accent3: "#ffffff", ink: "#f4f4f5", muted: "#9c9ca5", card: "#0f0f11", bg: "#060607", radius: "10px", cardRadius: "16px" }
+    },
+    standard: {
+        light: { accent: "#5b4ec7", accent2: "#7065a2", accent3: "#7d71dc", ink: "#1b1a17", muted: "#6e6b64", card: "#ffffff", bg: "#f5f4f0", radius: "4px", cardRadius: "6px" },
+        dark: { accent: "#7065a2", accent2: "#968cc9", accent3: "#b4acdc", ink: "#f2f1f6", muted: "#b5b3c2", card: "#2b2c32", bg: "#222327", radius: "4px", cardRadius: "6px" }
+    }
+};
+
+export function getThemeDefaults(style = getUiStyle()) {
+    return normalizeUiStyle(style) === "standard" ? STYLE_DEFAULTS.standard : STYLE_DEFAULTS.frosted;
+}
+
+/** The "Default" preset used to be saved with the old palette written out in full; those values mean "default".
+    Themes saved since then leave btnRadius blank and store "" for defaults, so every colour in them is deliberate. */
+export function hasLegacyDefaults(theme) {
+    return (!theme.name || theme.name === "Default") && theme.btnRadius !== "";
+}
+
+/** The stored value of one colour (accent, accent2, accent3, ink, muted, card, bg), or "" when it is the default. */
+export function getThemeOverride(theme, mode, field) {
+    const key = mode + field.charAt(0).toUpperCase() + field.slice(1);
+    const defaults = mode === "dark" ? DEFAULT_DARK_VALUES : DEFAULT_LIGHT_VALUES;
+    return resolveThemeField(theme[key], hasLegacyDefaults(theme), defaults[field]) || "";
+}
+
+/** The stored button radius, or "" when it is the default. */
+export function getThemeRadiusOverride(theme, mode) {
+    return resolveThemeRadius(theme[`${mode}Radius`] || theme.btnRadius, hasLegacyDefaults(theme)) || "";
+}
+
+const FROSTED_PROPS = [
+    '--frosted-input-bg',
+    '--frosted-overlay',
+    '--frosted-chip',
+    '--frosted-active',
+    '--border-focus'
+];
+
 const SURFACE_PROPS = [
     '--surface',
     '--surface-1',
@@ -238,6 +282,32 @@ function clearSurfaceInlineStyles(target) {
     SURFACE_PROPS.forEach((prop) => target.style.removeProperty(prop));
 }
 
+/** Carries the theme into the tokens only the frosted style has: fields, floating menus, chips and selected states. */
+function applyFrostedTokens(target, isDark, ink) {
+    FROSTED_PROPS.forEach((prop) => target.style.removeProperty(prop));
+    if (!isFrostedUi()) return;
+
+    const surface = parseHexColor(target.style.getPropertyValue('--surface'));
+    if (surface) {
+        // The style's own hairline borders and solid surfaces work on any card colour.
+        ['--border', '--border-subtle', '--border-color', '--border-glass', '--surface-glass']
+            .forEach((prop) => target.style.removeProperty(prop));
+        const input = isDark ? blendRgb(surface, { r: 0, g: 0, b: 0 }, 0.3) : surface;
+        const overlay = isDark ? blendRgb(surface, { r: 255, g: 255, b: 255 }, 0.04) : surface;
+        target.style.setProperty('--frosted-input-bg', rgbToHex(input.r, input.g, input.b));
+        target.style.setProperty('--frosted-overlay',
+            `rgba(${Math.round(overlay.r)}, ${Math.round(overlay.g)}, ${Math.round(overlay.b)}, ${isDark ? 0.82 : 0.86})`);
+    }
+
+    const inkRgb = parseHexColor(ink);
+    if (inkRgb) {
+        const tint = (alpha) => `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, ${alpha})`;
+        target.style.setProperty('--frosted-chip', tint(isDark ? 0.055 : 0.04));
+        target.style.setProperty('--frosted-active', tint(isDark ? 0.11 : 0.075));
+        target.style.setProperty('--border-focus', tint(isDark ? 0.36 : 0.42));
+    }
+}
+
 export function applyCustomTheme(themeOrSettings) {
     if (!themeOrSettings || typeof document === "undefined") return;
     
@@ -250,21 +320,17 @@ export function applyCustomTheme(themeOrSettings) {
     const target = document.body;
     if (!target) return;
     const isDark = target.classList.contains("theme-dark");
-    const isDefaultPreset = !theme.name || theme.name === "Default";
-    const defaults = isDark ? DEFAULT_DARK_VALUES : DEFAULT_LIGHT_VALUES;
+    const mode = isDark ? "dark" : "light";
     console.log("[Theme] Applying custom theme. Mode:", isDark ? "dark" : "light", "Custom theme object:", theme);
 
-    const effectiveRadius = resolveThemeRadius(
-        isDark ? (theme.darkRadius || theme.btnRadius) : (theme.lightRadius || theme.btnRadius),
-        isDefaultPreset
-    );
-    const effectiveCard = resolveThemeField(isDark ? theme.darkCard : theme.lightCard, isDefaultPreset, defaults.card);
-    const effectiveBg = resolveThemeField(isDark ? theme.darkBg : theme.lightBg, isDefaultPreset, defaults.bg);
-    const effectiveAccent = resolveThemeField(isDark ? theme.darkAccent : theme.lightAccent, isDefaultPreset, defaults.accent);
-    const effectiveAccent2 = resolveThemeField(isDark ? theme.darkAccent2 : theme.lightAccent2, isDefaultPreset, defaults.accent2);
-    const effectiveAccent3 = resolveThemeField(isDark ? theme.darkAccent3 : theme.lightAccent3, isDefaultPreset, defaults.accent3);
-    const effectiveInk = resolveThemeField(isDark ? theme.darkInk : theme.lightInk, isDefaultPreset, defaults.ink);
-    const effectiveMuted = resolveThemeField(isDark ? theme.darkMuted : theme.lightMuted, isDefaultPreset, defaults.muted);
+    const effectiveRadius = getThemeRadiusOverride(theme, mode);
+    const effectiveCard = getThemeOverride(theme, mode, "card");
+    const effectiveBg = getThemeOverride(theme, mode, "bg");
+    const effectiveAccent = getThemeOverride(theme, mode, "accent");
+    const effectiveAccent2 = getThemeOverride(theme, mode, "accent2");
+    const effectiveAccent3 = getThemeOverride(theme, mode, "accent3");
+    const effectiveInk = getThemeOverride(theme, mode, "ink");
+    const effectiveMuted = getThemeOverride(theme, mode, "muted");
 
     if (effectiveRadius) {
         const cardRadius = computeCardRadius(effectiveRadius);
@@ -346,14 +412,19 @@ export function applyCustomTheme(themeOrSettings) {
     if (effectiveAccent) {
         target.style.setProperty('--accent', effectiveAccent);
         target.style.setProperty('--primary', effectiveAccent);
+        target.style.setProperty('--signal', effectiveAccent);
         target.style.setProperty('--on-primary', getContrastColor(effectiveAccent));
         const accParsed = parseHexColor(effectiveAccent);
-        if (accParsed) {
+        // The frosted style has no glow.
+        if (isFrostedUi()) {
+            target.style.removeProperty('--accent-glow');
+        } else if (accParsed) {
             target.style.setProperty('--accent-glow', `rgba(${accParsed.r}, ${accParsed.g}, ${accParsed.b}, ${isDark ? 0.35 : 0.25})`);
         }
     } else {
         target.style.removeProperty('--accent');
         target.style.removeProperty('--primary');
+        target.style.removeProperty('--signal');
         target.style.removeProperty('--on-primary');
         target.style.removeProperty('--accent-glow');
     }
@@ -371,6 +442,8 @@ export function applyCustomTheme(themeOrSettings) {
         target.style.removeProperty('--ink');
         target.style.color = '';
     }
+
+    applyFrostedTokens(target, isDark, effectiveInk);
 
     if (effectiveMuted) target.style.setProperty('--muted', effectiveMuted);
     else target.style.removeProperty('--muted');

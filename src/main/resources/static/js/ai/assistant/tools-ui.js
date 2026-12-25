@@ -58,7 +58,7 @@ export const UI_TOOLS = {
         async run(ctx) {
             const ctrl = ui(ctx);
             if (!ctrl) return { facts: { error: NO_UI } };
-            return { facts: { snapshot: ctrl.snapshot() } };
+            return { facts: { snapshot: await ctrl.snapshot() } };
         }
     },
 

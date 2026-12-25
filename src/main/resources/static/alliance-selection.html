@@ -503,7 +503,7 @@
 
         .modal-tab-btn.active {
             background: var(--accent);
-            color: white;
+            color: var(--on-primary, #ffffff);
         }
 
         .modal-tab-content {
@@ -1000,8 +1000,8 @@
             font-size: 0.85rem;
         }
 
-        .list-adjust-field.want > span { color: #16a34a; }
-        .list-adjust-field.avoid > span { color: #d97706; }
+        .list-adjust-field.want > span { color: var(--success); }
+        .list-adjust-field.avoid > span { color: var(--warning); }
         .list-adjust-field.dnp > span { color: #dc2626; }
 
         .list-adjust-reset {
@@ -1063,8 +1063,8 @@
         }
 
         .rec-adj { font-weight: 800; }
-        .rec-adj-want { color: #16a34a; }
-        .rec-adj-avoid { color: #d97706; }
+        .rec-adj-want { color: var(--success); }
+        .rec-adj-avoid { color: var(--warning); }
         .rec-adj-dnp { color: #dc2626; }
 
         .pick-score {
@@ -1327,7 +1327,7 @@
                 </div>
                 <div class="breakdown-stat-card" id="breakdown-card-xP">
                     <div class="breakdown-stat-label" data-i18n="alliance-selection.match13_xP">Match 13 xP</div>
-                    <div class="breakdown-stat-val highlight-xP" id="breakdown-stat-xP" style="color: #10b981;">-</div>
+                    <div class="breakdown-stat-val highlight-xP" id="breakdown-stat-xP" style="color: var(--success);">-</div>
                 </div>
                 <div class="breakdown-stat-card" id="breakdown-card-opr">
                     <div class="breakdown-stat-label" data-i18n="alliance-selection.tba_opr">TBA OPR</div>

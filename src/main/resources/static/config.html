@@ -14,8 +14,6 @@
     <title>ObsidianScout | Settings</title>
 
     <link rel="stylesheet" href="/css/app.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/brands.min.css" />
 
     <link rel="manifest" href="/manifest.json" />
 </head>
@@ -170,7 +168,7 @@
 
                         </select>
 
-                        <p class="notice mt-6" style="margin-bottom: 0;">Shows a quick-jump reminder for your next assigned match on non-scouting pages.</p>
+                        <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="config.next_match_toast_hint">Shows a quick-jump reminder for your next assigned match on non-scouting pages.</p>
 
                     </div>
 
@@ -270,7 +268,7 @@
 
                 <div class="card soft mt-16" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 18px; border-radius: var(--radius);">
                     <h4 style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
-                        <span class="material-symbols-outlined" style="color: var(--accent);">palette</span> <span>Appearance &amp; UI</span>
+                        <span class="material-symbols-outlined" style="color: var(--accent);">palette</span> <span data-i18n="config.appearance_ui">Appearance &amp; UI</span>
                     </h4>
                     <div class="form-grid mt-16">
 
@@ -286,11 +284,13 @@
 
                             <option value="poster-sheet" data-i18n="config.ui_style_poster_sheet">Poster (Cream)</option>
 
-                            <option value="poster-soda" data-i18n="config.ui_style_poster_soda">Poster (Green)</option>
+                            <!-- Not offered any more; kept so people already using one still see its name. -->
 
-                            <option value="poster-diner" data-i18n="config.ui_style_poster_diner">Poster (Teal)</option>
+                            <option value="poster-soda" hidden disabled data-i18n="config.ui_style_poster_soda">Poster (Green)</option>
 
-                            <option value="poster-blueprint" data-i18n="config.ui_style_poster_blueprint">Poster (Blue)</option>
+                            <option value="poster-diner" hidden disabled data-i18n="config.ui_style_poster_diner">Poster (Teal)</option>
+
+                            <option value="poster-blueprint" hidden disabled data-i18n="config.ui_style_poster_blueprint">Poster (Blue)</option>
 
                             <option value="poster-jazz" data-i18n="config.ui_style_poster_jazz">Poster (Dark)</option>
 
@@ -616,6 +616,22 @@
                     </div>
                 </div>
 
+                <!-- Debug file: settings only, to reproduce a problem -->
+                <div class="card soft mt-24" id="debug-config-card" style="border: 1px solid var(--border-color, rgba(255,255,255,0.1)); padding: 20px; border-radius: var(--radius); margin-top: 24px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                        <div style="flex: 1; min-width: 240px;">
+                            <h2 style="margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px;">
+                                <span class="material-symbols-outlined">bug_report</span> <span data-i18n="debugfile.title">Debug file</span>
+                            </h2>
+                            <p class="notice mt-6" data-i18n="debugfile.desc_web">Having a problem? Download this file and send it to the person helping you, so they can set up the same settings. It describes this browser; if the problem is in the app, download it from the app instead.</p>
+                            <p class="notice mt-6" style="margin-bottom: 0;" data-i18n="debugfile.contents">Included: your username, role and preferences, your team's settings and scouting forms, and this device's settings. Not included: passwords, API keys, your email, or any scouting data.</p>
+                        </div>
+                        <button id="debug-config-download" class="btn" type="button" style="display: inline-flex; align-items: center; gap: 6px;">
+                            <span class="material-symbols-outlined">download</span> <span data-i18n="debugfile.button">Download debug file</span>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="card soft danger-zone mt-24" style="border: 1px solid rgba(220, 53, 69, 0.2); background: rgba(220, 53, 69, 0.02); padding: 18px; border-radius: var(--radius); margin-top: 24px;">
                     <h3 style="color: #dc3545; margin-top: 0;" data-i18n="config.danger_zone">Danger Zone</h3>
                     <p class="notice" style="margin-bottom: 16px;" data-i18n="config.once_you_delete_your_account_t">Once you delete your account, there is no going back. Please be certain.</p>
@@ -632,6 +648,7 @@
 
     <script defer src="/js/settings.js"></script>
     <script defer src="/js/components/user-export.js"></script>
+    <script defer src="/js/components/debug-config.js"></script>
 
 </body>
 

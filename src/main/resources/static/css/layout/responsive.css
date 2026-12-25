@@ -3,8 +3,9 @@
    Cascades after all desktop layouts, components, and page styles.
    ========================================================================== */
 
-/* ── Mobile / Small-Screen Navigation & Layout (max-width: 900px) ───── */
-@media (max-width: 900px) {
+/* ── Mobile / Small-Screen Navigation & Layout (max-width: 899px) ───── */
+/* The layout scripts switch to desktop at innerWidth >= 900, so this must stop at 899px. */
+@media (max-width: 899px) {
     .nav-layout-field {
         display: none !important;
     }
@@ -339,15 +340,8 @@
     }
 }
 
-@media (min-width: 901px) and (max-width: 960px) {
-    .app-shell {
-        flex-direction: column;
-    }
-    .sidebar {
-        width: 100%;
-        height: auto;
-        position: relative;
-    }
+/* Small tablets in portrait (e.g. Surface Pro, 912px) keep the desktop side-by-side shell. */
+@media (min-width: 900px) and (max-width: 960px) {
     .main-content {
         padding: 24px;
     }

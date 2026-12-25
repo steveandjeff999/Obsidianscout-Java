@@ -290,7 +290,7 @@ body.theme-dark .modal-container {
 .wizard-step-dot.completed {
     background: var(--accent);
     border-color: var(--accent);
-    color: #fff;
+    color: var(--on-primary, #ffffff);
 }
 
 .wizard-step-content {

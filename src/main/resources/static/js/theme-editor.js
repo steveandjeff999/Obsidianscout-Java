@@ -56,53 +56,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             previewBox.style.filter = val === "off" ? "" : `url(#cb-sim-${val})`;
         });
     }
-    const NEW_DEFAULT_COLORS = {
-        light: {
-            accent: "#5b4ec7",
-            accent2: "#7065a2",
-            accent3: "#7d71dc",
-            ink: "#1b1a17",
-            muted: "#6e6b64",
-            card: "#ffffff",
-            bg: "#f5f4f0"
-        },
-        dark: {
-            accent: "#7065a2",
-            accent2: "#968cc9",
-            accent3: "#b4acdc",
-            ink: "#f2f1f6",
-            muted: "#b5b3c2",
-            card: "#2b2c32",
-            bg: "#222327"
-        }
-    };
-
-    const LEGACY_DEFAULT_DARK = {
-        accent: new Set(["", "#3ccfc0", "#7065a2"]),
-        accent2: new Set(["", "#f2a353", "#968cc9"]),
-        accent3: new Set(["", "#6aa2ff", "#b4acdc"]),
-        ink: new Set(["", "#f4f2ed", "#f2f1f6"]),
-        muted: new Set(["", "#c3bfb8", "#b5b3c2"]),
-        card: new Set(["", "#111116", "#2b2c32"]),
-        bg: new Set(["", "#222327"])
-    };
-
-    const LEGACY_DEFAULT_LIGHT = {
-        accent: new Set(["", "#0b8f88", "#5b4ec7"]),
-        accent2: new Set(["", "#f28b35", "#7065a2"]),
-        accent3: new Set(["", "#255a9c", "#7d71dc"]),
-        ink: new Set(["", "#1d1a17", "#1b1a17"]),
-        muted: new Set(["", "#5f5b55", "#6e6b64"]),
-        card: new Set(["", "#ffffff"]),
-        bg: new Set(["", "#f6f1e8", "#f5f4f0"])
-    };
-
-    function displayColorForForm(value, isDefaultPreset, legacySet, fallback) {
-        if (!value || !String(value).trim()) return fallback;
-        const trimmed = String(value).trim();
-        if (isDefaultPreset && legacySet.has(trimmed.toLowerCase())) return fallback;
-        return trimmed;
-    }
+    // The look of the interface style in use with no custom theme. A field left at its default is saved as "".
+    const DEFAULTS = Obsidianscout.getThemeDefaults();
+    const COLOR_FIELDS = ["accent", "accent2", "accent3", "ink", "muted", "card", "bg"];
+    const themeKey = (mode, field) => mode + field.charAt(0).toUpperCase() + field.slice(1);
 
     let loadedSettings = {};
     let themes = [];
@@ -119,27 +76,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         // If themes list is empty, initialize with a Default preset using existing theme values
         if (themes.length === 0) {
-            const legacyTheme = loadedSettings.theme || {};
-            themes.push({
-                name: "Default",
-                lightAccent: legacyTheme.lightAccent || "#5b4ec7",
-                lightAccent2: legacyTheme.lightAccent2 || "#7065a2",
-                lightAccent3: legacyTheme.lightAccent3 || "#7d71dc",
-                lightInk: legacyTheme.lightInk || "#1b1a17",
-                lightMuted: legacyTheme.lightMuted || "#6e6b64",
-                lightBg: legacyTheme.lightBg || "#f5f4f0",
-                lightRadius: legacyTheme.lightRadius || legacyTheme.btnRadius || "4px",
-                darkAccent: legacyTheme.darkAccent || "#7065a2",
-                darkAccent2: legacyTheme.darkAccent2 || "#968cc9",
-                darkAccent3: legacyTheme.darkAccent3 || "#b4acdc",
-                darkInk: legacyTheme.darkInk || "#f2f1f6",
-                darkMuted: legacyTheme.darkMuted || "#b5b3c2",
-                darkBg: legacyTheme.darkBg || "#222327",
-                darkRadius: legacyTheme.darkRadius || legacyTheme.btnRadius || "4px",
-                btnRadius: legacyTheme.darkRadius || legacyTheme.btnRadius || "4px",
-                lightCard: legacyTheme.lightCard || "#ffffff",
-                darkCard: legacyTheme.darkCard || "#2b2c32"
-            });
+            themes.push({ ...(loadedSettings.theme || {}), name: "Default" });
             activeThemeName = "Default";
         }
 
@@ -204,7 +141,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (bgValue.startsWith("#") && (bgValue.length === 4 || bgValue.length === 7)) {
                     document.getElementById(`theme-${target}-bg-solid`).value = bgValue;
                 } else {
-                    document.getElementById(`theme-${target}-bg-solid`).value = target === "light" ? "#f5f4f0" : "#222327";
+                    document.getElementById(`theme-${target}-bg-solid`).value = DEFAULTS[target].bg;
                 }
             }
         }
@@ -296,66 +233,40 @@ document.addEventListener("DOMContentLoaded", async () => {
     function setRadiusSelectValue(selectId, val) {
         const sel = document.getElementById(selectId);
         if (!sel) return;
-        const normalized = val || "4px";
-        const exists = Array.from(sel.options).some(opt => opt.value === normalized);
+        const exists = Array.from(sel.options).some(opt => opt.value === val);
         if (!exists) {
             const opt = document.createElement("option");
-            opt.value = normalized;
-            opt.textContent = `Custom (${normalized})`;
+            opt.value = val;
+            opt.textContent = `Custom (${val})`;
             sel.appendChild(opt);
         }
-        sel.value = normalized;
+        sel.value = val;
     }
 
     function populateForm(theme) {
         if (!theme) return;
-        const isDefaultPreset = !theme.name || theme.name === "Default";
-        document.getElementById("theme-light-accent").value = displayColorForForm(theme.lightAccent, isDefaultPreset, LEGACY_DEFAULT_LIGHT.accent, NEW_DEFAULT_COLORS.light.accent);
-        document.getElementById("theme-light-accent2").value = displayColorForForm(theme.lightAccent2, isDefaultPreset, LEGACY_DEFAULT_LIGHT.accent2, NEW_DEFAULT_COLORS.light.accent2);
-        document.getElementById("theme-light-accent3").value = displayColorForForm(theme.lightAccent3, isDefaultPreset, LEGACY_DEFAULT_LIGHT.accent3, NEW_DEFAULT_COLORS.light.accent3);
-        document.getElementById("theme-light-ink").value = displayColorForForm(theme.lightInk, isDefaultPreset, LEGACY_DEFAULT_LIGHT.ink, NEW_DEFAULT_COLORS.light.ink);
-        document.getElementById("theme-light-muted").value = displayColorForForm(theme.lightMuted, isDefaultPreset, LEGACY_DEFAULT_LIGHT.muted, NEW_DEFAULT_COLORS.light.muted);
-        const lightCardEl = document.getElementById("theme-light-card");
-        if (lightCardEl) lightCardEl.value = displayColorForForm(theme.lightCard, isDefaultPreset, LEGACY_DEFAULT_LIGHT.card, NEW_DEFAULT_COLORS.light.card);
-        setRadiusSelectValue("theme-light-radius", theme.lightRadius || theme.btnRadius || "4px");
-        parseAndPopulateBg("light", displayColorForForm(theme.lightBg, isDefaultPreset, LEGACY_DEFAULT_LIGHT.bg, NEW_DEFAULT_COLORS.light.bg));
-
-        document.getElementById("theme-dark-accent").value = displayColorForForm(theme.darkAccent, isDefaultPreset, LEGACY_DEFAULT_DARK.accent, NEW_DEFAULT_COLORS.dark.accent);
-        document.getElementById("theme-dark-accent2").value = displayColorForForm(theme.darkAccent2, isDefaultPreset, LEGACY_DEFAULT_DARK.accent2, NEW_DEFAULT_COLORS.dark.accent2);
-        document.getElementById("theme-dark-accent3").value = displayColorForForm(theme.darkAccent3, isDefaultPreset, LEGACY_DEFAULT_DARK.accent3, NEW_DEFAULT_COLORS.dark.accent3);
-        document.getElementById("theme-dark-ink").value = displayColorForForm(theme.darkInk, isDefaultPreset, LEGACY_DEFAULT_DARK.ink, NEW_DEFAULT_COLORS.dark.ink);
-        document.getElementById("theme-dark-muted").value = displayColorForForm(theme.darkMuted, isDefaultPreset, LEGACY_DEFAULT_DARK.muted, NEW_DEFAULT_COLORS.dark.muted);
-        const darkCardEl = document.getElementById("theme-dark-card");
-        if (darkCardEl) darkCardEl.value = displayColorForForm(theme.darkCard, isDefaultPreset, LEGACY_DEFAULT_DARK.card, NEW_DEFAULT_COLORS.dark.card);
-        setRadiusSelectValue("theme-dark-radius", theme.darkRadius || theme.btnRadius || "4px");
-        parseAndPopulateBg("dark", displayColorForForm(theme.darkBg, isDefaultPreset, LEGACY_DEFAULT_DARK.bg, NEW_DEFAULT_COLORS.dark.bg));
+        ["light", "dark"].forEach(mode => {
+            COLOR_FIELDS.forEach(field => {
+                const value = Obsidianscout.getThemeOverride(theme, mode, field) || DEFAULTS[mode][field];
+                if (field === "bg") parseAndPopulateBg(mode, value);
+                else document.getElementById(`theme-${mode}-${field}`).value = value;
+            });
+            setRadiusSelectValue(`theme-${mode}-radius`, Obsidianscout.getThemeRadiusOverride(theme, mode));
+        });
     }
 
     function saveCurrentPresetFromForm() {
-        if (selectedPresetIndex < 0 || selectedPresetIndex >= themes.length) return;
-        const lightRadiusVal = document.getElementById("theme-light-radius").value;
-        const darkRadiusVal = document.getElementById("theme-dark-radius").value;
-
-        themes[selectedPresetIndex].lightAccent = document.getElementById("theme-light-accent").value;
-        themes[selectedPresetIndex].lightAccent2 = document.getElementById("theme-light-accent2").value;
-        themes[selectedPresetIndex].lightAccent3 = document.getElementById("theme-light-accent3").value;
-        themes[selectedPresetIndex].lightInk = document.getElementById("theme-light-ink").value;
-        themes[selectedPresetIndex].lightMuted = document.getElementById("theme-light-muted").value;
-        const lightCardEl = document.getElementById("theme-light-card");
-        if (lightCardEl) themes[selectedPresetIndex].lightCard = lightCardEl.value;
-        themes[selectedPresetIndex].lightBg = document.getElementById("theme-light-bg").value.trim();
-        themes[selectedPresetIndex].lightRadius = lightRadiusVal;
-
-        themes[selectedPresetIndex].darkAccent = document.getElementById("theme-dark-accent").value;
-        themes[selectedPresetIndex].darkAccent2 = document.getElementById("theme-dark-accent2").value;
-        themes[selectedPresetIndex].darkAccent3 = document.getElementById("theme-dark-accent3").value;
-        themes[selectedPresetIndex].darkInk = document.getElementById("theme-dark-ink").value;
-        themes[selectedPresetIndex].darkMuted = document.getElementById("theme-dark-muted").value;
-        const darkCardEl = document.getElementById("theme-dark-card");
-        if (darkCardEl) themes[selectedPresetIndex].darkCard = darkCardEl.value;
-        themes[selectedPresetIndex].darkBg = document.getElementById("theme-dark-bg").value.trim();
-        themes[selectedPresetIndex].darkRadius = darkRadiusVal;
-        themes[selectedPresetIndex].btnRadius = darkRadiusVal; // fallback for legacy
+        const theme = themes[selectedPresetIndex];
+        if (!theme) return;
+        ["light", "dark"].forEach(mode => {
+            COLOR_FIELDS.forEach(field => {
+                const value = document.getElementById(`theme-${mode}-${field}`).value.trim();
+                theme[themeKey(mode, field)] = value.toLowerCase() === DEFAULTS[mode][field] ? "" : value;
+            });
+            theme[`${mode}Radius`] = document.getElementById(`theme-${mode}-radius`).value;
+        });
+        // Blank marks a theme whose defaults are stored as "" (see hasLegacyDefaults in js/layout/theme.js).
+        theme.btnRadius = "";
     }
 
     function rebuildPresetDropdown() {
@@ -392,10 +303,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             ? document.getElementById("theme-dark-radius").value
             : document.getElementById("theme-light-radius").value;
         
-        previewBox.style.setProperty('--preview-radius', radiusVal);
+        const previewDefaults = DEFAULTS[isDarkPreview ? "dark" : "light"];
+        previewBox.style.setProperty('--preview-radius', radiusVal || previewDefaults.radius);
 
         let cardRadius = "16px";
-        if (radiusVal === "0px") cardRadius = "0px";
+        if (!radiusVal) cardRadius = previewDefaults.cardRadius;
+        else if (radiusVal === "0px") cardRadius = "0px";
         else if (radiusVal === "6px") cardRadius = "8px";
         else if (radiusVal === "8px") cardRadius = "12px";
         else if (radiusVal === "12px") cardRadius = "16px";
@@ -423,25 +336,26 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         if (isDarkPreview) {
-            const bg = document.getElementById("theme-dark-bg").value.trim() || NEW_DEFAULT_COLORS.dark.bg;
+            const bg = document.getElementById("theme-dark-bg").value.trim() || DEFAULTS.dark.bg;
             const accent = document.getElementById("theme-dark-accent").value;
             const accent2 = document.getElementById("theme-dark-accent2").value;
             const accent3 = document.getElementById("theme-dark-accent3").value;
             const ink = document.getElementById("theme-dark-ink").value;
             const muted = document.getElementById("theme-dark-muted").value;
-            const cardBg = document.getElementById("theme-dark-card") ? document.getElementById("theme-dark-card").value : NEW_DEFAULT_COLORS.dark.card;
+            const cardBg = document.getElementById("theme-dark-card") ? document.getElementById("theme-dark-card").value : DEFAULTS.dark.card;
             
             previewBox.style.background = bg;
             previewBox.style.setProperty('--preview-accent', accent);
             previewBox.style.setProperty('--preview-on-accent', getContrastColor(accent));
             previewBox.style.setProperty('--preview-accent2', accent2);
+            previewBox.style.setProperty('--preview-on-accent2', getContrastColor(accent2));
             previewBox.style.setProperty('--preview-accent3', accent3);
             previewBox.style.setProperty('--preview-ink', ink);
             previewBox.style.setProperty('--preview-muted', muted);
             previewBox.style.setProperty('--preview-card-bg', cardBg);
             previewBox.style.setProperty('--preview-card-border', 'rgba(255, 255, 255, 0.12)');
         } else {
-            const bg = document.getElementById("theme-light-bg").value.trim() || NEW_DEFAULT_COLORS.light.bg;
+            const bg = document.getElementById("theme-light-bg").value.trim() || DEFAULTS.light.bg;
             const accent = document.getElementById("theme-light-accent").value;
             const accent2 = document.getElementById("theme-light-accent2").value;
             const accent3 = document.getElementById("theme-light-accent3").value;
@@ -453,6 +367,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             previewBox.style.setProperty('--preview-accent', accent);
             previewBox.style.setProperty('--preview-on-accent', getContrastColor(accent));
             previewBox.style.setProperty('--preview-accent2', accent2);
+            previewBox.style.setProperty('--preview-on-accent2', getContrastColor(accent2));
             previewBox.style.setProperty('--preview-accent3', accent3);
             previewBox.style.setProperty('--preview-ink', ink);
             previewBox.style.setProperty('--preview-muted', muted);
@@ -642,27 +557,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Reset button
     const resetBtn = document.getElementById("theme-reset");
     if (resetBtn) {
-        resetBtn.addEventListener("click", () => {
-            document.getElementById("theme-light-accent").value = "#5b4ec7";
-            document.getElementById("theme-light-accent2").value = "#7065a2";
-            document.getElementById("theme-light-accent3").value = "#7d71dc";
-            document.getElementById("theme-light-ink").value = "#1b1a17";
-            document.getElementById("theme-light-muted").value = "#6e6b64";
-            if (document.getElementById("theme-light-card")) document.getElementById("theme-light-card").value = "#ffffff";
-            setRadiusSelectValue("theme-light-radius", "4px");
-            parseAndPopulateBg("light", NEW_DEFAULT_COLORS.light.bg);
-
-            document.getElementById("theme-dark-accent").value = "#7065a2";
-            document.getElementById("theme-dark-accent2").value = "#968cc9";
-            document.getElementById("theme-dark-accent3").value = "#b4acdc";
-            document.getElementById("theme-dark-ink").value = "#f2f1f6";
-            document.getElementById("theme-dark-muted").value = "#b5b3c2";
-            if (document.getElementById("theme-dark-card")) document.getElementById("theme-dark-card").value = "#2b2c32";
-            setRadiusSelectValue("theme-dark-radius", "4px");
-            parseAndPopulateBg("dark", NEW_DEFAULT_COLORS.dark.bg);
-            
+        resetBtn.addEventListener("click", async () => {
+            const current = themes[selectedPresetIndex];
+            if (!current) return;
+            if (!confirm(`Reset the preset "${current.name}" to the default look? Its custom colors will be lost.`)) return;
+            // No colors at all: the form fills with the interface's own defaults, which are then saved as "".
+            populateForm({ name: current.name, btnRadius: "" });
             updateVisualThemePreview();
-            Obsidianscout.showToast("Selected preset values reset in form. Click Save to persist.", "info");
+            await saveAllThemes(false);
         });
     }
 

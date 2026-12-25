@@ -63,7 +63,7 @@
 
         .tab-btn.active .tab-count-badge {
             background: var(--accent);
-            color: white;
+            color: var(--on-primary, #ffffff);
         }
 
         .stats-grid {
@@ -274,7 +274,7 @@
 
         .btn-mini.sync {
             background: var(--accent);
-            color: white;
+            color: var(--on-primary, #ffffff);
         }
 
         .btn-mini.qr {
@@ -293,7 +293,7 @@
 
         .btn-mini.delete {
             background: rgba(244, 67, 54, 0.1);
-            color: #f44336;
+            color: var(--danger);
         }
 
         .btn-mini.delete:hover {
@@ -425,7 +425,7 @@
                         <button id="btn-import-cache" class="btn secondary" type="button"
                             data-i18n="cache-manager.import_cache_json">Import Cache JSON</button>
                         <button id="btn-clear-cache" class="btn ghost" type="button"
-                            style="color: #f44336; border-color: rgba(244, 67, 54, 0.3);"
+                            style="color: var(--danger); border-color: rgba(244, 67, 54, 0.3);"
                             data-i18n="cache-manager.clear_all_caches">Clear All Caches</button>
 
                         <input type="file" id="cache-import-file" class="input-hidden" accept=".json" />
@@ -529,7 +529,7 @@
                         <button id="btn-import-history" class="btn secondary" type="button"
                             data-i18n="cache-manager.import_device_history_backup">Import History Backup</button>
                         <button id="btn-clear-history" class="btn ghost" type="button"
-                            style="color: #f44336; border-color: rgba(244, 67, 54, 0.3);"
+                            style="color: var(--danger); border-color: rgba(244, 67, 54, 0.3);"
                             data-i18n="cache-manager.clear_all_history">Clear History</button>
 
                         <input type="file" id="history-import-file" class="input-hidden" accept=".json" />

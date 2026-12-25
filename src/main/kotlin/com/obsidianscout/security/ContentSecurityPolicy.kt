@@ -27,11 +27,11 @@ object ContentSecurityPolicy {
     }
 
     // An executable script element without src: no type, a JavaScript MIME type, or a module. Data blocks
-    // (application/ld+json, text/template, importmap is not used) don't run and need no hash.
+    // (application/ld+json, text/template) don't run and need no hash; an import map does need one.
     private val INLINE_SCRIPT = Regex("""<script\b([^>]*)>(.*?)</script\s*>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val SRC_ATTR = Regex("""\bsrc\s*=""", RegexOption.IGNORE_CASE)
     private val TYPE_ATTR = Regex("""\btype\s*=\s*["']?([^"'\s>]+)""", RegexOption.IGNORE_CASE)
-    private val JS_TYPES = setOf("", "module", "text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript")
+    private val JS_TYPES = setOf("", "module", "text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript", "importmap")
 
     /** `'sha256-...'` sources for every inline executable script in [html], in page order, without duplicates. */
     fun inlineScriptHashes(html: String): List<String> {

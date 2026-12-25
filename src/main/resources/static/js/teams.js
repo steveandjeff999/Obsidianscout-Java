@@ -25,8 +25,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     Obsidianscout.wireLogout();
     Obsidianscout.wireThemeToggle();
 
-    const table = document.getElementById("teams-table");
-    tableCard = table.closest(".card");
+    tableCard = document.getElementById("teams-list");
     originalTableCardHTML = tableCard.innerHTML;
 
     await initTeamsPage();

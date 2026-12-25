@@ -2574,7 +2574,7 @@ async function renderCustomAnalyticsView(target, config, snapshot, live) {
                         <h1 style="margin: 0 0 4px 0;">${reportTitle}</h1>
                         <p class="notice" style="margin: 0;">${reportDesc}</p>
                     </div>
-                    <div id="shared-cross-filter-badge" class="badge" style="display: none; background: var(--accent); color: #fff; cursor: pointer;">
+                    <div id="shared-cross-filter-badge" class="badge" style="display: none; background: var(--accent); color: var(--on-primary, #ffffff); cursor: pointer;">
                         Filtered: Team <span id="shared-cross-team-text"></span> (Click to Reset)
                     </div>
                 </div>

@@ -206,7 +206,7 @@ body.theme-dark .topbar-dropdown-menu .sidebar-link:hover {
 
 .topbar-dropdown-menu .sidebar-link.active {
     background: var(--accent) !important;
-    color: #ffffff !important;
+    color: var(--on-primary, #ffffff) !important;
     font-weight: 700 !important;
 }
 

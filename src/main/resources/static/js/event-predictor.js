@@ -219,19 +219,7 @@ function renderPredictionsList() {
         return;
     }
 
-    const filtered = currentPredictions.filter(match => {
-        if (!searchQuery) return true;
-
-        // Match label check
-        if (match.label.toLowerCase().includes(searchQuery)) return true;
-
-        // Team numbers check
-        const redTeams = match.redAlliance.teams.map(t => t.teamNumber.toString());
-        const blueTeams = match.blueAlliance.teams.map(t => t.teamNumber.toString());
-        
-        return redTeams.some(num => num.includes(searchQuery)) || 
-               blueTeams.some(num => num.includes(searchQuery));
-    });
+    const filtered = Obsidianscout.searchMatches(currentPredictions, searchQuery);
 
     countBadge.textContent = `${filtered.length} matches`;
 

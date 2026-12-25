@@ -69,13 +69,13 @@ body.theme-dark .gamepad-card {
     font-size: 22px;
     flex-shrink: 0;
     background: rgba(245, 158, 11, 0.15);
-    color: #f59e0b;
+    color: var(--warning);
     transition: all 0.2s ease;
 }
 
 .gamepad-hardware-icon-box.connected {
     background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
+    color: var(--success);
 }
 
 .gamepad-hardware-text {
@@ -395,7 +395,7 @@ body.theme-dark .gamepad-hud-chip {
 
 .gamepad-hud-chip.pressed {
     background: var(--accent, #6366f1) !important;
-    color: #fff !important;
+    color: var(--on-primary, #ffffff) !important;
     border-color: var(--accent, #6366f1) !important;
     box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 50%, transparent) !important;
     transform: scale(1.04);
@@ -449,7 +449,7 @@ body.theme-dark .gamepad-filter-chip {
 
 .btn-del-binding {
     background: rgba(239, 68, 68, 0.12) !important;
-    color: #ef4444 !important;
+    color: var(--danger) !important;
     border: 1px solid rgba(239, 68, 68, 0.3) !important;
 }
 
@@ -562,13 +562,13 @@ body.theme-dark .gamepad-modal-sheet {
 .gamepad-banner.warning-red {
     background: rgba(239, 68, 68, 0.12);
     border: 1px solid rgba(239, 68, 68, 0.4);
-    color: #f87171;
+    color: var(--danger);
 }
 
 .gamepad-banner.warning-amber {
     background: rgba(245, 158, 11, 0.12);
     border: 1px solid rgba(245, 158, 11, 0.4);
-    color: #fbbf24;
+    color: var(--warning);
 }
 
 .gamepad-banner-title {
@@ -651,13 +651,13 @@ body.theme-dark .gamepad-input-capture-card {
 
 .badge-phase-endgame {
     background: rgba(16, 185, 129, 0.18) !important;
-    color: #34d399 !important;
+    color: var(--success) !important;
     border: 1px solid rgba(16, 185, 129, 0.4) !important;
 }
 
 .badge-phase-global {
     background: rgba(245, 158, 11, 0.18) !important;
-    color: #fbbf24 !important;
+    color: var(--warning) !important;
     border: 1px solid rgba(245, 158, 11, 0.4) !important;
 }
 

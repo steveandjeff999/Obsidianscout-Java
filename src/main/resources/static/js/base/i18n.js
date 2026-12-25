@@ -248,6 +248,7 @@ export function injectLanguageSelector(sidebar) {
         wrap.style.marginTop = '8px';
         const sel = document.createElement('select');
         sel.id = 'lang-select';
+        sel.setAttribute('aria-label', 'Language');
         sel.style.padding = '6px';
         const opts = [
             { v: 'en', l: 'English' },

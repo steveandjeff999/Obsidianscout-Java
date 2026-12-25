@@ -1,6 +1,8 @@
 package com.obsidianscout.routes
 
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import com.obsidianscout.admin.DebugConfigService
+import com.obsidianscout.admin.DebugImportRequest
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.requireAdmin
 import com.obsidianscout.auth.requireAdminOrPage
@@ -9,6 +11,7 @@ import com.obsidianscout.auth.requireSession
 import com.obsidianscout.auth.requireSuperAdmin
 import com.obsidianscout.config.FeatureFlagUpdateRequest
 import com.obsidianscout.config.FeatureFlags
+import com.obsidianscout.config.JsonSupport
 import com.obsidianscout.scouting.MyStatsService
 import com.obsidianscout.scouting.DeviceStatusReport
 import com.obsidianscout.scouting.DeviceStatusService
@@ -17,11 +20,14 @@ import com.obsidianscout.scouting.PickListCommentRequest
 import com.obsidianscout.scouting.PickListCommentService
 import com.obsidianscout.scouting.UserPreferenceService
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.header
 import io.ktor.server.plugins.origin
@@ -37,6 +43,7 @@ import io.ktor.server.routing.route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
@@ -219,6 +226,29 @@ fun Route.selectedFeatureRoutes() {
         if (dl.bytes != null) call.respondBytes(dl.bytes, ContentType.Application.Zip)
         else call.respondFile(dl.file!!)
     }
+    // ---- Debug file: the caller's team and user settings, to reproduce a problem on a test team ----
+    get("/user/debug-config") {
+        val session = call.requireSession()
+        if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Not available")
+        DebugConfigService.checkRateLimit(session.userId)
+        val file = withContext(Dispatchers.IO) { DebugConfigService.build(session) }
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.respondText(JsonSupport.wireJson.encodeToString(JsonObject.serializer(), file), ContentType.Application.Json)
+    }
+    route("/admin/debug-config") {
+        post("/preview") {
+            call.requireSuperAdmin()
+            val request = call.receiveDebugImport()
+            call.respond(withContext(Dispatchers.IO) { DebugConfigService.preview(request.file) })
+        }
+        post("/import") {
+            val session = call.requireSuperAdmin()
+            quorumGuardSelected()
+            val request = call.receiveDebugImport()
+            call.respond(withContext(Dispatchers.IO) { DebugConfigService.import(session, request) })
+        }
+    }
+
     // ---- #21 Strength of schedule ----
     get("/matches/strength-of-schedule") {
         val session = call.requireSession()
@@ -377,6 +407,18 @@ fun Route.selectedFeatureRoutes() {
         val target = adminExportTarget(call.parameters["id"], session)
         val targetId = target[com.obsidianscout.db.Users.id].value.toString()
         call.respond(withContext(Dispatchers.IO) { com.obsidianscout.admin.UserExportJobs.status(session.userId, targetId, "admin:$targetId") })
+    }
+}
+
+/** Reads a debug file upload, refusing one over the size limit before it is held in memory. */
+private suspend fun ApplicationCall.receiveDebugImport(): DebugImportRequest {
+    val declared = request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        ?: throw ApiException(HttpStatusCode.LengthRequired, "Content-Length is required")
+    if (declared > DebugConfigService.MAX_IMPORT_BYTES) throw ApiException(HttpStatusCode.PayloadTooLarge, "This debug file is too large")
+    return try {
+        JsonSupport.json.decodeFromString(DebugImportRequest.serializer(), receiveText())
+    } catch (e: IllegalArgumentException) {
+        throw ApiException(HttpStatusCode.BadRequest, "This isn't a valid debug file")
     }
 }
 

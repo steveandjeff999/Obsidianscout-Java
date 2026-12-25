@@ -16,7 +16,9 @@ const {
     initTheme,
     toggleThemeMode,
     updateThemeToggleButtons,
-    applyCustomTheme
+    applyCustomTheme,
+    getThemeDefaults,
+    getThemeOverride
 } = await import(pathToFileURL(path.join(staticDir, "js/layout/theme.js")).href);
 
 function createClassList(initial = []) {
@@ -502,4 +504,55 @@ test("applyCustomTheme overrides per-field only when customized and leaves uncha
         assert.equal(body.style.getPropertyValue("--bg"), "#ffffff");
         assert.equal(documentElement.style.getPropertyValue("--bg"), "#ffffff");
     });
+});
+
+test("the theme editor's defaults match each interface style's own tokens", () => {
+    const block = (file, selector) => {
+        const css = readFileSync(path.join(staticDir, file), "utf8").replace(/\r\n/g, "\n");
+        const start = css.indexOf(selector);
+        assert.ok(start >= 0, `${selector} missing from ${file}`);
+        const body = css.slice(css.indexOf("{", start), css.indexOf("}", start));
+        return (name) => body.match(new RegExp(`\\s--${name}:\\s*([^;]+);`))?.[1];
+    };
+    const sources = [
+        ["frosted", "light", block("css/base/frosted.css", ":root:where(.ui-frosted:not(.theme-dark))")],
+        ["frosted", "dark", block("css/base/frosted.css", ":root:where(.ui-frosted).theme-dark")],
+        ["standard", "light", block("css/base/variables.css", ":root {")],
+        ["standard", "dark", block("css/base/variables.css", ":root.theme-default,\nbody.theme-default")]
+    ];
+    const names = { accent: "accent", accent2: "accent-2", accent3: "accent-3", ink: "ink", muted: "muted", card: "surface", bg: "bg" };
+    for (const [style, mode, token] of sources) {
+        for (const [field, name] of Object.entries(names)) {
+            assert.equal(getThemeDefaults(style)[mode][field], token(name), `${style} ${mode} ${field}`);
+        }
+    }
+});
+
+test("a custom theme reaches the frosted style's own tokens, and a reset theme leaves none behind", () => {
+    withMockDom({ "obsidian-theme": "dark" }, ({ body }) => {
+        initTheme();
+        const value = (name) => body.style.getPropertyValue(name);
+
+        applyCustomTheme({ theme: { name: "Team", btnRadius: "", darkRadius: "0px", darkAccent: "#7065a2", darkCard: "#102040", darkInk: "#ffeecc" } });
+        assert.equal(value("--primary"), "#7065a2");
+        assert.equal(value("--signal"), "#7065a2");
+        assert.equal(value("--btn-radius"), "0px");
+        assert.equal(value("--frosted-input-bg"), "#0b162d");
+        assert.ok(value("--frosted-overlay").startsWith("rgba("));
+        assert.equal(value("--frosted-active"), "rgba(255, 238, 204, 0.11)");
+        assert.equal(value("--border"), "", "the frosted hairline border is kept");
+
+        const reset = { name: "Team", btnRadius: "", lightRadius: "", darkRadius: "", darkAccent: "", darkCard: "", darkInk: "" };
+        applyCustomTheme({ theme: reset });
+        for (const name of ["--primary", "--signal", "--accent", "--btn-radius", "--radius", "--surface", "--ink", "--bg",
+            "--frosted-input-bg", "--frosted-overlay", "--frosted-chip", "--frosted-active", "--border-focus"]) {
+            assert.equal(value(name), "", name);
+        }
+    });
+});
+
+test("old palette values mean default only in a Default preset saved in the old format", () => {
+    const purple = { name: "Default", darkAccent: "#7065a2" };
+    assert.equal(getThemeOverride({ ...purple, btnRadius: "4px" }, "dark", "accent"), "");
+    assert.equal(getThemeOverride({ ...purple, btnRadius: "" }, "dark", "accent"), "#7065a2");
 });

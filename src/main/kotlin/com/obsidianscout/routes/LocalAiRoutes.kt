@@ -4,12 +4,14 @@ import com.obsidianscout.ai.ExternalAiChatRequest
 import com.obsidianscout.ai.ExternalAiConfigUpdateRequest
 import com.obsidianscout.ai.ExternalAiService
 import com.obsidianscout.ai.ExternalAiTestRequest
+import com.obsidianscout.ai.LocalAiModelPass
 import com.obsidianscout.ai.LocalAiModelService
 import com.obsidianscout.auth.ApiException
 import com.obsidianscout.auth.requireSession
 import com.obsidianscout.auth.requireSuperAdmin
 import com.obsidianscout.config.FeatureFlags
 import io.ktor.http.ContentType
+import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.http.content.LocalFileContent
@@ -31,6 +33,9 @@ import java.util.UUID
 @Serializable
 data class LocalAiTierRequest(val tier: String)
 
+@Serializable
+data class LocalAiModelPassBody(val pass: String)
+
 /** `/api/local-ai/...` and `/api/admin/local-ai/...` — mounted inside the `/api` route. */
 fun Route.localAiApiRoutes() {
     route("/local-ai") {
@@ -40,6 +45,13 @@ fun Route.localAiApiRoutes() {
             val session = call.requireSession()
             requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
             call.respond(LocalAiModelService.clientManifest())
+        }
+
+        // For the app's hidden assistant page, which has no session: see LocalAiModelPass.
+        post("/model-pass") {
+            val session = call.requireSession()
+            requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+            call.respond(LocalAiModelPassBody(LocalAiModelPass.issue()))
         }
 
         route("/external") {
@@ -161,9 +173,28 @@ fun Route.localAiApiRoutes() {
 /** `/models/...`: model weights and inference runtimes, served from disk (never bundled in the app). */
 fun Route.localAiModelFileRoutes() {
     route("/models") {
+        // Trades a pass for a cookie the browser only sends to /models/.
+        post("/pass") {
+            val pass = runCatching { call.receive<LocalAiModelPassBody>() }.getOrNull()?.pass
+            if (!LocalAiModelPass.isValid(pass)) throw ApiException(HttpStatusCode.Forbidden, "This model pass is not valid.")
+            call.response.cookies.append(
+                Cookie(
+                    name = LocalAiModelPass.COOKIE,
+                    value = pass!!,
+                    maxAge = LocalAiModelPass.LIFETIME_SECONDS,
+                    path = "/models/",
+                    httpOnly = true,
+                    secure = call.request.local.scheme.equals("https", ignoreCase = true) ||
+                        call.request.headers["X-Forwarded-Proto"]?.equals("https", ignoreCase = true) == true,
+                    extensions = mapOf("SameSite" to "Strict")
+                )
+            )
+            call.respond(HttpStatusCode.NoContent)
+        }
+
         get("{segments...}") {
             // Signed-in users only, so the multi-GB files can't be hotlinked.
-            call.requireSession()
+            if (!LocalAiModelPass.isValid(call.request.cookies[LocalAiModelPass.COOKIE])) call.requireSession()
             val segments = call.parameters.getAll("segments") ?: emptyList()
             val file = LocalAiModelService.resolveServedFile(segments)
                 ?: throw ApiException(HttpStatusCode.NotFound, "Not found")

@@ -757,6 +757,26 @@ object ConfigService {
         }
     }
 
+    /** Where the [kind] ("match", "pit" or "qualitative") form a team uses comes from: "alliance", "team" or "default". */
+    fun configSource(kind: String, teamNumber: Int, program: String = "FRC"): String = readTransaction {
+        val alliance = AllianceService.getActiveAllianceId(teamNumber, program)?.let { id ->
+            ScoutingAlliances.selectAll().where { ScoutingAlliances.id eq id }.firstOrNull()?.get(
+                when (kind) {
+                    "pit" -> ScoutingAlliances.pitConfigJson
+                    "qualitative" -> ScoutingAlliances.qualitativeConfigJson
+                    else -> ScoutingAlliances.matchConfigJson
+                }
+            )
+        }
+        val hasOwn = when (kind) {
+            "pit" -> !PitScoutingConfigs.selectAll().where { (PitScoutingConfigs.teamNumber eq teamNumber) and (PitScoutingConfigs.program eq program) }.empty()
+            "qualitative" -> !QualitativeScoutingConfigs.selectAll()
+                .where { (QualitativeScoutingConfigs.teamNumber eq teamNumber) and (QualitativeScoutingConfigs.program eq program) }.empty()
+            else -> !ScoutingConfigs.selectAll().where { (ScoutingConfigs.teamNumber eq teamNumber) and (ScoutingConfigs.program eq program) }.empty()
+        }
+        if (!alliance.isNullOrBlank()) "alliance" else if (hasOwn) "team" else "default"
+    }
+
     fun getConfigJson(teamNumber: Int, program: String = "FRC", local: Boolean = false): String {
         return try { readTransaction {
             if (!local) {

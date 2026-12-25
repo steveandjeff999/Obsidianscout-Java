@@ -97,8 +97,11 @@ object ApiCompat {
      * timer `mode` when they save a config, so they get the update warning.
      * 5: `statbotics` feature flag in `/api/auth/me` `features` (and `statbotics` on `/api/auth/status`). Apps from
      * app level 3 show EPA and Statbotics settings only while it is listed; with the flag off the server sends no EPA.
+     * 6: debug file (`GET /api/user/debug-config`, `POST /api/admin/debug-config/preview` and `/import`).
+     * 7: `/assistant-engine`, the page the app's own Assistant runs its data tools in. The app opens the Assistant in
+     * the browser on older servers.
      */
-    const val API_LEVEL = 5
+    const val API_LEVEL = 7
     /** 2: app knows the `timer` field type and keeps the config's canvas `layout` when it saves. */
     const val MIN_APP_API_LEVEL = 2
 }

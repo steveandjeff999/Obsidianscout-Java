@@ -160,4 +160,19 @@ class ServerAgentServiceTest {
         assertTrue(sys.contains("MULTI-STEP & UI NAVIGATION PLAYBOOK"))
         assertTrue(sys.contains("e1 [select] \"Interface Style\""))
     }
+
+    @Test
+    fun appPromptLeavesOutWebsiteControl() {
+        val site = ServerAgentService.buildSystemPrompt(session, AgentTurnRequest(eventKey = "2026cttd"))
+        val app = ServerAgentService.buildSystemPrompt(session, AgentTurnRequest(eventKey = "2026cttd", uiControlAvailable = false))
+        assertTrue("request_ui_control" in site)
+        for (word in listOf("request_ui_control", "Live Web UI", "ui_navigate", "ui_wait", "ui_snapshot")) assertFalse(word in app, word)
+        assertTrue("ask_user" in app)
+        assertTrue("/match-planning" in app)
+
+        val screens = ServerAgentService.buildSystemPrompt(session, AgentTurnRequest(eventKey = "2026cttd", appScreens = true))
+        assertTrue("request_ui_control" in screens)
+        assertTrue("control the app's own screens" in screens)
+        assertFalse("control the app's own screens" in site)
+    }
 }

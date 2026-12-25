@@ -10,6 +10,7 @@ import { isPublicMode } from '../base/public-mode.js';
 import { PAGE_SEARCH_KEYWORDS } from '../layout/navigation.js';
 import { toggleThemeMode, isPosterUi } from '../layout/theme.js';
 import { resolveEventKey } from '../utilities/helpers.js';
+import { parseMatchQuery, searchMatches, textHasWords } from '../utilities/match-search.js';
 import { loadEventAvatars, getCachedTeamAvatar } from '../services/team-avatars.js';
 
 const RECENT_KEY = "obsidianscout:recent_pages";
@@ -274,7 +275,7 @@ function collectActions() {
 
 function scoreMatch(text, tokens, exactStartBonus = false) {
     const lower = (text || "").toLowerCase();
-    if (!tokens.every((tok) => lower.includes(tok))) return -1;
+    if (!textHasWords(lower, tokens)) return -1;
     let score = 0;
     const joined = tokens.join(" ");
     if (lower === joined) score += 100;
@@ -355,6 +356,7 @@ function buildResults(rawQuery) {
     }
 
     const scored = [];
+    const matchQuery = parseMatchQuery(query);
 
     // 1. Pages
     pages.forEach((p) => {
@@ -388,7 +390,7 @@ function buildResults(rawQuery) {
             const nick = t.nickname || t.name || "";
             const haystack = `${num} team ${num} ${nick}`;
             const numMatch = tokens.length === 1 && /^\d+$/.test(tokens[0]) && num.startsWith(tokens[0]);
-            if (numMatch || tokens.every((tok) => haystack.toLowerCase().includes(tok))) {
+            if (numMatch || textHasWords(haystack, tokens)) {
                 let s = 30;
                 if (tokens.length === 1 && num === tokens[0]) s = 150;
                 else if (numMatch) s = 95;
@@ -416,55 +418,35 @@ function buildResults(rawQuery) {
         }
     }
 
-    // 4. Matches (e.g. "q12", "qm12", "sf1", "12")
+    // 4. Matches ("match 6", "q6", "sf 6-1", "254 match 6")
     if (Array.isArray(cachedMatches) && cachedMatches.length) {
-        const matchQuery = query.replace(/^match\s+/i, "").trim();
-        const isMatchLike = /^(q|qm|qual|sf|qf|f|p|pr|prac)?\s*\d+/i.test(matchQuery);
-        if (isMatchLike || matchQuery.length >= 2) {
-            const matchCandidates = [];
-            for (const m of cachedMatches) {
-                const label = matchShortLabel(m);
-                const key = String(m.matchKey || "");
-                const num = m.matchNumber != null ? String(m.matchNumber) : "";
-                const qmAlias = `qm${num} q${num} match ${num}`;
-                const haystack = `${label} ${key} ${qmAlias}`.toLowerCase();
-                if (!tokens.every((tok) => haystack.includes(tok))) continue;
-                let s = 20;
-                if (label.toLowerCase() === matchQuery || `qm${num}` === matchQuery || `q${num}` === matchQuery) {
-                    s = 120;
-                } else if (label.toLowerCase().startsWith(matchQuery)) {
-                    s = 80;
+        const isBareNumber = !matchQuery.level && !matchQuery.teams.length;
+        const score = matchQuery.level && matchQuery.numbers.length ? 160 : (isBareNumber ? 120 : 15);
+        searchMatches(cachedMatches, query, { teams: !isBareNumber, ranked: true }).slice(0, 8).forEach((m, i) => {
+            const label = matchShortLabel(m);
+            const key = String(m.matchKey || "");
+            scored.push({
+                id: `match:${key || label}`,
+                type: "match",
+                group: "Matches",
+                title: label,
+                subtitle: formatAllianceLine(m) || "Open in Predictor",
+                icon: "sports_score",
+                score: score - i / 10,
+                action: () => {
+                    const params = new URLSearchParams();
+                    if (key) params.set("matchKey", key);
+                    if (cachedEventKey) params.set("eventKey", cachedEventKey);
+                    window.location.href = `/predictor?${params.toString()}`;
                 }
-                matchCandidates.push({
-                    id: `match:${key || label}`,
-                    type: "match",
-                    group: "Matches",
-                    title: `${label}`,
-                    subtitle: formatAllianceLine(m) || "Open in Predictor",
-                    icon: "sports_score",
-                    score: s,
-                    action: () => {
-                        const params = new URLSearchParams();
-                        if (key) params.set("matchKey", key);
-                        if (cachedEventKey) params.set("eventKey", cachedEventKey);
-                        window.location.href = `/predictor?${params.toString()}`;
-                    }
-                });
-            }
-            matchCandidates.sort((a, b) => b.score - a.score);
-            scored.push(...matchCandidates.slice(0, 5));
-        }
+            });
+        });
     }
 
-    // Group in a friendly order while preserving top score overall
-    const groupOrder = { "Teams": 0, "Matches": 1, "Pages": 2, "Actions": 3 };
-    scored.sort((a, b) => {
-        if (Math.abs(b.score - a.score) > 20) return b.score - a.score;
-        const ga = groupOrder[a.group] ?? 9;
-        const gb = groupOrder[b.group] ?? 9;
-        if (ga !== gb) return ga - gb;
-        return b.score - a.score;
-    });
+    // Best result first, each group kept together under its best one.
+    const best = {};
+    scored.forEach((item) => { best[item.group] = Math.max(best[item.group] ?? 0, item.score); });
+    scored.sort((a, b) => best[b.group] - best[a.group] || a.group.localeCompare(b.group) || b.score - a.score);
 
     return scored.slice(0, 18);
 }
@@ -536,7 +518,7 @@ function ensureDom() {
         <div class="cmdk-dialog" role="dialog" aria-modal="true" aria-label="Quick command palette">
             <div class="cmdk-input-row">
                 <span class="material-symbols-outlined cmdk-search-icon" aria-hidden="true">search</span>
-                <input type="text" class="cmdk-input" placeholder="Search pages, teams (e.g. 254), matches (e.g. q12), or actions..." autocomplete="off" spellcheck="false" aria-label="Command palette search" />
+                <input type="text" class="cmdk-input" placeholder="Search pages, teams (e.g. 254), matches (e.g. match 12), or actions..." autocomplete="off" spellcheck="false" aria-label="Command palette search" />
                 <kbd class="cmdk-esc">Esc</kbd>
             </div>
             <div class="cmdk-list" role="listbox" aria-label="Command results"></div>

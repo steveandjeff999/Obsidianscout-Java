@@ -777,7 +777,7 @@
             .collab-status-bar[data-status="offline"] .collab-status-dot { background:#e74c3c; }
             .collab-status-editors { display:flex; gap:4px; margin-left:auto; }
             .collab-avatar-chip { width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
-                font-size:10px; font-weight:700; color:#fff; background:var(--accent, #6a00ff); border:2px solid var(--surface, #fff); }
+                font-size:10px; font-weight:700; color:var(--on-primary, #ffffff); background:var(--accent, #6a00ff); border:2px solid var(--surface, #fff); }
             .collab-avatar-chip.me { opacity:.6; }
             [data-collab-key].collab-focused { box-shadow:0 0 0 2px rgba(243,156,18,.55); }
             .collab-focus-badges { display:flex; gap:4px; margin:-4px 0 6px; }

@@ -73,7 +73,7 @@ val jsTest = tasks.register<Exec>("jsTest") {
     group = "verification"
     val nodeAvailable = runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false)
     onlyIf { nodeAvailable }
-    commandLine("node", "--test", "src/test/js/ai-assistant.test.mjs", "src/test/js/config-collab.test.mjs", "src/test/js/battery-rotation.test.mjs", "src/test/js/battery-rooms.test.mjs", "src/test/js/media-compression.test.mjs", "src/test/js/banner-sanitizer.test.mjs", "src/test/js/low-bandwidth.test.mjs", "src/test/js/offline-reliability.test.mjs", "src/test/js/live-refresh.test.mjs", "src/test/js/load-profile.test.mjs", "src/test/js/security-pow.test.mjs", "src/test/js/theme-mode.test.mjs", "src/test/js/tool-groups.test.mjs")
+    commandLine("node", "--test", "src/test/js/ai-assistant.test.mjs", "src/test/js/config-collab.test.mjs", "src/test/js/battery-rotation.test.mjs", "src/test/js/battery-rooms.test.mjs", "src/test/js/media-compression.test.mjs", "src/test/js/banner-sanitizer.test.mjs", "src/test/js/low-bandwidth.test.mjs", "src/test/js/offline-reliability.test.mjs", "src/test/js/live-refresh.test.mjs", "src/test/js/load-profile.test.mjs", "src/test/js/security-pow.test.mjs", "src/test/js/theme-mode.test.mjs", "src/test/js/frosted-ui.test.mjs", "src/test/js/match-search.test.mjs", "src/test/js/tool-groups.test.mjs", "src/test/js/app-engine.test.mjs", "src/test/js/debug-config.test.mjs")
 }
 tasks.named("check") { dependsOn(jsTest) }
 

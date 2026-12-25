@@ -637,6 +637,18 @@ body.theme-dark .save-receipt-danger  { background: #3b0d0d; color: #fee2e2; bor
     min-height: 0;
 }
 
+/* The bar is inverted (ink background), so its button must be too. !important because the dark ghost button uses it. */
+body .draft-undo-bar .btn.ghost.draft-undo-btn {
+    background: transparent !important;
+    color: var(--bg) !important;
+    border-color: color-mix(in srgb, var(--bg) 35%, transparent);
+}
+
+body .draft-undo-bar .btn.ghost.draft-undo-btn:hover {
+    background: color-mix(in srgb, var(--bg) 14%, transparent) !important;
+    border-color: var(--bg);
+}
+
 /* ── Inline validation on scouting forms ── */
 .field-invalid {
     outline: 2px solid var(--danger);
@@ -815,7 +827,7 @@ body.theme-dark .slack-banner.mentioned {
     padding: 2px 6px;
     border-radius: var(--radius-sm);
     background: var(--accent);
-    color: #fff;
+    color: var(--on-primary, #ffffff);
 }
 
 .slack-banner-text {

@@ -122,6 +122,7 @@ const setThemeMode = themeModule.setThemeMode || ((mode) => {
 });
 const updateThemeToggleButtons = themeModule.updateThemeToggleButtons || (() => {});
 const getUiStyle = themeModule.getUiStyle || (() => "frosted");
+const { getThemeDefaults, getThemeOverride, getThemeRadiusOverride } = themeModule;
 const setUiStyle = themeModule.setUiStyle || ((style) => style);
 const isFrostedUi = themeModule.isFrostedUi || (() => false);
 const isPageColorsEnabled = themeModule.isPageColorsEnabled || (() => true);
@@ -225,8 +226,7 @@ import {
     speakZachary,
     stopZacharySpeech,
     isZacharyMuted,
-    setZacharyMuted,
-    showZacharyErrorExplainer
+    setZacharyMuted
 } from './components/tour-wizard.js';
 
 import {
@@ -354,6 +354,7 @@ import {
     triggerHaptic,
     initHapticDelegation
 } from './utilities/haptics.js';
+import { searchMatches, describeMatch } from './utilities/match-search.js';
 
 import {
     keepScreenAwake,
@@ -410,6 +411,8 @@ export function hideModal(modalIdOrEl) {
 
 // Export public API to window.Obsidianscout
 window.Obsidianscout = {
+    searchMatches,
+    describeMatch,
     createMatchVideoPlayer,
     loadMatchVideos: (eventKey, matchKey) => loadMatchVideos(request, eventKey, matchKey),
     appendEntryMatchVideo: (container, entry) => appendEntryMatchVideo(request, container, entry),
@@ -463,6 +466,9 @@ window.Obsidianscout = {
     toggleThemeMode,
     updateThemeToggleButtons,
     applyCustomTheme,
+    getThemeDefaults,
+    getThemeOverride,
+    getThemeRadiusOverride,
     applyCustomFont,
     getColorblindSettings,
     setColorblindSettings,
@@ -562,7 +568,6 @@ window.Obsidianscout = {
     stopZacharySpeech,
     isZacharyMuted,
     setZacharyMuted,
-    showZacharyErrorExplainer,
     showSetupWizardModal,
     setButtonLoading,
     withButtonLoading,
@@ -652,6 +657,9 @@ export {
     toggleThemeMode,
     updateThemeToggleButtons,
     applyCustomTheme,
+    getThemeDefaults,
+    getThemeOverride,
+    getThemeRadiusOverride,
     applyCustomFont,
     getColorblindSettings,
     setColorblindSettings,
@@ -715,7 +723,6 @@ export {
     stopZacharySpeech,
     isZacharyMuted,
     setZacharyMuted,
-    showZacharyErrorExplainer,
     showSetupWizardModal,
     setButtonLoading,
     withButtonLoading,
@@ -775,6 +782,15 @@ function scheduleIdle(fn, timeoutMs = 1500) {
             try { fn(); } catch (e) { console.warn("[Idle] Task failed:", e); }
         }, 800);
     }
+}
+
+/** Resolves once the page and its first requests are done, or after 10 s at most past the load event. */
+function afterPageLoad() {
+    return new Promise((resolve) => {
+        const whenIdle = () => scheduleIdle(resolve, 10000);
+        if (document.readyState === 'complete') whenIdle();
+        else window.addEventListener('load', whenIdle, { once: true });
+    });
 }
 
 async function initPushNotifications(registration) {
@@ -1097,7 +1113,8 @@ async function onDOMContentLoaded() {
             console.log('[ServiceWorker] Active controller updated to new version. Updates will apply on next navigation or refresh.');
         });
 
-        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+        // Installing downloads the whole offline shell (several MB): wait until this page has finished loading.
+        afterPageLoad().then(() => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }))
             .then(reg => {
                 console.log('[ServiceWorker] Registered with scope:', reg.scope);
                 // Force an update check on page load
@@ -1282,7 +1299,7 @@ async function onDOMContentLoaded() {
         })();
     }
 
-    // If native form validation fails (invalid event fires), instantly restore submit button and trigger Zachary diagnostic if enabled (or toast on login)
+    // If native form validation fails (invalid event fires), instantly restore submit button and show toast on login
     let lastInvalidToastTime = 0;
     document.addEventListener("invalid", (e) => {
         const form = e.target.form;
@@ -1303,15 +1320,6 @@ async function onDOMContentLoaded() {
                             : 'Please fill in all required fields.');
                     showToast(errorMsg, "error");
                 }
-            } else {
-                try {
-                    const currentMode = typeof getTutorialMode === 'function'
-                        ? getTutorialMode()
-                        : (safeGetItem('obsidianscout:tutorial_mode') || 'standard');
-                    if (currentMode === 'zachary') {
-                        showZacharyErrorExplainer("Form constraint violation: A required field is empty or improperly formatted.");
-                    }
-                } catch (_) {}
             }
         }
     }, true);

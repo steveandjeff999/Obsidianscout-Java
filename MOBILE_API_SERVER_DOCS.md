@@ -441,7 +441,21 @@ These endpoints require admin or superadmin privileges. Team-scoped admins may o
 
 ---
 
-## 9. Status Codes & Error Formats
+## 9. Debug Files (server API level 6)
+
+These use the website's session sign-in, not the mobile JWT. The format is described in `docs/dev/DEBUG_CONFIG_EXPORT_PLAN.md`.
+
+*   **Make a debug file**: `GET /api/user/debug-config`
+    *   Any signed-in user, 10 a minute. Returns the `server`, `team`, `user` and `problems` parts; the website or app adds `source`, `device` and `client`. Holds no passwords, API keys, emails, member list or scouting data.
+*   **Preview a debug file** (superadmin): `POST /api/admin/debug-config/preview`
+    *   *Body*: `{ "file": { ... } }`. Changes nothing. Returns what the file holds and a free `suggestedTeamNumber`.
+*   **Load a debug file** (superadmin): `POST /api/admin/debug-config/import`
+    *   *Body*: `{ "file": { ... }, "teamNumber": 990001, "username": "debug", "password": "..." }`
+    *   Sets up a test team. Refuses a team that has members who weren't made by loading a debug file. Both `POST` routes need a `Content-Length` of at most 40 MB.
+
+---
+
+## 10. Status Codes & Error Formats
 
 In case of a mobile API failure, a standardized error payload is returned with the appropriate HTTP status:
 

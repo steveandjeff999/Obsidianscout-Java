@@ -209,7 +209,7 @@
 
         .drawer-btn-primary {
             background: var(--accent);
-            color: #ffffff;
+            color: var(--on-primary, #ffffff);
             text-decoration: none;
             font-size: 14px;
             font-weight: 600;
@@ -242,7 +242,7 @@
 
         .btn-primary-action {
             background: var(--accent);
-            color: #ffffff;
+            color: var(--on-primary, #ffffff);
             text-decoration: none;
             font-size: 13.5px;
             font-weight: 600;
@@ -814,7 +814,7 @@
 
         .footer-btn-releases:hover {
             background: var(--accent);
-            color: #ffffff;
+            color: var(--on-primary, #ffffff);
             border-color: var(--accent);
             box-shadow: 0 4px 14px var(--accent-glow);
         }
@@ -831,7 +831,7 @@
         body.theme-default .lp-list-head a,
         body.theme-default .role-detail-box li::marker,
         body.theme-default .footer-badge,
-        body.theme-default .footer-btn-releases {
+        body.theme-default .footer-btn-releases:not(:hover) {
             color: var(--accent-3);
         }
 
@@ -1301,13 +1301,16 @@
                 dark: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>',
                 light: '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
             };
-            const normalizeLandingTheme = (m) => (m === "dark" || m === "light") ? m : "default";
+            // The Default (frosted) style has two modes; the dark-grey "default" mode belongs to Default (Old).
+            const isFrostedLanding = document.body.classList.contains("ui-frosted");
+            const LANDING_MODES = isFrostedLanding ? ["dark", "light"] : THEME_MODES;
+            const normalizeLandingTheme = (m) => (m === "dark" || m === "light") ? m : LANDING_MODES[0];
             const getLandingTheme = () => {
                 try {
                     const saved = localStorage.getItem("obsidian-theme");
                     if (saved) return normalizeLandingTheme(saved);
                 } catch (err) {}
-                if (document.body.classList.contains("theme-default")) return "default";
+                if (document.body.classList.contains("theme-default")) return LANDING_MODES[0];
                 return document.body.classList.contains("theme-dark") ? "dark" : "light";
             };
             const applyLandingTheme = (mode, persist = true) => {
@@ -1329,7 +1332,7 @@
                 if (persist) {
                     try { localStorage.setItem("obsidian-theme", next); } catch (err) {}
                 }
-                const nextAfter = THEME_MODES[(THEME_MODES.indexOf(next) + 1) % THEME_MODES.length];
+                const nextAfter = LANDING_MODES[(LANDING_MODES.indexOf(next) + 1) % LANDING_MODES.length];
                 const hint = `Theme: ${THEME_LABELS[next]} — Switch to ${THEME_LABELS[nextAfter]}`;
                 document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
                     btn.dataset.themeMode = next;
@@ -1350,7 +1353,7 @@
                     e.preventDefault();
                     e.stopPropagation();
                     const cur = getLandingTheme();
-                    const next = THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length];
+                    const next = LANDING_MODES[(LANDING_MODES.indexOf(cur) + 1) % LANDING_MODES.length];
                     applyLandingTheme(next, true);
                 });
             });

@@ -2142,6 +2142,17 @@ body[data-page="public-data"] .public-action:not(.disabled):hover {
     max-height: none;
 }
 
+/* Teams: every team listed straight on the page, no card and no inner vertical scrolling.
+   A table too wide for a phone still scrolls sideways. */
+body[data-page="teams"] #teams-list {
+    overflow-x: auto;
+}
+
+body[data-page="teams"] #teams-table th {
+    position: static;
+    background: none;
+}
+
 /* Graphs: team picker */
 body[data-page="graphs"] .graphs-panel:has(.team-list-scroll) {
     display: flex;

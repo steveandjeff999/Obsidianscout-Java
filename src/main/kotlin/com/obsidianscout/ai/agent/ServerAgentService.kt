@@ -85,6 +85,10 @@ data class AgentTurnRequest(
     val pageContext: String = "",
     val eventTimezone: String = "",
     val uiState: AgentUiStateDto? = null,
+    /** False in an app that can't be controlled. */
+    val uiControlAvailable: Boolean = true,
+    /** True when the ui_* tools work on the app's own screens instead of the website. */
+    val appScreens: Boolean = false,
     val messages: List<AgentTurnMessage> = emptyList(),
     val tools: List<AgentToolDecl> = emptyList()
 )
@@ -240,7 +244,7 @@ object ServerAgentService {
             }
             add("")
             add("OBSIDIANSCOUT SITE MAP (use exact paths for request_ui_control / ui_navigate):")
-            add("- /config: Personal Settings — Color Theme (Default/Dark/Light), Interface Style (Standard, Poster (Cream), Poster (Green), Poster (Teal), Poster (Blue), Poster (Dark)), Site Font, Colorblind Mode, AI Assistant & External API Key, Tutorial/Zachary mode.")
+            add("- /config: Personal Settings — Color Theme (Default/Dark/Light), Interface Style (Default, Default (Old), Poster (Cream), Poster (Dark)), Site Font, Colorblind Mode, AI Assistant & External API Key, Tutorial/Zachary mode.")
             add("- /theme-editor: Custom theme color editor.")
             add("- /dashboard: Team home dashboard & quick stats.")
             add("- /users: User management (roles, passwords, approvals).")
@@ -271,7 +275,11 @@ object ServerAgentService {
             add("- When a tool draws a table, chart, document, or proposal card, the app displays it directly above your reply: never recreate tables in markdown or list rows one by one; summarize key takeaways concisely.")
             add("- Never confuse Rank with Ranking Score (RS), and never blame a submitting account for individual scouts' notes when entries lacked an in-entry scout name.")
             add(if (req.statboticsOn) "- External metrics: Statbotics EPA, Match 13 xP, and TBA/FTC Scout OPR." else "- External metrics: Match 13 xP and TBA/FTC Scout OPR (EPA is disabled; do not mention Statbotics).")
-        }.joinToString("\n")
+            if (req.appScreens && req.uiControlAvailable) {
+                add("- The user is in the ObsidianScout app. The ui_* tools control the app's own screens, not a website: site map paths open the matching app screen, there is no CSS or iframe, and labels can differ from the website. Personal settings (/config) are the app's Settings screen.")
+                add("- App screens only list what is loaded. If something you need isn't listed, click the \"Scroll down\" or \"Scroll up\" control and read the new snapshot. For a dropdown, call ui_select with the wanted option; an error lists the choices.")
+            }
+        }.let { if (req.uiControlAvailable) it else withoutUiControl(it) }.joinToString("\n")
     }
 
     internal fun sanitizeGeminiSchema(el: JsonElement): JsonElement = when (el) {
@@ -687,4 +695,17 @@ object ServerAgentService {
         }
         return parseAnthropicAgentResponse(respBody, config.model, config.provider.id)
     }
+
+    /** The same instructions for the app: it has no Live Web UI Control, so the lines about using it are left out. */
+    internal fun withoutUiControl(lines: List<String>): List<String> = lines
+        .filterNot { line ->
+            line.startsWith("- When opening Live Web UI Control") || line.startsWith("- Call request_ui_control(") ||
+                line.startsWith("- After changing a <select>") || "ui_wait" in line
+        }
+        .map {
+            it.replace(", and Live Web UI Control.", ".")
+                .replace(" (use exact paths for request_ui_control / ui_navigate):", " (for links and directions):")
+                .replace("MULTI-STEP & UI NAVIGATION PLAYBOOK:", "MULTI-STEP PLAYBOOK:")
+                .replace(", propose_*, or request_ui_control)", ", propose_*)")
+        } + "- The user is in the ObsidianScout app. You cannot open or control pages for them; give the page name and steps instead."
 }

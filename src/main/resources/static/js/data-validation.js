@@ -203,16 +203,7 @@ function renderMatchesTable() {
 
     // Filter by search query
     if (query) {
-        matches = matches.filter(m => {
-            const matchLabel = (m.label || "").toLowerCase();
-            const matchKey = (m.matchKey || "").toLowerCase();
-            const redTeams = m.redAlliance.teams.map(t => t.toString());
-            const blueTeams = m.blueAlliance.teams.map(t => t.toString());
-            return matchLabel.includes(query) ||
-                matchKey.includes(query) ||
-                redTeams.some(t => t.includes(query)) ||
-                blueTeams.some(t => t.includes(query));
-        });
+        matches = Obsidianscout.searchMatches(matches, query);
     }
 
     countBadge.textContent = `${matches.length} matches`;

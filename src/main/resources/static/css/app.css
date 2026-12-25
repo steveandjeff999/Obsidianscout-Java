@@ -6,9 +6,8 @@
 /* Newsreader, IBM Plex Sans Devanagari, IBM Plex Sans, IBM Plex Mono, Roboto (fallback) and Material Symbols Outlined */
 @import url('./base/fonts.css');
 
-/* Font Awesome (strictly brands only: Slack, Apple, etc.) */
-@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css');
-@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/brands.min.css');
+/* Only local files here: a stylesheet from another host holds up every page's first paint, and fails offline.
+   The server inlines these imports into one file (StaticAssets.kt). */
 
 /* 1. Base & Design Tokens */
 @import url('./base/variables.css');

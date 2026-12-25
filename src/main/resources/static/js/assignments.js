@@ -1642,19 +1642,20 @@ document.addEventListener("DOMContentLoaded", async () => {
         const typeVal = filterType ? filterType.value : "";
         const scouterVal = filterScouter ? filterScouter.value : "";
         const statusVal = filterStatus ? filterStatus.value : "";
-        const searchVal = filterSearch ? filterSearch.value.trim().toLowerCase() : "";
+        const searchVal = filterSearch ? filterSearch.value.trim() : "";
 
-        return assignments.filter(a => {
+        const listed = assignments.filter(a => {
             if (typeVal === "DOUBLE") {
                 if (!doubleScoutState(a)) return false;
             } else if (typeVal && a.assignmentType !== typeVal) return false;
             if (scouterVal && a.assignedUserId !== scouterVal) return false;
             if (statusVal && a.status !== statusVal) return false;
-            if (searchVal) {
-                const targetText = `${a.matchKey || ''} ${a.matchNumber || ''} ${a.targetTeamNumber || ''} ${a.assignedUserName || ''} ${a.assignedUserDisplayName || ''} ${a.targetAlliance || ''} ${a.notes || ''}`.toLowerCase();
-                if (!targetText.includes(searchVal)) return false;
-            }
             return true;
+        });
+        return Obsidianscout.searchMatches(listed, searchVal, {
+            // Pit assignments have a team but no match.
+            describe: (a) => Obsidianscout.describeMatch(a) || { level: null, set: null, number: null, teams: [Number(a.targetTeamNumber)] },
+            text: (a) => `${a.assignedUserName || ''} ${a.assignedUserDisplayName || ''} ${a.targetAlliance || ''} ${a.notes || ''}`
         });
     }
 
@@ -1864,10 +1865,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                     cardClass += " scouted";
                     statusHtml = `<span class="status-badge complete"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="vertical-align:-1px; margin-right:2px;"><polyline points="20 6 9 17 4 12"></polyline></svg>Scouted</span>`;
                 } else if (asgn.scoutGroup) {
-                    statusHtml = `<span class="badge" style="background:var(--primary); color:#fff;">${escapeHtml(asgn.scoutGroup)}</span>`;
+                    statusHtml = `<span class="badge" style="background:var(--primary); color:var(--on-primary, #ffffff);">${escapeHtml(asgn.scoutGroup)}</span>`;
                 } else {
                     const name = asgn.assignedUserDisplayName || asgn.assignedUserName || getUserDisplayName(asgn.assignedUserId);
-                    statusHtml = `<span class="badge" style="background:var(--primary); color:#fff;">${escapeHtml(name)}</span>`;
+                    statusHtml = `<span class="badge" style="background:var(--primary); color:var(--on-primary, #ffffff);">${escapeHtml(name)}</span>`;
                 }
                 if (asgn.scoutGroup) {
                     const names = unit.map(a => a.assignedUserDisplayName || a.assignedUsername || getUserDisplayName(a.assignedUserId));

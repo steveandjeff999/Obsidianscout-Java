@@ -388,7 +388,7 @@ body.theme-dark .ai-thought-content {
     font-size: 9.5px;
     text-transform: uppercase;
     background: var(--accent);
-    color: white;
+    color: var(--on-primary, #ffffff);
     padding: 1px 6px;
     border-radius: var(--radius);
     font-weight: 700;
@@ -455,7 +455,7 @@ body.theme-dark .ai-thought-content {
 .assistant-msg.user {
     align-self: flex-end;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-primary, #ffffff);
     white-space: pre-wrap;
 }
 
@@ -590,7 +590,7 @@ label.ai-tier-card .ai-muted { font-size: 13px; color: var(--muted); }
     padding: 1px 7px;
     border-radius: var(--radius-pill);
     background: var(--accent);
-    color: #fff;
+    color: var(--on-primary, #ffffff);
 }
 
 .artifact-title {
