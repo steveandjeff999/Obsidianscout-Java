@@ -342,7 +342,7 @@ export function startDraftAutosave(formId, formElement, getFormData, intervalMs 
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onPageHide);
 
-    return () => {
+    const stop = () => {
         rebaselineHooks.delete(formId);
         clearInterval(timerId);
         clearTimeout(debounceTimer);
@@ -355,6 +355,9 @@ export function startDraftAutosave(formId, formElement, getFormData, intervalMs 
         document.removeEventListener("visibilitychange", onHidden);
         window.removeEventListener("pagehide", onPageHide);
     };
+    // Smooth navigation leaves a page without a "pagehide" (js/layout/view-scope.js).
+    stop.flush = () => doSave(true);
+    return stop;
 }
 
 /** Every config field's current value in a form, for a draft. */

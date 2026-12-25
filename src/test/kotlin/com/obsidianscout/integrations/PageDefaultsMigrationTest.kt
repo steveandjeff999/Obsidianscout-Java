@@ -95,6 +95,16 @@ class PageDefaultsMigrationTest {
     }
 
     @Test
+    fun `shared links reaches analytics and admin on new and existing teams`() {
+        storeLegacySettings(254)
+        for (team in listOf(254, 1234)) {
+            assertTrue(SettingsService.canAccessPage(team, "FRC", UserRole.ANALYTICS, "shared-links"))
+            assertTrue(SettingsService.canAccessPage(team, "FRC", UserRole.ADMIN, "shared-links"))
+            assertFalse(SettingsService.canAccessPage(team, "FRC", UserRole.SCOUT, "shared-links"))
+        }
+    }
+
+    @Test
     fun `compare teams reaches analytics and admin on new and existing teams`() {
         storeLegacySettings(254)
         for (team in listOf(254, 1234)) {

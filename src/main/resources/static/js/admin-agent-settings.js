@@ -23,6 +23,7 @@
         } catch (_) {
             return;
         }
+        if (!root.isConnected) return; // rebuilt meanwhile, which started this again
 
         function render(currentSettings, initialStatus = "") {
             const optionsHtml = PROVIDERS.map((p) => `<option value="${esc(p.id)}" ${p.id === currentSettings.provider ? "selected" : ""}>${esc(p.label)}</option>`).join("");
@@ -107,5 +108,6 @@
         render(settings);
     }
 
-    document.addEventListener("DOMContentLoaded", init);
+    // admin-settings.js puts the panel in place once its own data is there, and again after each reload of the settings.
+    document.addEventListener("obsidianscout:settings-panel-built", init);
 })();

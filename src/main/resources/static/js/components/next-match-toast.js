@@ -33,8 +33,6 @@ const EXCLUDED_PAGES = new Set([
     "503",
     "shared",
     "public-data",
-    "demo",
-    "about",
     "contact"
 ]);
 
@@ -307,8 +305,8 @@ export async function refreshNextMatchToast() {
         if (!eventKey) return;
 
         const [assignRes, matchesRes] = await Promise.all([
-            request(`/api/assignments/my?eventKey=${encodeURIComponent(eventKey)}`).catch(() => []),
-            request(`/api/matches?eventKey=${encodeURIComponent(eventKey)}`).catch(() => [])
+            request(`/api/assignments/my?eventKey=${encodeURIComponent(eventKey)}`, { background: true }).catch(() => []),
+            request(`/api/matches?eventKey=${encodeURIComponent(eventKey)}`, { background: true }).catch(() => [])
         ]);
 
         const rawList = Array.isArray(assignRes) ? assignRes : ((assignRes && assignRes.assignments) || []);
@@ -379,10 +377,14 @@ export function initNextMatchToast() {
         window.Obsidianscout.setNextMatchToastEnabled = setNextMatchToastEnabled;
     }
 
-    if (isExcludedPage()) return;
-
     // Slight delay so main page rendering always comes first
-    setTimeout(() => refreshNextMatchToast(), 1200);
+    if (!isExcludedPage()) setTimeout(() => refreshNextMatchToast(), 1200);
+
+    // Smooth navigation: the toast stays up, except on pages that don't show it.
+    window.addEventListener("obsidianscout:pagechange", () => {
+        if (isExcludedPage()) removeToast();
+        else refreshNextMatchToast();
+    });
 
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && isNextMatchToastEnabled() && !isExcludedPage()) {

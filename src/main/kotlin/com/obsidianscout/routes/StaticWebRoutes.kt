@@ -120,7 +120,8 @@ private fun pageSourceStamp(fileName: String, version: String): String {
     return "$version|${fsFile.lastModified()}|${fsBase.lastModified()}"
 }
 
-private fun renderPage(fileName: String, version: String, stamp: String): RenderedPage? {
+/** [views]: names of all pages, when this one should be served for smooth navigation (see [PageViews]). */
+private fun renderPage(fileName: String, version: String, stamp: String, views: Collection<String>?): RenderedPage? {
     // Try filesystem first (native binary bundle with static/ folder next to binary)
     val fsFile = File("static/$fileName")
     val fsBase = File("static/base.html")
@@ -129,7 +130,12 @@ private fun renderPage(fileName: String, version: String, stamp: String): Render
     val sidebar = if (fsBase.exists()) fsBase.readText().trim()
         else Thread.currentThread().contextClassLoader.getResource("static/base.html")?.readText()?.trim()
     val withSidebar = if (sidebar.isNullOrBlank()) html else html.replace(SIDEBAR_REGEX, sidebar)
-    val withHints = if (StaticAssets.immutablePerVersion) StaticAssets.injectModuleHints(withSidebar, version) else withSidebar
+    val asView = if (views == null) null else PageViews.convert(fileName.removeSuffix(".html"), withSidebar, StaticAssets::text)?.html
+    val withHints = when {
+        !StaticAssets.immutablePerVersion -> asView ?: withSidebar
+        asView != null -> StaticAssets.injectModuleHints(asView, version, PageViews.modulesOf(views.orEmpty(), version))
+        else -> StaticAssets.injectModuleHints(withSidebar, version)
+    }
     val versioned = injectAssetVersioning(injectEarlyTheme(withHints), version)
     val crc = java.util.zip.CRC32().apply { update(versioned.toByteArray()) }
     return RenderedPage(versioned, "\"p-${java.lang.Long.toHexString(crc.value)}\"", stamp,
@@ -161,13 +167,18 @@ internal fun injectEarlyTheme(html: String): String {
     return html.substring(0, head.range.last + 1) + EARLY_THEME_HEAD + html.substring(head.range.last + 1)
 }
 
-internal suspend fun ApplicationCall.respondStaticHtml(fileName: String, status: HttpStatusCode = HttpStatusCode.OK) {
+internal suspend fun ApplicationCall.respondStaticHtml(
+    fileName: String,
+    status: HttpStatusCode = HttpStatusCode.OK,
+    views: Collection<String>? = null
+) {
     val version = AppConfigLoader.load().current_version
     val page = measureSuspend("load-html", "Load HTML (cached)") {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val stamp = pageSourceStamp(fileName, version)
-            renderedPages[fileName]?.takeIf { it.sourceStamp == stamp }
-                ?: renderPage(fileName, version, stamp)?.also { renderedPages[fileName] = it }
+            val key = if (views == null) fileName else "$fileName|view"
+            renderedPages[key]?.takeIf { it.sourceStamp == stamp }
+                ?: renderPage(fileName, version, stamp, views)?.also { renderedPages[key] = it }
         }
     }
     if (page == null) {
@@ -226,8 +237,6 @@ internal val PUBLIC_DATA_PAGES = setOf(
 /** Pages anyone can open without signing in, with their sitemap priority. Everything else needs a login. */
 private val SITEMAP_PAGES = listOf(
     "/" to "1.0",
-    "/about" to "0.8",
-    "/demo" to "0.8",
     "/docs" to "0.7",
     "/tutorials" to "0.7",
     "/public-data" to "0.7",
@@ -382,8 +391,6 @@ fun Route.staticWebRoutes() {
             "config-migration" to "config-migration.html",
             "schema-history" to "schema-history.html",
             "theme-editor" to "theme-editor.html",
-            "demo" to "demo.html",
-            "about" to "about.html",
             "login" to "login.html",
             "shared-links" to "shared-links.html",
             "public-data" to "public-data.html",
@@ -410,7 +417,10 @@ fun Route.staticWebRoutes() {
                 val patchedSw = swText.replace(
                     Regex("""const CACHE_NAME = ['\"][^'\"]+['\"];"""),
                     dynamicCacheConst
-                )
+                ).let {
+                    if (StaticAssets.immutablePerVersion) it
+                    else it.replace("const FILES_CHANGE_IN_PLACE = false;", "const FILES_CHANGE_IN_PLACE = true;")
+                }
                 call.respondText(patchedSw, ContentType.parse("application/javascript; charset=UTF-8"))
             } else {
                 call.respond(HttpStatusCode.NotFound)
@@ -423,7 +433,8 @@ fun Route.staticWebRoutes() {
 
         pages.forEach { (path, fileName) ->
             get("/$path") {
-                call.respondStaticHtml(fileName)
+                val smooth = call.request.cookies[PageViews.COOKIE] == "1"
+                call.respondStaticHtml(fileName, views = if (smooth) pages.keys else null)
             }
             get("/$fileName") {
                 val target = if (path == "index") "/" else "/$path"
@@ -431,6 +442,27 @@ fun Route.staticWebRoutes() {
                 val queryStr = if (query.isEmpty()) "" else "?" + query.entries().flatMap { (k, v) -> v.map { "$k=$it" } }.joinToString("&")
                 call.respondRedirect(target + queryStr, permanent = true)
             }
+        }
+
+        // Old addresses for the landing page.
+        listOf("/about", "/about.html", "/demo", "/demo.html").forEach { old ->
+            get(old) { call.respondRedirect("/", permanent = true) }
+        }
+
+        // A page's own scripts, for smooth navigation.
+        get("/views/{file}") {
+            val script = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                PageViews.script(call.parameters["file"].orEmpty())
+            }
+            if (script == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            val crc = java.util.zip.CRC32().apply { update(script.toByteArray()) }
+            val etag = "W/\"v-${java.lang.Long.toHexString(crc.value)}\""
+            call.response.headers.append(HttpHeaders.ETag, etag)
+            if (StaticAssets.matches(call.request.headers[HttpHeaders.IfNoneMatch], etag)) call.respond(HttpStatusCode.NotModified)
+            else call.respondText(script, ContentType.Text.JavaScript.withParameter("charset", "UTF-8"))
         }
 
         // Prefer filesystem static/ folder (native binary deployment) for correct MIME types.

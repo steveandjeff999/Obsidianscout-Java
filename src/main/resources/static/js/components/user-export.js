@@ -144,6 +144,8 @@
     document.addEventListener("DOMContentLoaded", async () => {
         const btn = document.getElementById("personal-export-data");
         if (!btn) return;
+        // The features come with the account, which may have to be fetched first.
+        if (window.Obsidianscout && Obsidianscout.getMe) await Obsidianscout.getMe();
         if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("user_data_export")) {
             const card = document.getElementById("personal-export-card");
             if (card) card.classList.add("hidden");

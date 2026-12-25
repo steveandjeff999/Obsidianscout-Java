@@ -16,6 +16,13 @@ import { loadEventAvatars, getCachedTeamAvatar } from '../services/team-avatars.
 const RECENT_KEY = "obsidianscout:recent_pages";
 const MAX_RECENT = 5;
 
+/** In place with smooth navigation (js/layout/router.js), else as a normal page load. */
+function openPage(url) {
+    const { navigate } = window.Obsidianscout || {};
+    if (navigate) navigate(url);
+    else window.location.href = url;
+}
+
 let backdropEl = null;
 let dialogEl = null;
 let inputEl = null;
@@ -154,7 +161,7 @@ function collectPages() {
             href: link.getAttribute("href") || `/${page}`,
             keywords: (PAGE_SEARCH_KEYWORDS[page] || []).join(" ").toLowerCase(),
             action: () => {
-                window.location.href = link.getAttribute("href") || `/${page}`;
+                openPage(link.getAttribute("href") || `/${page}`);
             }
         });
     });
@@ -185,7 +192,7 @@ function collectPages() {
                 icon: "arrow_forward",
                 href,
                 keywords: (PAGE_SEARCH_KEYWORDS[page] || []).join(" ").toLowerCase(),
-                action: () => { window.location.href = href; }
+                action: () => { openPage(href); }
             });
         });
     }
@@ -218,7 +225,7 @@ function collectActions() {
             subtitle: "Open match scouting form",
             icon: "edit_note",
             keywords: "new scout match form record",
-            action: () => { window.location.href = "/scout"; }
+            action: () => { openPage("/scout"); }
         },
         {
             id: "action:qr-scan",
@@ -228,7 +235,7 @@ function collectActions() {
             subtitle: "Import offline scouting entries",
             icon: "qr_code_scanner",
             keywords: "qr jab scanner import offline sync",
-            action: () => { window.location.href = "/qr-scanner"; }
+            action: () => { openPage("/qr-scanner"); }
         },
         {
             id: "action:settings",
@@ -238,7 +245,7 @@ function collectActions() {
             subtitle: "Theme, scouting preferences, notifications",
             icon: "settings",
             keywords: "preferences config account profile next match toast",
-            action: () => { window.location.href = "/config"; }
+            action: () => { openPage("/config"); }
         }
     );
 
@@ -266,7 +273,7 @@ function collectActions() {
             subtitle: `Predict remaining matches for ${cachedEventKey.toUpperCase()}`,
             icon: "query_stats",
             keywords: "predict schedule winner epa opr",
-            action: () => { window.location.href = "/event-predictor"; }
+            action: () => { openPage("/event-predictor"); }
         });
     }
 
@@ -405,7 +412,7 @@ function buildResults(rawQuery) {
                     avatar: getCachedTeamAvatar(ek, num),
                     score: s,
                     action: () => {
-                        window.location.href = `/team?teamNumber=${encodeURIComponent(num)}${ekParam}`;
+                        openPage(`/team?teamNumber=${encodeURIComponent(num)}${ekParam}`);
                     }
                 });
             }
@@ -437,7 +444,7 @@ function buildResults(rawQuery) {
                     const params = new URLSearchParams();
                     if (key) params.set("matchKey", key);
                     if (cachedEventKey) params.set("eventKey", cachedEventKey);
-                    window.location.href = `/predictor?${params.toString()}`;
+                    openPage(`/predictor?${params.toString()}`);
                 }
             });
         });

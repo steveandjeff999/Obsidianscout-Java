@@ -28,6 +28,15 @@ function readCachedSettings() {
 
 export let lastUser = null;
 
+/** The shell and every page call setUserBadge; drawing the same thing again would flicker. */
+const drawnHtml = new WeakMap();
+
+function setHtml(el, html) {
+    if (drawnHtml.get(el) === html) return;
+    drawnHtml.set(el, html);
+    el.innerHTML = html;
+}
+
 export function setUserBadge(user) {
     // The public view draws its own sidebar (see public-mode.js); there is no signed-in user to show.
     if (isPublicMode()) return;
@@ -67,40 +76,40 @@ export function setUserBadge(user) {
 
     const badge = document.getElementById("nav-user");
     if (badge) {
-        badge.innerHTML = `
+        setHtml(badge, `
             <a class="nav-avatar-link" href="/config" aria-label="Edit profile picture">${avatarHtml}</a>
             <div class="nav-user-text">
                 <span class="nav-user-name" title="${user.username}">${user.username}</span>
                 <span class="nav-user-meta">${user.program} Team ${user.teamNumber} • ${roleLabel}</span>
             </div>
-        `;
+        `);
     }
 
     const topbarUsername = document.getElementById("topbar-account-username");
     if (topbarUsername) {
-        topbarUsername.textContent = user.username;
+        if (topbarUsername.textContent !== user.username) topbarUsername.textContent = user.username;
     }
     const topbarAvatar = document.getElementById("topbar-account-avatar");
     if (topbarAvatar) {
-        topbarAvatar.innerHTML = avatarHtml;
+        setHtml(topbarAvatar, avatarHtml);
     }
     const topbarUserCard = document.getElementById("topbar-user-card-content");
     if (topbarUserCard) {
-        topbarUserCard.innerHTML = `
+        setHtml(topbarUserCard, `
             <a class="nav-avatar-link" href="/config" aria-label="Edit profile picture">${avatarHtml}</a>
             <div class="topbar-user-details">
                 <span class="topbar-user-name" title="${user.username}">${user.username}</span>
                 <span class="topbar-user-meta">${user.program} Team ${user.teamNumber} • ${roleLabel}</span>
             </div>
-        `;
+        `);
     }
 
     const apiAttribution = document.getElementById("api-attribution");
     if (apiAttribution) {
         if (user.program === "FTC") {
-            apiAttribution.innerHTML = `Match data provided by:<br><a href="https://ftc-events.firstinspires.org/services/API" target="_blank" rel="noopener noreferrer">FIRST FTC API</a> and <a href="https://ftcscout.org/api" target="_blank" rel="noopener noreferrer">FTC Scout API</a>`;
+            setHtml(apiAttribution, `Match data provided by:<br><a href="https://ftc-events.firstinspires.org/services/API" target="_blank" rel="noopener noreferrer">FIRST FTC API</a> and <a href="https://ftcscout.org/api" target="_blank" rel="noopener noreferrer">FTC Scout API</a>`);
         } else {
-            apiAttribution.innerHTML = `Match data provided by:<br><a href="https://frc-events.firstinspires.org/services/api" target="_blank" rel="noopener noreferrer">FIRST FRC API</a> and <a href="https://www.thebluealliance.com/apidocs" target="_blank" rel="noopener noreferrer">The Blue Alliance API</a>.${statboticsOn() ? `<br>EPA provided by <a href="https://www.statbotics.io/docs/rest" target="_blank" rel="noopener noreferrer">Statbotics</a>.` : ""}<br>xP provided by <a href="https://match13.com" target="_blank" rel="noopener noreferrer">match13.com</a>.`;
+            setHtml(apiAttribution, `Match data provided by:<br><a href="https://frc-events.firstinspires.org/services/api" target="_blank" rel="noopener noreferrer">FIRST FRC API</a> and <a href="https://www.thebluealliance.com/apidocs" target="_blank" rel="noopener noreferrer">The Blue Alliance API</a>.${statboticsOn() ? `<br>EPA provided by <a href="https://www.statbotics.io/docs/rest" target="_blank" rel="noopener noreferrer">Statbotics</a>.` : ""}<br>xP provided by <a href="https://match13.com" target="_blank" rel="noopener noreferrer">match13.com</a>.`);
         }
     }
 }
@@ -170,9 +179,10 @@ export function setActiveNav() {
         } catch (_) {}
     }
     document.querySelectorAll(".nav-link, .sidebar-link").forEach((link) => {
-        if (link.dataset.page === page) {
-            link.classList.add("active");
-        }
+        const isCurrent = link.dataset.page === page;
+        link.classList.toggle("active", isCurrent);
+        if (isCurrent) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
     });
     document.querySelectorAll(".topbar-dropdown").forEach((dropdown) => {
         const hasActive = dropdown.querySelector(".sidebar-link.active") !== null;

@@ -26,7 +26,8 @@ class SitemapTest {
 
         assertTrue(xml.startsWith("<?xml"))
         assertTrue(xml.contains("<loc>https://example.com/</loc>"))
-        assertTrue(xml.contains("<loc>https://example.com/about</loc>"))
+        assertTrue(xml.contains("<loc>https://example.com/docs</loc>"))
+        assertFalse(xml.contains("/about") || xml.contains("/demo"), "old addresses that only redirect stay out of the sitemap")
         assertTrue(xml.contains("<loc>https://example.com/public/5454/analytics?event=2026casj</loc>"))
         assertTrue(xml.contains("<loc>https://example.com/public/16000/rankings?event=2026ftc%26x&amp;program=FTC</loc>"))
         assertFalse(xml.contains("2026empty"), "events without match data have no analytics to index")

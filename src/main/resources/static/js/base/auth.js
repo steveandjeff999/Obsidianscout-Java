@@ -113,10 +113,10 @@ export async function checkLoginStatus() {
     return _statusPromise;
 }
 
-export async function getMe() {
+export async function getMe(options = {}) {
     if (isPublicMode()) return makePublicUser();
     try {
-        const result = await request("/api/auth/me");
+        const result = await request("/api/auth/me", options);
         const user = result ? (result.user || result) : null;
         if (user) {
             markLoginStatus(true);
@@ -190,6 +190,15 @@ export function hasFeature(key) {
     } catch (e) {
         return false;
     }
+}
+
+/**
+ * Smooth navigation's flag, or null while the account isn't in the cache (the client drops it now and then, and
+ * fetches it again). Unlike a feature that is hidden, "not known right now" must not switch how pages are opened.
+ */
+export function softNavigationFlag() {
+    const cached = getCachedData("/api/auth/me");
+    return cached && Array.isArray(cached.features) ? cached.features.includes("soft_navigation") : null;
 }
 
 export async function requireAuth() {
@@ -322,9 +331,11 @@ export async function resetCachesForUser(loginResponse) {
 
 export function wireLogout() {
     const button = document.querySelector("[data-action='logout']");
-    if (!button) {
+    // The shell and the page both call this, and the sidebar outlives a page with smooth navigation.
+    if (!button || button.dataset.logoutWired === "true") {
         return;
     }
+    button.dataset.logoutWired = "true";
     button.addEventListener("click", async () => {
         // Entries still on this device stay queued after signing out; say so before the scout walks away.
         try {

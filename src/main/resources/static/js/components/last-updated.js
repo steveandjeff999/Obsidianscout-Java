@@ -45,7 +45,22 @@ function label() {
     return `${updated} ${formatUpdatedTime(pageLoadedAt)}`;
 }
 
+function isSkipped() {
+    return SKIP_PAGES.includes(document.body && document.body.dataset.page);
+}
+
+/** Smooth navigation opened another page: its data has times of its own. */
+export function resetLastUpdated() {
+    fetchedAt = null;
+    savedAt = null;
+    settingsAt = null;
+    pageLoadedAt = Date.now();
+    if (!started) initLastUpdated();
+    else render();
+}
+
 function render() {
+    if (isSkipped()) return;
     const main = document.querySelector(".main-content");
     if (main) main.setAttribute(ATTRIBUTE, label());
 }
@@ -58,9 +73,8 @@ function isPageData(path) {
 
 export function initLastUpdated() {
     if (started || typeof window === "undefined") return;
+    if (isSkipped()) return;
     started = true;
-    const page = document.body && document.body.dataset.page;
-    if (SKIP_PAGES.includes(page)) return;
     render();
 
     window.addEventListener(DATA_FETCHED_EVENT, (e) => {

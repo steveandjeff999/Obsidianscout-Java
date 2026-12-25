@@ -1,0 +1,15 @@
+{
+  "name": "obsidianscout-workflow-tests",
+  "private": true,
+  "type": "module",
+  "description": "Browser workflow tests that run against a real, throwaway ObsidianScout server.",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "playwright-core": "1.55.0"
+  }
+}

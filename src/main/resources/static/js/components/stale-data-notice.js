@@ -104,6 +104,15 @@ export function initStaleDataNotice() {
     });
 }
 
+/** Smooth navigation opened another page: what the last one showed no longer matters. */
+export function resetStaleDataNotice() {
+    document.getElementById(PILL_ID)?.remove();
+    _pillState = null;
+    _oldest = null;
+    _unknownAge = false;
+    _dismissed = false;
+}
+
 /** Called by the HTTP layer each time it answers a request from a saved copy instead of the server. */
 export function noteServedFromCache(path, timestamp) {
     try {

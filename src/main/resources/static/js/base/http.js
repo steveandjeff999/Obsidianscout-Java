@@ -55,9 +55,33 @@ export function clearRecentGets(prefix = null) {
     }
 }
 
+function rememberGet(path, data) {
+    recentGets.set(path, { data, at: Date.now(), expiresAt: Date.now() + RECENT_GET_TTL_MS });
+}
+
+/** What every page asks for first, and what is the same on all of them. */
+const SHELL_PATHS = ["/api/auth/me", "/api/settings", "/api/banners"];
+const SHELL_TTL_MS = 60 * 1000;
+
+/**
+ * Smooth navigation opens another page. It fetches its own data anew, like after a page load, but doesn't wait for the
+ * account and settings the page before it already had. A save or a change pushed by the server drops those at once.
+ */
+export function startPageRequests() {
+    const now = Date.now();
+    for (const [path, { data, at }] of [...recentGets]) {
+        if (SHELL_PATHS.includes(path) && now - at < SHELL_TTL_MS) {
+            // A copy: the last page may still hold, and change, the object it got.
+            recentGets.set(path, { data: structuredClone(data), at, expiresAt: now + RECENT_GET_TTL_MS });
+        } else {
+            recentGets.delete(path);
+        }
+    }
+}
+
 export function primeHttpCache(path, data) {
     if (!path || data === undefined) return;
-    recentGets.set(path, { data, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+    rememberGet(path, data);
     try {
         setHttpCache(path, JSON.stringify(data), null);
     } catch (e) { /* ignore */ }
@@ -203,6 +227,15 @@ export function isNetworkError(error) {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
     const message = String(error.message || "");
     return error.name === "TypeError" || /failed to fetch|networkerror|load failed|network request failed/i.test(message);
+}
+
+/**
+ * Whether the server answered and said no, so a saved copy must not be shown instead. An expired sign-in (401) isn't
+ * one of these: a scouting form keeps working from its saved copy while the scout signs in again.
+ */
+function isRefusal(error) {
+    const status = error && error.status;
+    return status >= 400 && status < 500 && ![401, 408, 429].includes(status);
 }
 
 function networkError(message, cause) {
@@ -444,7 +477,8 @@ export function requestSequence() {
     return requestSeq;
 }
 
-function busyAfter(afterSeq) {
+/** Whether a request started after [afterSeq] is still in flight. */
+export function busyAfter(afterSeq) {
     for (const seq of inFlight) if (seq > afterSeq) return true;
     return false;
 }
@@ -491,6 +525,7 @@ async function requestInner(path, options = {}) {
     let isPublicPage = false;
 
     const canDedupeGet = method === "GET" && !options.noCache && !options.forceRefresh && !options.signal && !isQuietRefresh();
+    const canRemember = canDedupeGet || (method === "GET" && options.forceRefresh && !options.signal);
     if (canDedupeGet) {
         const recent = recentGets.get(path);
         if (recent && recent.expiresAt > Date.now()) {
@@ -654,8 +689,8 @@ async function requestInner(path, options = {}) {
             if (cached && cached.text !== null) {
                 const parsed = safeParse(cached.text);
                 if (parsed !== null && parsed !== undefined) {
-                    if (canDedupeGet) {
-                        recentGets.set(path, { data: parsed, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+                    if (canRemember) {
+                        rememberGet(path, parsed);
                     }
                     return parsed;
                 }
@@ -683,8 +718,8 @@ async function requestInner(path, options = {}) {
             const freshData = freshText ? safeParse(freshText) : null;
             const freshEtag = retryResponse.headers && retryResponse.headers.get && retryResponse.headers.get("ETag");
             await setHttpCache(path, freshText, freshEtag);
-            if (canDedupeGet && freshData !== undefined) {
-                recentGets.set(path, { data: freshData, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+            if (canRemember && freshData !== undefined) {
+                rememberGet(path, freshData);
             }
             return freshData;
         }
@@ -848,8 +883,8 @@ async function requestInner(path, options = {}) {
             }
         }
 
-        if (canDedupeGet) {
-            recentGets.set(path, { data, expiresAt: Date.now() + RECENT_GET_TTL_MS });
+        if (canRemember) {
+            rememberGet(path, data);
         }
         return data;
     } catch (error) {
@@ -859,7 +894,7 @@ async function requestInner(path, options = {}) {
             window.Obsidianscout.setServerOnline(false);
         }
 
-        if (method === "GET") {
+        if (method === "GET" && !isRefusal(error)) {
             const cachedFallback = await getHttpCache(path);
             if (cachedFallback && cachedFallback.text !== null) {
                 console.warn("[Offline Cache] Network fetch failed, falling back to cache for:", path, error);

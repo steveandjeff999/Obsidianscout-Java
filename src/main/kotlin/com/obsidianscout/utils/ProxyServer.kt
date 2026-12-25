@@ -2,7 +2,9 @@ package com.obsidianscout.utils
 
 import com.obsidianscout.config.AppConfig
 import io.ktor.client.*
-import io.ktor.client.engine.cio.*
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.java.Java
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets as ClientWebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.*
@@ -31,17 +33,60 @@ private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.ut
 
 
 object ProxyServer {
-    private val client = HttpClient(CIO) {
-        install(ClientWebSockets)
+    /**
+     * Forwards ordinary requests over a pool of kept-alive connections. The CIO engine opens and closes a connection
+     * for every request, which under load left thousands of loopback ports in TIME_WAIT until none were free and
+     * requests failed with 502. (Its pipelining mode reuses them, but only for GET and HEAD, and queues requests
+     * behind slow ones.) The JDK client only ever repeats a GET or HEAD, and only when a reused connection turned out
+     * to be closed before any of the answer arrived; anything that could change data is sent once.
+     */
+    private val client = HttpClient(Java) {
+        install(HttpTimeout) {
+            // The backend applies its own timeouts; this only stops a request that is truly stuck from holding a
+            // connection forever. It has to be long: backup exports and imports take a while to answer.
+            requestTimeoutMillis = 15 * 60_000L
+        }
         engine {
-            // CIO's default gives up on any request after 15 s, which cut off backup exports, imports and anything
-            // else the backend takes a while to answer. The backend applies its own timeouts; this only stops a
-            // request that is truly stuck from holding a connection forever.
-            requestTimeout = 15 * 60_000L
+            protocolVersion = java.net.http.HttpClient.Version.HTTP_1_1
+            config {
+                connectTimeout(java.time.Duration.ofSeconds(5))
+                // The backend is this same server: never go through a proxy set for outside traffic.
+                proxy(java.net.http.HttpClient.Builder.NO_PROXY)
+            }
         }
     }
 
-    fun start(appConfig: AppConfig, keyStore: KeyStore) {
+    /** WebSockets hold their connection for as long as they are open, so there is nothing to reuse. */
+    private val webSocketClient = HttpClient(CIO) {
+        install(ClientWebSockets)
+    }
+
+    /** Headers about the browser's connection to this proxy, which say nothing about the one to the backend. */
+    private val connectionHeaders = setOf("connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade")
+
+    /**
+     * Escapes what browsers may leave unescaped in an address (such as `|`) but the HTTP client refuses to send.
+     * Existing escapes are kept, so the backend decodes the same address as before.
+     */
+    internal fun escapeAddress(address: String): String {
+        val queryStart = address.indexOf('?').let { if (it < 0) address.length else it }
+        return buildString(address.length) {
+            address.forEachIndexed { i, c ->
+                val allowed = when {
+                    c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' -> true
+                    c == '%' -> i + 2 < address.length && address[i + 1].isHexDigit() && address[i + 2].isHexDigit()
+                    c == '[' || c == ']' -> i > queryStart
+                    else -> c in "-._~:/?#@!$&'()*+,;="
+                }
+                // Netty hands over one character per byte that was sent.
+                if (allowed) append(c) else append('%').append("%02X".format(c.code and 0xFF))
+            }
+        }
+    }
+
+    private fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+    fun start(appConfig: AppConfig, keyStore: KeyStore): EmbeddedServer<*, *> {
         val targetPort = appConfig.server.port
         val proxyPort = appConfig.server.https.port
         val host = appConfig.server.host
@@ -66,7 +111,7 @@ object ProxyServer {
                         val incomingHeaders = call.request.headers
                         
                         try {
-                            client.webSocket(
+                            webSocketClient.webSocket(
                                 method = HttpMethod.Get,
                                 host = targetHost,
                                 port = targetPort,
@@ -142,7 +187,7 @@ object ProxyServer {
                             try {
                                 client.prepareRequest {
                                     method = request.local.method
-                                    url("http://$targetHost:$targetPort$path")
+                                    url("http://$targetHost:$targetPort${escapeAddress(path)}")
                                     
                                     // Copy headers from client, stripping client-spoofable forwarding headers
                                     val peerIp = request.local.remoteAddress
@@ -158,12 +203,15 @@ object ProxyServer {
                                             add("cf-connecting-ip")
                                         }
                                     }
+                                    val namedByConnection = request.headers.getAll(HttpHeaders.Connection).orEmpty()
+                                        .flatMap { it.split(',') }.map { it.trim().lowercase() }
+                                    val staysBehind = strippedForwarding + connectionHeaders + namedByConnection
                                     request.headers.forEach { key, values ->
                                         if (!key.equals(HttpHeaders.Host, ignoreCase = true) &&
                                             !key.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
                                             !key.equals(HttpHeaders.TransferEncoding, ignoreCase = true) &&
                                             !key.equals(HttpHeaders.Cookie, ignoreCase = true) &&
-                                            key.lowercase() !in strippedForwarding
+                                            key.lowercase() !in staysBehind
                                         ) {
                                             values.forEach { headers.append(key, it) }
                                         }
@@ -182,7 +230,14 @@ object ProxyServer {
                                     
                                     // Stream request body for non-GET/HEAD methods
                                     if (request.local.method != HttpMethod.Get && request.local.method != HttpMethod.Head) {
-                                        setBody(request.receiveChannel())
+                                        // The size has to be passed on: backup uploads are refused without it, and a
+                                        // chunked copy of an upload the browser cut off would look complete.
+                                        val upload = request.receiveChannel()
+                                        val declaredSize = request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                                        setBody(object : OutgoingContent.ReadChannelContent() {
+                                            override val contentLength: Long? = declaredSize
+                                            override fun readFrom(): ByteReadChannel = upload
+                                        })
                                     }
                                 }.execute { response ->
                                     // Send back the response while streaming
@@ -224,5 +279,6 @@ object ProxyServer {
 
         server.start(wait = false)
         consoleLog.info("[ProxyServer] Embedded HTTPS reverse proxy started on port $proxyPort (routing to HTTP backend on $targetPort)")
+        return server
     }
 }

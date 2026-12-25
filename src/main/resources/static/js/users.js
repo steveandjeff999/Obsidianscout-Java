@@ -46,6 +46,7 @@ const CUSTOM_GRANTABLE_PAGES = [
     { id: "event-info", label: "Event Info" },
     { id: "chat", label: "Chat" },
     { id: "backup", label: "Data Sharing" },
+    { id: "shared-links", label: "Shared Links" },
     { id: "docs", label: "Docs" },
     { id: "contact", label: "Contact" },
     { id: "assignments", label: "Scouting Assignments (Admin)" },

@@ -219,7 +219,7 @@ export async function initNotificationSocket() {
     const page = document.body && document.body.dataset.page;
     if (["login", "reset-password", "landing", "docs", "contact"].includes(page)) return;
     if (isPublicMode() || location.pathname.startsWith("/shared/") || location.pathname.startsWith("/public")) return;
-    if (!(await checkLoginStatus().catch(() => false))) return;
+    if (!(await checkLoginStatus().catch(() => false)) || started) return;
     started = true;
 
     if (typeof BroadcastChannel !== "undefined") {

@@ -6,6 +6,10 @@ const CACHE_NAME = 'obsidianscout-shell-v0-7-8-6';
 
 const NAVIGATION_TIMEOUT_MS = 1500;
 
+// Set to true by the server under `gradlew run`, where files are edited without a new version. Cached copies are then
+// only for being offline. Otherwise an edit would not reach the browser until the version changes.
+const FILES_CHANGE_IN_PLACE = false;
+
 // Application shell assets cached during install
 const ASSETS = [
     '/favicon.ico',
@@ -134,6 +138,9 @@ const ASSETS = [
     '/js/base/request-scheduler.js',
     '/js/layout/theme.js',
     '/js/layout/navigation.js',
+    '/js/layout/router.js',
+    '/js/layout/view-scope.js',
+    '/js/layout/view-parts.js',
     '/js/layout/nav-layouts.js',
     '/js/layout/mobile-topbar.js',
     '/js/components/toast.js',
@@ -381,6 +388,17 @@ function isShellVersion(url) {
     return !!v && `obsidianscout-shell-v${v.replace(/\./g, '-')}` === CACHE_NAME;
 }
 
+function freshAsset(request, url) {
+    return fetch(request).then((response) => {
+        if (response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+    }).catch(() => cachedPage(request, url)
+        .then((cached) => cached || new Response('Offline resource not cached', { status: 503, statusText: 'Offline' })));
+}
+
 function cachedPage(request, url) {
     return caches.match(request, { ignoreSearch: true })
         .then((hit) => hit || caches.match(url.pathname, { ignoreSearch: true }));
@@ -424,6 +442,65 @@ function onSlowLink() {
     return !!link && (link.saveData || /(^|-)2g$|^3g$/.test(link.effectiveType || ''));
 }
 
+/** The page's name when it was sent for smooth navigation, else undefined. */
+async function softViewOf(response) {
+    if (!(response.headers.get('Content-Type') || '').includes('text/html')) return undefined;
+    return (/<body data-soft-view="([a-z0-9-]+)"/.exec(await response.clone().text()) || [])[1];
+}
+
+/** In the cache once every page in it is the smooth kind. */
+const SMOOTH_MARK = '/__smooth-pages';
+let smoothPages = null;
+
+/**
+ * The server sends pages for smooth navigation only to browsers that have it on, so pages saved before that are the
+ * other kind: offline, every click would load a whole page. This replaces them, once per version.
+ */
+async function cacheSmoothPages() {
+    const cache = await caches.open(CACHE_NAME);
+    if (await cache.match(SMOOTH_MARK)) return;
+    const pages = ASSETS.filter((url) => url !== '/' && !url.includes('.'));
+    const batchSize = onSlowLink() ? 1 : 4;
+    let failed = false;
+    for (let i = 0; i < pages.length && !failed; i += batchSize) {
+        await Promise.all(pages.slice(i, i + batchSize).map(async (url) => {
+            try {
+                const saved = await cache.match(url);
+                const name = saved && await softViewOf(saved);
+                if (name && await cache.match(`/views/${name}.js`)) return;
+                const response = await fetchShellAsset(url, `${url}?_sw_ver=${encodeURIComponent(CACHE_NAME)}`, [cache]);
+                if (response.status !== 200) throw new Error(`Status ${response.status}`);
+                await cacheViewScripts(cache, response, [cache]);
+                // Also copies saved with a query, which would be found first.
+                await cache.delete(url, { ignoreSearch: true });
+                await cache.put(url, response);
+            } catch (err) {
+                // Offline again, most likely. The next page asks for this again and it carries on from here.
+                failed = true;
+            }
+        }));
+    }
+    if (!failed) await cache.put(SMOOTH_MARK, new Response('1'));
+}
+
+/**
+ * With smooth navigation a page loads its own scripts from /views/ (routes/PageViews.kt). Such a page is only worth
+ * keeping together with them: without, it would open offline and do nothing.
+ */
+async function cacheViewScripts(cache, response, previous) {
+    const name = await softViewOf(response);
+    if (!name) return;
+    const add = async (path) => {
+        const script = await fetchShellAsset(path, `${path}?_sw_ver=${encodeURIComponent(CACHE_NAME)}`, previous);
+        if (!script || script.status !== 200) throw new Error(`No script for ${name}`);
+        await cache.put(path, script.clone());
+        return script;
+    };
+    const main = await (await add(`/views/${name}.js`)).text();
+    const modules = Number((/\{ modules: (\d+)/.exec(main) || [])[1] || 0);
+    for (let i = 0; i < modules; i++) await add(`/views/${name}.m${i}.js`);
+}
+
 async function previousShellCaches() {
     const keys = await caches.keys();
     return Promise.all(keys.filter((key) => key.startsWith('obsidianscout-shell-') && key !== CACHE_NAME).map((key) => caches.open(key)));
@@ -461,6 +538,7 @@ self.addEventListener('install', (event) => {
                             const fetchUrl = `${url}${url.includes('?') ? '&' : '?'}_sw_ver=${encodeURIComponent(CACHE_NAME)}`;
                             const response = await fetchShellAsset(url, fetchUrl, previous);
                             if (response && response.status === 200) {
+                                await cacheViewScripts(cache, response, previous);
                                 // Store under clean URL so normal app requests match cache keys directly
                                 await cache.put(url, response);
                             }
@@ -522,6 +600,11 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    if (FILES_CHANGE_IN_PLACE) {
+        event.respondWith(freshAsset(event.request, url));
+        return;
+    }
+
     // 2. Static assets (JS, CSS, images, vendor libraries): Stale-While-Revalidate (fetch updated versions in background)
     // If request has query parameters (e.g. ?v=... or ?t=... cache-busters), check exact cache match first
     // so new versions fetch fresh from the network immediately instead of serving old stale cache.
@@ -579,6 +662,15 @@ self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
         event.ports[0].postMessage({ cacheName: CACHE_NAME });
     }
+    // Sent by every page: whether smooth navigation is on in this browser.
+    if (event.data && event.data.type === 'SMOOTH_PAGES') {
+        if (event.data.on) {
+            smoothPages = smoothPages || cacheSmoothPages().catch(() => {}).finally(() => { smoothPages = null; });
+            event.waitUntil(smoothPages);
+        } else {
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.delete(SMOOTH_MARK)));
+        }
+    }
     // Offline readiness: which shell files this version actually has cached (a failed download during install is
     // skipped so install can finish, and would otherwise go unnoticed until that page is opened offline).
     if (event.data && event.data.type === 'GET_SHELL_STATUS' && event.ports && event.ports[0]) {
@@ -598,6 +690,7 @@ self.addEventListener('message', (event) => {
                     const fetchUrl = `${url}${url.includes('?') ? '&' : '?'}_sw_ver=${encodeURIComponent(CACHE_NAME)}`;
                     const response = await fetch(fetchUrl, { cache: 'reload' });
                     if (response.status === 200) {
+                        await cacheViewScripts(cache, response, []);
                         await cache.put(url, response);
                         fixed++;
                     }

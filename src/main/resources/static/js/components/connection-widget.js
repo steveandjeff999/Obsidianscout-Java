@@ -39,12 +39,29 @@ let _probePromise = null;
 let _probeTimer = null;
 let _monitoringStarted = false;
 
+/** Called on every page and every check: writing the same text again would repaint it. */
+function setText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+}
+
 export function isServerOnline() {
     return _serverOnline && (typeof navigator === 'undefined' || navigator.onLine);
 }
 
+/**
+ * Leaving a page cancels its requests, which look just like a lost connection. Without this the next page would start
+ * out offline. A download link also announces leaving but stays on the page, so it only counts for a moment.
+ */
+const LEAVING_MS = 5000;
+let _leavingAt = 0;
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    ["beforeunload", "pagehide"].forEach((name) => window.addEventListener(name, () => { _leavingAt = Date.now(); }));
+    window.addEventListener("pageshow", () => { _leavingAt = 0; });
+}
+
 export function setServerOnline(status) {
     const nextStatus = !!status;
+    if (!nextStatus && Date.now() - _leavingAt < LEAVING_MS) return;
     const changed = _serverOnline !== nextStatus;
     _serverOnline = nextStatus;
     try {
@@ -120,7 +137,7 @@ export async function checkServerConnection({ force = false } = {}) {
                         const versionEl = document.getElementById("server-version") || document.querySelector(".sidebar #server-version");
                         if (versionEl) {
                             const displayVer = data.version.startsWith("v") ? data.version : `v${data.version}`;
-                            versionEl.textContent = `Server ${displayVer}`;
+                            setText(versionEl, `Server ${displayVer}`);
                         }
                     }
                 } catch (displayErr) {
@@ -241,7 +258,7 @@ export function updateConnectionStatus(forcedStatus = null) {
         widget.classList.remove("offline");
         widget.classList.add("online");
         if (text) {
-            text.textContent = (typeof t === 'function') ? t('connection.online', 'Online') : 'Online';
+            setText(text, (typeof t === 'function') ? t('connection.online', 'Online') : 'Online');
         }
         if (syncBtn) {
             if (count > 0 && isOfflineSyncInProgress()) {
@@ -260,7 +277,7 @@ export function updateConnectionStatus(forcedStatus = null) {
         widget.classList.remove("online");
         widget.classList.add("offline");
         if (text) {
-            text.textContent = (typeof t === 'function') ? t('connection.offline','Offline') : 'Offline';
+            setText(text, (typeof t === 'function') ? t('connection.offline','Offline') : 'Offline');
         }
         if (syncBtn) {
             if (count > 0) {
@@ -284,7 +301,7 @@ export async function renderServerVersion(sidebar) {
         const cachedVersion = safeGetItem("obsidianscout:server_version");
         if (cachedVersion) {
             const displayVer = cachedVersion.startsWith("v") ? cachedVersion : `v${cachedVersion}`;
-            versionEl.textContent = `Server ${displayVer}`;
+            setText(versionEl, `Server ${displayVer}`);
         }
 
         checkServerConnection();

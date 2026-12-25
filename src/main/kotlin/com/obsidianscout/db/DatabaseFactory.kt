@@ -343,9 +343,17 @@ object DatabaseFactory {
         val primaryDb = Database.connect(
             dataSource,
             databaseConfig = org.jetbrains.exposed.v1.core.DatabaseConfig {
-                defaultMaxAttempts = 1
-                defaultMinRetryDelay = 0
-                defaultMaxRetryDelay = 0
+                if (isPostgresCompatible) {
+                    defaultMaxAttempts = 1
+                    defaultMinRetryDelay = 0
+                    defaultMaxRetryDelay = 0
+                } else {
+                    // SQLite refuses the first write of a transaction that has already read, when another save got in
+                    // between, without waiting for busy_timeout. Only running it again from the start helps.
+                    defaultMaxAttempts = 6
+                    defaultMinRetryDelay = 5
+                    defaultMaxRetryDelay = 60
+                }
             }
         )
         primaryDatabase = primaryDb
@@ -1981,7 +1989,7 @@ fun <T> readTransaction(
  * Top-level retry-wrapped write transaction helper to prevent SQLite_BUSY/LOCKED failures.
  */
 fun <T> writeTransactionWithRetry(
-    maxAttempts: Int = 3,
+    maxAttempts: Int = 5,
     initialDelayMs: Long = 50,
     db: org.jetbrains.exposed.v1.jdbc.Database? = null,
     statement: org.jetbrains.exposed.v1.core.Transaction.() -> T
@@ -1992,6 +2000,7 @@ fun <T> writeTransactionWithRetry(
         val postCommitActions = PostCommitHook.pushScope()
         try {
             val result = transaction(db = targetDb) {
+                this.maxAttempts = 1 // retried here instead
                 statement()
             }
             DatabaseFactory.clearDatabaseFull()
@@ -2011,7 +2020,9 @@ fun <T> writeTransactionWithRetry(
             if (isBusyOrLocked && attempt < maxAttempts - 1) {
                 lastException = e
                 try {
-                    Thread.sleep(initialDelayMs * (1L shl attempt))
+                    // Random, so that saves which collided don't all come back at the same moment.
+                    val delayMs = initialDelayMs * (1L shl attempt)
+                    Thread.sleep(java.util.concurrent.ThreadLocalRandom.current().nextLong(delayMs / 2, delayMs + 1))
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw e

@@ -36,6 +36,7 @@ dependencies {
     implementation("io.ktor:ktor-server-auto-head-response-jvm:$ktorVersion")
     implementation("io.ktor:ktor-client-core-jvm:$ktorVersion")
     implementation("io.ktor:ktor-client-cio-jvm:$ktorVersion")
+    implementation("io.ktor:ktor-client-java-jvm:$ktorVersion")
     implementation("io.ktor:ktor-client-websockets-jvm:$ktorVersion")
     implementation("io.ktor:ktor-client-content-negotiation-jvm:$ktorVersion")
     implementation("io.ktor:ktor-network-tls-certificates-jvm:$ktorVersion")
@@ -73,9 +74,34 @@ val jsTest = tasks.register<Exec>("jsTest") {
     group = "verification"
     val nodeAvailable = runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false)
     onlyIf { nodeAvailable }
-    commandLine("node", "--test", "src/test/js/ai-assistant.test.mjs", "src/test/js/config-collab.test.mjs", "src/test/js/battery-rotation.test.mjs", "src/test/js/battery-rooms.test.mjs", "src/test/js/media-compression.test.mjs", "src/test/js/banner-sanitizer.test.mjs", "src/test/js/low-bandwidth.test.mjs", "src/test/js/offline-reliability.test.mjs", "src/test/js/live-refresh.test.mjs", "src/test/js/load-profile.test.mjs", "src/test/js/security-pow.test.mjs", "src/test/js/theme-mode.test.mjs", "src/test/js/frosted-ui.test.mjs", "src/test/js/match-search.test.mjs", "src/test/js/tool-groups.test.mjs", "src/test/js/app-engine.test.mjs", "src/test/js/debug-config.test.mjs")
+    commandLine("node", "--test", "src/test/js/ai-assistant.test.mjs", "src/test/js/config-collab.test.mjs", "src/test/js/battery-rotation.test.mjs", "src/test/js/battery-rooms.test.mjs", "src/test/js/media-compression.test.mjs", "src/test/js/banner-sanitizer.test.mjs", "src/test/js/low-bandwidth.test.mjs", "src/test/js/offline-reliability.test.mjs", "src/test/js/live-refresh.test.mjs", "src/test/js/load-profile.test.mjs", "src/test/js/security-pow.test.mjs", "src/test/js/theme-mode.test.mjs", "src/test/js/frosted-ui.test.mjs", "src/test/js/match-search.test.mjs", "src/test/js/tool-groups.test.mjs", "src/test/js/app-engine.test.mjs", "src/test/js/debug-config.test.mjs", "src/test/js/view-scope.test.mjs", "src/test/js/page-requests.test.mjs", "src/test/js/service-worker.test.mjs")
 }
 tasks.named("check") { dependsOn(jsTest) }
+
+// Installs the browser driver for the workflow tests the first time they run.
+val workflowTestSetup = tasks.register<Exec>("workflowTestSetup") {
+    val installed = file("src/test/workflow/node_modules/playwright-core/package.json")
+    onlyIf { !installed.exists() }
+    val npm = if (System.getProperty("os.name").startsWith("Windows")) "npm.cmd" else "npm"
+    commandLine(npm, "ci", "--prefix", "src/test/workflow")
+}
+
+// Browser tests of whole workflows against real, throwaway servers. Slow, so not part of "check". See
+// src/test/workflow/README.md. One desktop configuration: gradlew runlivetest
+tasks.register<Exec>("workflowTest") {
+    group = "verification"
+    description = "Runs the browser workflow tests under every configuration."
+    dependsOn("shadowJar", workflowTestSetup)
+    val config = providers.gradleProperty("workflowConfig").orNull
+    commandLine(listOf("node", "src/test/workflow/run.mjs") + if (config != null) listOf("--config", config) else emptyList())
+}
+
+tasks.register<Exec>("runlivetest") {
+    group = "verification"
+    description = "Runs the browser workflow tests under one configuration: FRC on a desktop browser."
+    dependsOn("shadowJar", workflowTestSetup)
+    commandLine("node", "src/test/workflow/run.mjs", "--config", "frc-http-desktop")
+}
 
 tasks.test {
     useJUnit()

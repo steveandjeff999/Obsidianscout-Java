@@ -835,6 +835,10 @@ fun Route.scoutingRoutes() {
                 get("/team") {
                     val appConfig = AppConfigLoader.load()
                     val session = call.resolveSessionOrMobileJwt(com.obsidianscout.auth.ClusterSecretService.getSessionSecret())
+                    // The list holds every team link, including those that open without signing in.
+                    if (session.publicView || !com.obsidianscout.integrations.SettingsService.canAccessPage(session.teamNumber, session.program, session.role, "shared-links", session.userId)) {
+                        throw ApiException(HttpStatusCode.Forbidden, "Your role doesn't have access to Shared Links")
+                    }
                     val statusFilter = call.request.queryParameters["status"]
                     val origin = call.request.headers["Origin"] ?: call.request.headers["Host"]?.let { "http://$it" } ?: ""
                     call.respond(com.obsidianscout.scouting.ShareService.listTeamShares(session.teamNumber, session.program, statusFilter, origin))

@@ -134,9 +134,10 @@ export async function loadAndRenderBanners() {
     if (isPublicMode()) return;
     if (_bannersInFlight) return _bannersInFlight;
 
+    let mainContent = null;
     _bannersInFlight = (async () => {
         initBannerEventDelegation();
-        const mainContent = document.querySelector(".main-content") || document.querySelector(".login-shell") || document.querySelector(".shell");
+        mainContent = document.querySelector(".main-content") || document.querySelector(".login-shell") || document.querySelector(".shell");
         if (!mainContent) return;
 
         if (!window._bannerPeriodicTimer) {
@@ -164,7 +165,7 @@ export async function loadAndRenderBanners() {
 
             let banners = [];
             try {
-                banners = await request(path);
+                banners = await request(path, { background: true });
             } catch (err) {
                 if (err.status === 503) {
                     banners = [{
@@ -189,6 +190,8 @@ export async function loadAndRenderBanners() {
         }
     })().finally(() => {
         _bannersInFlight = null;
+        // Smooth navigation replaced the page meanwhile, and the banners went with it.
+        if (mainContent && !mainContent.isConnected) loadAndRenderBanners();
     });
 
     return _bannersInFlight;

@@ -31,6 +31,65 @@
     grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
 }
 
+/*
+ * Smooth navigation (js/layout/router.js): the new page fades in over the old one. Whole-window pictures, so nothing is
+ * moved or stretched between two pages, and what is the same on both, like the sidebar, doesn't change at all.
+ */
+::view-transition {
+    pointer-events: none;
+}
+
+html.soft-nav-swap::view-transition-old(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+html.soft-nav-swap::view-transition-new(root) {
+    animation: soft-nav-fade 240ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    mix-blend-mode: normal;
+}
+
+@keyframes soft-nav-fade {
+    from { opacity: 0; }
+}
+
+/* A page with a scrollbar and one without must be equally wide, or everything shifts sideways between them. */
+html:has(> body[data-soft-view]) {
+    scrollbar-gutter: stable;
+}
+
+/* Focused by the router so a screen reader starts at the new page; it isn't a control. */
+body[data-soft-view] .main-content[tabindex="-1"]:focus,
+body[data-soft-view] .main-content h1[tabindex="-1"]:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+html.soft-nav-loading::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 3px;
+    z-index: 100000;
+    background: var(--accent);
+    transform-origin: left;
+    animation: soft-nav-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+}
+
+@keyframes soft-nav-progress {
+    from { transform: scaleX(0.05); }
+    to { transform: scaleX(0.95); }
+}
+
+#soft-nav-announcer {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* Set by components/last-updated.js; lives here so pages that rebuild their content can't remove it. */
 .main-content[data-last-updated]::after {
     content: attr(data-last-updated);

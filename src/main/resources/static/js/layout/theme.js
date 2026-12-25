@@ -635,6 +635,9 @@ function syncRootTheme(mode) {
     }
 }
 
+/** Called on every page: drawing the same icon again would repaint it. */
+const drawnIcons = new WeakMap();
+
 export function updateThemeToggleButtons(mode = getThemeMode(), root = (typeof document !== "undefined" ? document : null)) {
     if (!root || typeof root.querySelectorAll !== "function") return;
     const current = normalizeThemeMode(mode);
@@ -653,7 +656,8 @@ export function updateThemeToggleButtons(mode = getThemeMode(), root = (typeof d
         button.setAttribute("title", hintText);
         button.setAttribute("aria-label", hintText);
         const svg = button.querySelector("svg");
-        if (svg) {
+        if (svg && drawnIcons.get(svg) !== current) {
+            drawnIcons.set(svg, current);
             svg.innerHTML = iconMarkup;
         }
         const span = button.querySelector("span");

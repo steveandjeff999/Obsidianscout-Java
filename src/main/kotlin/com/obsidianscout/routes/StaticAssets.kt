@@ -48,7 +48,7 @@ internal object StaticAssets {
         return Source(0L) { url.readBytes() }
     }
 
-    private fun text(path: String): String? = source(path)?.read()?.toString(Charsets.UTF_8)
+    internal fun text(path: String): String? = source(path)?.read()?.toString(Charsets.UTF_8)
 
     /** Weak, because the same tag covers the gzipped and the plain response. */
     private fun etagOf(bytes: ByteArray): String {
@@ -146,8 +146,10 @@ internal object StaticAssets {
      * The import map gives modules the same `?v=` URLs as script tags. It has to come before any module script or
      * preload. The preloads are low priority: at the default they take the bandwidth from the stylesheet, and the first
      * paint comes seconds later on a slow link. Browsers too old for import maps ignore it, and those also ignore the preload links.
+     *
+     * [mapped]: modules that pages opened later in the same document will load, for the map only.
      */
-    fun injectModuleHints(html: String, version: String): String {
+    fun injectModuleHints(html: String, version: String, mapped: Set<String> = emptySet()): String {
         if (version.isBlank()) return html
         val head = HEAD_OPEN.find(html) ?: return html
         val headEnd = html.indexOf("</head>", head.range.last, ignoreCase = true)
@@ -155,7 +157,7 @@ internal object StaticAssets {
         val graph = moduleGraph(html)
         if (graph.isEmpty()) return html
         val query = "?v=$version" // Exactly as injectAssetVersioning writes it, or a module would load twice.
-        val map = graph.joinToString(",", """<script type="importmap">{"imports":{""", "}}</script>") { "\"$it\":\"$it$query\"" }
+        val map = (graph + mapped).joinToString(",", """<script type="importmap">{"imports":{""", "}}</script>") { "\"$it\":\"$it$query\"" }
         val preloads = graph.joinToString("") { """<link rel="modulepreload" href="$it$query" fetchpriority="low">""" }
         return html.substring(0, head.range.last + 1) + map +
             html.substring(head.range.last + 1, headEnd) + preloads + html.substring(headEnd)

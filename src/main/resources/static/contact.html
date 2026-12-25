@@ -82,23 +82,6 @@
             padding: 24px 24px 80px;
         }
 
-        @media (max-width: 768px) {
-            .contact-public-header {
-                padding: 10px 16px;
-                gap: 12px;
-            }
-            .header-nav {
-                display: none;
-            }
-            .header-brand span {
-                font-size: 1rem;
-            }
-            .btn-signin, .btn-primary-action {
-                padding: 6px 12px;
-                font-size: 12.5px;
-            }
-        }
-
         .header-brand {
             display: flex;
             align-items: center;
@@ -199,6 +182,24 @@
         .btn-theme-toggle:hover {
             background: var(--surface-3);
             border-color: var(--border-focus);
+        }
+
+        /* Last, so that these win over the rules above. */
+        @media (max-width: 768px) {
+            .contact-public-header {
+                padding: 10px 16px;
+                gap: 12px;
+            }
+            .header-nav {
+                display: none;
+            }
+            .header-brand span {
+                font-size: 1rem;
+            }
+            .btn-signin, .btn-primary-action {
+                padding: 6px 12px;
+                font-size: 12.5px;
+            }
         }
     </style>
 </head>

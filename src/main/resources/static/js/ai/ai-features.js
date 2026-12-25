@@ -546,6 +546,8 @@ if (typeof document !== "undefined") {
     } else {
         init();
     }
+    // Smooth navigation loads this module once and then opens other pages.
+    window.addEventListener("obsidianscout:pagechange", () => init());
 }
 
 const features = { summarizeTeam, summarizeAllTeams, getCachedSummary, mountSummaryCard };

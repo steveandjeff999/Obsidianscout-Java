@@ -1,0 +1,58 @@
+name: Workflow Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-tests:
+    name: ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [frc-http-desktop, frc-smooth-navigation, ftc-https-enforced, frc-phone-spanish]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Test Dependencies
+        run: npm ci --prefix src/test/workflow
+
+      - name: Build Server
+        run: bash ./gradlew shadowJar --console=plain
+
+      # Uses the Chrome that comes with the runner.
+      - name: Run Workflow Tests
+        run: node src/test/workflow/run.mjs --config ${{ matrix.config }}
+
+      # The server folder holds this run's database and throwaway secrets, so only its log is kept.
+      - name: Upload Reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-tests-${{ matrix.config }}
+          path: |
+            build/workflow-tests/*/junit.xml
+            build/workflow-tests/*/evidence/*.png
+            build/workflow-tests/*/server/server-output.log
+          retention-days: 7

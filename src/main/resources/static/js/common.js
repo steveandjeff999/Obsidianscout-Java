@@ -80,7 +80,8 @@ import {
     canAccessAnalytics,
     hasFeature,
     wireLogout,
-    resetCachesForUser
+    resetCachesForUser,
+    softNavigationFlag
 } from './base/auth.js';
 import * as authModule from './base/auth.js';
 import { statboticsOn, initStatboticsVisibility } from './base/statbotics.js';
@@ -153,6 +154,7 @@ import {
 import { initPinnedPages } from './layout/pinned-pages.js';
 
 import {
+    resetScrollReveal,
     initScrollReveal,
     refreshScrollReveal
 } from './layout/scroll-reveal.js';
@@ -278,8 +280,8 @@ import { saveScoutingEntries, saveScoutingEntry, shouldKeepOnDevice } from './se
 import { collectValidatedPayload, clearValidation } from './services/form-validation.js';
 import { showSaveReceipt, hideSaveReceipt, signInUrl } from './components/save-receipt.js';
 import { queueReady, storageMode } from './services/queue-store.js';
-import { initStaleDataNotice } from './components/stale-data-notice.js';
-import { initLastUpdated } from './components/last-updated.js';
+import { initStaleDataNotice, resetStaleDataNotice } from './components/stale-data-notice.js';
+import { initLastUpdated, resetLastUpdated } from './components/last-updated.js';
 
 import {
     saveDraft,
@@ -890,15 +892,58 @@ function initGlobalSidebarAndUser(sidebarEl) {
         console.warn("[Sidebar] Failed to load cached user info:", e);
     }
 
-    getMe().then((user) => {
+    refreshSignedInUser();
+}
+
+let signedInAs = null;
+
+function refreshSignedInUser(options) {
+    return getMe(options).then((user) => {
         if (user && user.username) {
+            // Another tab signed in as someone else: nothing of the previous account may stay in this document.
+            if (signedInAs && user.userId && signedInAs !== user.userId) {
+                window.location.reload();
+                return;
+            }
+            signedInAs = user.userId || signedInAs;
             setUserBadge(user);
             adjustNavForRole(user);
+            chooseNavigationMode();
         }
     }).catch((err) => {
         console.warn("[Sidebar] getMe background update failed:", err);
     });
 }
+
+/** Tells the server which kind of page to send from the next full load on (routes/PageViews.kt). */
+function chooseNavigationMode() {
+    const flag = softNavigationFlag();
+    if (flag === null) return;
+    let failed = false;
+    try { failed = !!sessionStorage.getItem("obsidianscout:soft_nav_failed"); } catch (e) { /* no storage */ }
+    const on = flag && !failed;
+    if (on !== /(?:^|; )os_soft_nav=1/.test(document.cookie)) {
+        document.cookie = `os_soft_nav=${on ? "1" : ""}; path=/; max-age=${on ? 31536000 : 0}; SameSite=Lax`;
+    }
+    // The pages saved for offline have to be of the same kind.
+    const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (worker) worker.postMessage({ type: "SMOOTH_PAGES", on });
+}
+
+/** Smooth navigation (js/layout/router.js) put another page in this document: everything here that depends on the page. */
+function onPageChange() {
+    applyTranslations();
+    setActiveNav();
+    resetScrollReveal();
+    resetLastUpdated();
+    resetStaleDataNotice();
+    loadAndRenderBanners();
+    initSyncStatusBanner();
+    initNotificationSocket();
+    // The page itself uses the account from the page before; this asks the server without holding it up.
+    refreshSignedInUser({ forceRefresh: true, background: true });
+}
+window.addEventListener("obsidianscout:pagechange", onPageChange);
 
 // Asset version the server stamped on this page's script tags (e.g. /js/common.js?v=0.6.5.9)
 function getPageAssetVersion() {

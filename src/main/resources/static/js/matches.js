@@ -293,6 +293,7 @@ async function setupModal(defaultEventKey, timezone) {
     }
 
     addBtn.addEventListener("click", () => {
+        requireThirdRobot();
         titleEl.textContent = t("matches.add_manual", "Add Match Manually");
         eventSelect.removeAttribute("disabled");
         compLevelSelect.removeAttribute("disabled");
@@ -380,7 +381,14 @@ async function setupModal(defaultEventKey, timezone) {
     });
 }
 
+/** FTC alliances have two robots, so only FRC needs the third. */
+function requireThirdRobot() {
+    const isFtc = typeof Obsidianscout.getProgram === "function" && Obsidianscout.getProgram() === "FTC";
+    ["match-red-team-3", "match-blue-team-3"].forEach((id) => { document.getElementById(id).required = !isFtc; });
+}
+
 function openEditModal(match) {
+    requireThirdRobot();
     const modal = document.getElementById("match-modal");
     const eventSelect = document.getElementById("match-event-key");
     const compLevelSelect = document.getElementById("match-comp-level");

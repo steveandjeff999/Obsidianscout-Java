@@ -106,6 +106,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         { id: "match-planning", label: "Match Planning" },
         { id: "chat", label: "Chat" },
         { id: "backup", label: "Data Sharing" },
+        { id: "shared-links", label: "Shared Links" },
         { id: "docs", label: "Docs" },
         { id: "contact", label: "Contact" },
         { id: "admin-settings", label: "Admin Settings" },
@@ -215,6 +216,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             ]);
 
             adminPanelWrapper.innerHTML = originalAdminPanelHTML;
+            // Panels with a script of their own (admin-agent-settings.js) were just emptied.
+            document.dispatchEvent(new CustomEvent("obsidianscout:settings-panel-built"));
 
             // Re-query elements
             editor = document.getElementById("config-editor");

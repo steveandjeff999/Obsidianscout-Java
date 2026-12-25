@@ -7,6 +7,8 @@
 
 let observer = null;
 let mutationObserver = null;
+/** After a smooth page change the page itself has just faded in; cards doing the same once more looks like flicker. */
+let instant = false;
 
 const REVEAL_SELECTORS = [
     '.card',
@@ -71,10 +73,7 @@ export function initScrollReveal() {
         mutationObserver = new MutationObserver(() => {
             refreshScrollReveal();
         });
-        const main = document.querySelector('main, .main-content, .app-shell, body');
-        if (main) {
-            mutationObserver.observe(main, { childList: true, subtree: true });
-        }
+        observeContent();
     }
 
     // Safety fallback: ensure no element remains hidden if scroll container differs
@@ -88,12 +87,31 @@ export function initScrollReveal() {
     }, 500);
 }
 
+function observeContent() {
+    const main = document.querySelector('main, .main-content, .app-shell, body');
+    if (main) mutationObserver.observe(main, { childList: true, subtree: true });
+}
+
+/** Smooth navigation replaced <main>: watch the new one. */
+export function resetScrollReveal() {
+    instant = true;
+    if (!mutationObserver) return;
+    mutationObserver.disconnect();
+    observer.disconnect();
+    observeContent();
+    refreshScrollReveal();
+}
+
 export function refreshScrollReveal() {
     if (!observer || !shouldAnimate()) return;
 
     const elements = document.querySelectorAll(REVEAL_SELECTORS);
     elements.forEach((el) => {
         if (el.closest(IGNORE_SELECTORS)) return;
+        if (instant) {
+            if (!el.classList.contains('is-revealed')) el.classList.add('scroll-reveal', 'is-revealed');
+            return;
+        }
 
         if (!el.classList.contains('scroll-reveal')) {
             el.classList.add('scroll-reveal');

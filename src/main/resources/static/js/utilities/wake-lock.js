@@ -19,6 +19,11 @@ async function acquire() {
     if (!wanted || sentinel || document.visibilityState !== "visible") return;
     try {
         sentinel = await navigator.wakeLock.request("screen");
+        if (!wanted) {
+            // The page was left while the browser was still deciding.
+            await releaseScreenAwake();
+            return;
+        }
         sentinel.addEventListener("release", () => {
             sentinel = null;
         });

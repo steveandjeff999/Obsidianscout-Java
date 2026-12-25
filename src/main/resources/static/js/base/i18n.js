@@ -225,6 +225,7 @@ export function applyTranslations() {
         }
     }
 
+    document.documentElement.lang = currentLang;
     // Direction for RTL languages
     if (currentLang === 'he') {
         document.documentElement.dir = 'rtl';

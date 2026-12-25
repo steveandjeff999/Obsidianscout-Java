@@ -96,6 +96,7 @@ object FeatureFlags {
     const val WIDGETS = "widgets"
     const val STATBOTICS = "statbotics"
     const val AGENT_PROPOSALS = "agent_proposals"
+    const val SOFT_NAVIGATION = "soft_navigation"
 
     val STATES = setOf("off", "teams", "percent", "on")
     private const val CACHE_MS = 30_000L
@@ -133,6 +134,11 @@ object FeatureFlags {
             AGENT_PROPOSALS,
             "Assistant agent: drafts changes (assignments, pick list) as proposals that a person reviews before they apply, plus the Assistant Reviews and Assistant Features pages.",
             "on", "ai"
+        ),
+        KnownFlag(
+            SOFT_NAVIGATION,
+            "Smooth navigation: links swap only the page content and keep the sidebar and connections running, instead of loading a whole new page. A change reaches a browser on its next full page load.",
+            "on", "ui"
         )
     )
 
