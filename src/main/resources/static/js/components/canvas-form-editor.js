@@ -243,8 +243,8 @@
             pagesEl.append(tabs,
                 h("button", { type: "button", class: "btn ghost", title: "Add an empty page", onclick: addPage }, icon("add"), t("canvas.add_page", "New page")),
                 h("button", { type: "button", class: "btn ghost", title: "Replaces every page with one page per phase, each holding that phase's fields",
-                    onclick: () => {
-                        if (layout.pages.length && !confirm(t("canvas.confirm_generate", "Replace all canvas pages with an automatic layout of your fields?"))) return;
+                    onclick: async () => {
+                        if (layout.pages.length && !await window.Obsidianscout.confirmDialog(t("canvas.confirm_generate", "Replace all canvas pages with an automatic layout of your fields?"), { danger: true })) return;
                         generateFromFields(); commit(true); render();
                     } }, icon("auto_awesome"), t("canvas.generate", "Start over from my fields")));
 
@@ -306,11 +306,20 @@
         function deletePage() {
             const p = page();
             if (!p) return;
-            if (p.elements.length && !confirm(`Delete page "${p.name}" and its ${p.elements.length} element(s)?`)) return;
-            layout.pages.splice(pageIndex, 1);
+            const at = pageIndex;
+            layout.pages.splice(at, 1);
             pageIndex = Math.max(0, pageIndex - 1);
             selectedId = null;
             commit(true); render();
+            if (!p.elements.length) return;
+            window.Obsidianscout.showUndoToast(t("canvas.page_deleted", "Page deleted: {name}").replace("{name}", p.name), {
+                undo: () => {
+                    if (layout.pages.some((other) => other.id === p.id)) return;
+                    pageIndex = Math.min(at, layout.pages.length);
+                    layout.pages.splice(pageIndex, 0, p);
+                    commit(true); render();
+                }
+            });
         }
 
         /** One page per phase, each holding that phase's fields as widgets in a grid. */

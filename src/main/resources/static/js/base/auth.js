@@ -3,6 +3,7 @@
  * Session verification, user info fetching, route authentication gating, role checks, and logout.
  */
 
+import { denyAccess, showAccessNotice, signInUrlForHere } from './access.js';
 import { safeGetItem, safeSetItem, safeRemoveItem } from './storage.js';
 import { request, getCachedData } from './http.js';
 import { clearAllHttpCaches } from './idb-cache.js';
@@ -215,7 +216,7 @@ export async function requireAuth() {
     ]);
 
     if (!me) {
-        window.location.href = "/";
+        window.location.replace(signInUrlForHere());
         return null;
     }
 
@@ -234,27 +235,14 @@ export async function requireAuth() {
     const currentPage = typeof document !== 'undefined' && document.body && document.body.getAttribute("data-page");
     const superAdminPages = ["cluster-management", "feature-flags", "storage-manager", "error-reports", "load-profiler", "server-insights", "fcm-settings", "migration", "redis-status", "blob-storage"];
 
-    const showToast = (msg, tone) => {
-        if (window.Obsidianscout && typeof window.Obsidianscout.showToast === 'function') {
-            window.Obsidianscout.showToast(msg, tone);
-        }
-    };
-
     if (currentPage && me) {
         if (superAdminPages.includes(currentPage) && !isSuperAdmin(me.role)) {
-            showToast("Superadmin access required for this page", "error");
-            const fallback = "/dashboard";
-            setTimeout(() => {
-                window.location.href = fallback;
-            }, 500);
+            denyAccess("superadmin");
             return null;
         }
         const requiredFlag = PAGE_FEATURE_FLAGS[currentPage];
         if (requiredFlag && !hasFeature(requiredFlag)) {
-            showToast("This feature is not enabled for your team", "error");
-            setTimeout(() => {
-                window.location.href = "/dashboard";
-            }, 500);
+            denyAccess("feature");
             return null;
         }
     }
@@ -269,14 +257,20 @@ export async function requireAuth() {
             const isAllowed = bypassPages.includes(currentPage) || allowedPages.includes(currentPage) ||
                 (currentPage === "cache-manager" && (allowedPages.includes("cache-manager") || allowedPages.includes("scout-history") || allowedPages.includes("history")));
             if (!superAdminPages.includes(currentPage) && !isAllowed) {
-                showToast("You do not have access to this page", "error");
-                const fallback = allowedPages.includes("dashboard") ? "/dashboard" : "/config";
-                setTimeout(() => {
-                    window.location.href = fallback;
-                }, 500);
+                denyAccess("role", { fallback: allowedPages.includes("dashboard") ? "/dashboard" : "/config" });
                 return null;
             }
         }
+    }
+    if (getCachedData("/api/auth/me")?.termsAccepted === false) {
+        import("/js/components/terms-gate.js").then((gate) => gate.showTermsGate(me && me.userId))
+            .catch((e) => console.warn("[Terms] Could not show the terms:", e));
+    }
+
+    try {
+        showAccessNotice(me);
+    } catch (e) {
+        console.warn("[Auth] Could not explain the last redirect:", e);
     }
 
     try {
@@ -329,6 +323,24 @@ export async function resetCachesForUser(loginResponse) {
     }
 }
 
+/** Signs out on the server and clears this account's cached data. */
+export async function signOut() {
+    try {
+        await request("/api/auth/logout", { method: "POST" });
+        // Shared tablets: don't leave this account's cached data for the next person.
+        // Offline submission queues and form drafts are stored separately and are kept.
+        markLoginStatus(false);
+        safeRemoveItem("obsidianscout:push_sub_meta");
+        await clearAllHttpCaches(false);
+        safeRemoveItem("cache:/api/auth/me");
+        window.location.href = "/";
+    } catch (error) {
+        if (window.Obsidianscout && typeof window.Obsidianscout.showToast === 'function') {
+            window.Obsidianscout.showToast(error.message || "Failed to sign out", "error");
+        }
+    }
+}
+
 export function wireLogout() {
     const button = document.querySelector("[data-action='logout']");
     // The shell and the page both call this, and the sidebar outlives a page with smooth navigation.
@@ -346,22 +358,9 @@ export function wireLogout() {
                 const message = `${waiting} ${waiting === 1 ? "entry saved on this device hasn't" : "entries saved on this device haven't"} uploaded yet.\n\n` +
                     `If you sign out now, ${waiting === 1 ? "it stays" : "they stay"} on this device and ${waiting === 1 ? "uploads" : "upload"} the next time someone from your team signs in here. ` +
                     `To upload ${waiting === 1 ? "it" : "them"} now, cancel and press Sync while connected.\n\nSign out anyway?`;
-                if (!window.confirm(message)) return;
+                if (!await window.Obsidianscout.confirmDialog(message)) return;
             }
         } catch (e) { /* never block signing out */ }
-        try {
-            await request("/api/auth/logout", { method: "POST" });
-            // Shared tablets: don't leave this account's cached data for the next person.
-            // Offline submission queues and form drafts are stored separately and are kept.
-            markLoginStatus(false);
-            safeRemoveItem("obsidianscout:push_sub_meta");
-            await clearAllHttpCaches(false);
-            safeRemoveItem("cache:/api/auth/me");
-            window.location.href = "/";
-        } catch (error) {
-            if (window.Obsidianscout && typeof window.Obsidianscout.showToast === 'function') {
-                window.Obsidianscout.showToast(error.message || "Failed to sign out", "error");
-            }
-        }
+        await signOut();
     });
 }

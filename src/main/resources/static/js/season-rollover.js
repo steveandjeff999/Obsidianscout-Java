@@ -186,12 +186,12 @@
             if (!e.target.closest || !e.target.closest(`#${CARD_ID}`)) return;
             const el = e.target.closest("button, [data-ro]") || e.target;
             if (el.id === "ro-skip") {
-                if (window.confirm(t("rollover.skip_confirm", "Skip the backup? If something goes wrong you can still Undo for 7 days, but a backup is the only full copy."))) {
+                if (await window.Obsidianscout.confirmDialog(t("rollover.skip_confirm", "Skip the backup? If something goes wrong you can still Undo for 7 days, but a backup is the only full copy."))) {
                     choice.backupConfirmed = true;
                     render();
                 }
             } else if (el.id === "rollover-undo") {
-                if (!window.confirm(t("rollover.undo_confirm", "Undo the last rollover? The previous season year, event, forms and banners come back."))) return;
+                if (!await window.Obsidianscout.confirmDialog(t("rollover.undo_confirm", "Undo the last rollover? The previous season year, event, forms and banners come back."))) return;
                 try {
                     await Obsidianscout.request("/api/admin/season-rollover/undo", { method: "POST", json: {} });
                     Obsidianscout.showToast(t("rollover.undo_done", "Rollover undone"), "success");

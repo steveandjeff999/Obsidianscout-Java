@@ -18,6 +18,7 @@ import { schedule, priorityFor } from './request-scheduler.js';
 import { serveFromEntryStore, noteEntryWrite, clearEntryStore } from '../services/entry-store.js';
 import { isPublicMode, publicRequest } from './public-mode.js';
 import { isQuietRefresh } from '../utilities/quiet-refresh.js';
+import { signInUrlForHere } from './access.js';
 
 export { isScoutingDataPath };
 
@@ -751,12 +752,12 @@ async function requestInner(path, options = {}) {
                         window.Obsidianscout.checkLoginStatus().then(loggedIn => {
                             if (!loggedIn) {
                                 safeRemoveItem("cache:/api/auth/me");
-                                window.location.href = "/";
+                                window.location.href = signInUrlForHere();
                             }
                         });
                     } else {
                         safeRemoveItem("cache:/api/auth/me");
-                        window.location.href = "/";
+                        window.location.href = signInUrlForHere();
                     }
                     const err = new Error("Session expired. Redirecting...");
                     err.status = 401;

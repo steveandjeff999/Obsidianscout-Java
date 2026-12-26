@@ -172,7 +172,7 @@ fun Route.chatRoutes() {
                         throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Message content cannot be empty")
                     }
                     try {
-                        val updated = ChatService.editMessage(id, session.userId, session.teamNumber, trimmedContent, session.program)
+                        val updated = ChatService.editMessage(id, session.userId, session.teamNumber, trimmedContent, session.program, session.role)
                             ?: throw com.obsidianscout.auth.ApiException(HttpStatusCode.NotFound, "Message not found")
                         chatChanged(session)
                         call.respond(updated)
@@ -194,6 +194,39 @@ fun Route.chatRoutes() {
                     } catch (e: IllegalArgumentException) {
                         throw com.obsidianscout.auth.ApiException(HttpStatusCode.Forbidden, e.message ?: "Cannot delete message")
                     }
+                }
+                put("/messages/{id}/hidden") {
+                    val session = call.requireChatSession()
+                    call.requireAdmin()
+                    val request = call.receive<HideChatMessageRequest>()
+                    try {
+                        if (!ChatService.setHidden(call.parameters["id"].orEmpty(), request.hidden, session.userId, session.role, session.teamNumber, session.program)) {
+                            throw com.obsidianscout.auth.ApiException(HttpStatusCode.NotFound, "Message not found")
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        throw com.obsidianscout.auth.ApiException(HttpStatusCode.Forbidden, e.message ?: "Cannot hide message")
+                    }
+                    chatChanged(session)
+                    call.respond(buildJsonObject { put("success", true) })
+                }
+                post("/messages/{id}/report") {
+                    val session = call.requireChatSession()
+                    val id = call.parameters["id"].orEmpty()
+                    com.obsidianscout.db.ChatReportService.report(session, id, call.receive<com.obsidianscout.db.ChatReportRequest>())
+                    call.respond(buildJsonObject { put("success", true) })
+                }
+                // Reviewing works even where chat has since been switched off.
+                get("/reports") {
+                    call.respond(com.obsidianscout.db.ChatReportService.open(call.requireAdmin()))
+                }
+                post("/reports/{id}/resolve") {
+                    val session = call.requireAdmin()
+                    val request = call.receive<com.obsidianscout.db.ResolveChatReportRequest>()
+                    val (team, program) = com.obsidianscout.db.ChatReportService.resolve(session, call.parameters["id"].orEmpty(), request.deleteMessage, request.newContent, request.hideMessage)
+                    if (request.deleteMessage || request.hideMessage || request.newContent != null) {
+                        com.obsidianscout.db.NotificationWebSocketManager.invalidateTeam(team, program, listOf("chat"))
+                    }
+                    call.respond(buildJsonObject { put("success", true) })
                 }
                 post("/messages/{id}/react") {
                     val session = call.requireChatSession()

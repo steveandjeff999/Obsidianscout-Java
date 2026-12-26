@@ -352,7 +352,7 @@ async function toggleAutomation(id, enabled) {
         await loadAutomations();
     } catch (err) {
         const msg = (err && err.message) || "Could not update automation.";
-        if (window.Obsidianscout?.showToast) window.Obsidianscout.showToast(msg, "error"); else alert(msg);
+        window.Obsidianscout.showToast(msg, "error");
         await loadAutomations();
     }
 }
@@ -399,14 +399,14 @@ async function runAutomationNow(id, btn) {
         await loadAutomations();
     } catch (err) {
         const msg = (err && err.message) || "Run failed.";
-        if (window.Obsidianscout?.showToast) window.Obsidianscout.showToast(msg, "error"); else alert(msg);
+        window.Obsidianscout.showToast(msg, "error");
     } finally {
         if (btn) btn.disabled = false;
     }
 }
 
 async function deleteAutomation(id) {
-    if (!confirm(t("agent.auto.confirm_delete", "Delete this automation and its run history?"))) return;
+    if (!await window.Obsidianscout.confirmDialog(t("agent.auto.confirm_delete", "Delete this automation and its run history?"), { danger: true })) return;
     try {
         await window.Obsidianscout.request(`/api/agent/automations/${encodeURIComponent(id)}`, {
             method: "DELETE",
@@ -415,7 +415,7 @@ async function deleteAutomation(id) {
         await loadAutomations();
     } catch (err) {
         const msg = (err && err.message) || "Delete failed.";
-        if (window.Obsidianscout?.showToast) window.Obsidianscout.showToast(msg, "error"); else alert(msg);
+        window.Obsidianscout.showToast(msg, "error");
     }
 }
 

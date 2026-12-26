@@ -11,6 +11,7 @@ import com.obsidianscout.routes.GroupUnreadStatus
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.or
@@ -161,12 +162,14 @@ object ChatService {
                 ChatMessages.createdAt,
                 ChatMessages.reactionsJson,
                 ChatMessages.isEdited,
+                ChatMessages.isHidden,
                 ChatMessages.updatedAt
             )
             .where {
                 (ChatMessages.teamNumber eq teamNumber) and
                 (ChatMessages.program eq program) and
-                (ChatMessages.groupName eq sanitized)
+                (ChatMessages.groupName eq sanitized) and
+                visibleTo(userRole)
             }
             .orderBy(ChatMessages.createdAt to SortOrder.DESC)
             .limit(limit)
@@ -194,6 +197,7 @@ object ChatService {
                     reactions = parsedReactions,
                     profilePicture = avatars[row[ChatMessages.userId].value],
                     isEdited = row[ChatMessages.isEdited],
+            isHidden = row[ChatMessages.isHidden],
                     updatedAt = row[ChatMessages.updatedAt]?.toString(),
                     program = row[ChatMessages.program]
                 )
@@ -520,6 +524,7 @@ object ChatService {
             reactions = parsedReactions,
             profilePicture = avatarUrls(listOf(userUuid))[userUuid],
             isEdited = row[ChatMessages.isEdited],
+            isHidden = row[ChatMessages.isHidden],
             updatedAt = row[ChatMessages.updatedAt]?.toString(),
             program = row[ChatMessages.program]
         )
@@ -539,7 +544,7 @@ object ChatService {
         }
     }
 
-    fun editMessage(id: String, userId: String, teamNumber: Int, newContent: String, program: String = "FRC"): ChatMessageDto? = transaction {
+    fun editMessage(id: String, userId: String, teamNumber: Int, newContent: String, program: String = "FRC", userRole: UserRole = UserRole.SCOUT): ChatMessageDto? = transaction {
         val msgUuid = runCatching { UUID.fromString(id) }.getOrNull() ?: return@transaction null
         val userUuid = runCatching { UUID.fromString(userId) }.getOrNull() ?: return@transaction null
 
@@ -547,6 +552,7 @@ object ChatService {
             (ChatMessages.id eq msgUuid) and (ChatMessages.teamNumber eq teamNumber) and (ChatMessages.program eq program)
         }.firstOrNull() ?: return@transaction null
 
+        if (row[ChatMessages.isHidden] && !isAdmin(userRole)) return@transaction null
         if (row[ChatMessages.userId].value != userUuid) {
             throw IllegalArgumentException("You can only edit your own messages")
         }
@@ -570,6 +576,7 @@ object ChatService {
                 ChatMessages.createdAt,
                 ChatMessages.reactionsJson,
                 ChatMessages.isEdited,
+                ChatMessages.isHidden,
                 ChatMessages.updatedAt
             )
             .where { ChatMessages.id eq msgUuid }
@@ -592,6 +599,7 @@ object ChatService {
                     reactions = parsedReactions,
                     profilePicture = avatarUrls(listOf(r[ChatMessages.userId].value))[r[ChatMessages.userId].value],
                     isEdited = r[ChatMessages.isEdited],
+                    isHidden = r[ChatMessages.isHidden],
                     updatedAt = r[ChatMessages.updatedAt]?.toString(),
                     program = r[ChatMessages.program]
                 )
@@ -607,13 +615,35 @@ object ChatService {
         }.firstOrNull() ?: return@transaction false
 
         val isOwner = row[ChatMessages.userId].value == userUuid
-        val isAdmin = userRole == UserRole.ADMIN || userRole == UserRole.SUPERADMIN
+        val isAdmin = isAdmin(userRole)
+        if (row[ChatMessages.isHidden] && !isAdmin) return@transaction false
 
         if (!isOwner && !isAdmin) {
             throw IllegalArgumentException("You do not have permission to delete this message")
         }
 
         ChatMessages.deleteWhere { ChatMessages.id eq msgUuid } > 0
+    }
+
+    private fun isAdmin(role: UserRole) = role == UserRole.ADMIN || role == UserRole.SUPERADMIN
+
+    /** Hidden messages go to admins only, so not even their author gets them. */
+    private fun visibleTo(role: UserRole): Op<Boolean> = if (isAdmin(role)) Op.TRUE else (ChatMessages.isHidden eq false)
+
+    /** Hides a message from everyone but admins, or shows it again. False if there is no such message on the team. */
+    fun setHidden(id: String, hidden: Boolean, userId: String, userRole: UserRole, teamNumber: Int, program: String): Boolean = transaction {
+        if (!isAdmin(userRole)) throw IllegalArgumentException("Only admins can hide messages")
+        val msgUuid = runCatching { UUID.fromString(id) }.getOrNull() ?: return@transaction false
+        val row = ChatMessages.selectAll().where {
+            (ChatMessages.id eq msgUuid) and (ChatMessages.teamNumber eq teamNumber) and (ChatMessages.program eq program)
+        }.firstOrNull() ?: return@transaction false
+        if (!hidden && row[ChatMessages.isHidden] && row[ChatMessages.userId].value.toString() == userId) {
+            throw IllegalArgumentException("Another admin has to show your own message again")
+        }
+        ChatMessages.update({ ChatMessages.id eq msgUuid }) {
+            it[isHidden] = hidden
+            it[updatedAt] = Instant.now()
+        } > 0
     }
 
     /** Reactions are rendered by clients, so only accept a short emoji-like token. */
@@ -629,6 +659,7 @@ object ChatService {
         val row = ChatMessages.selectAll().where {
             (ChatMessages.id eq msgUuid) and (ChatMessages.teamNumber eq teamNumber) and (ChatMessages.program eq program)
         }.firstOrNull() ?: return@transaction null
+        if (row[ChatMessages.isHidden] && (userRole == null || !isAdmin(userRole))) return@transaction null
         if (userId != null && userRole != null) {
             val group = row[ChatMessages.groupName]
             val groupRow = ChatGroups.selectAll().where {
@@ -685,6 +716,7 @@ object ChatService {
                 ChatMessages.createdAt,
                 ChatMessages.reactionsJson,
                 ChatMessages.isEdited,
+                ChatMessages.isHidden,
                 ChatMessages.updatedAt
             )
             .where { ChatMessages.id eq msgUuid }
@@ -707,6 +739,7 @@ object ChatService {
                     reactions = parsedReactions,
                     profilePicture = avatarUrls(listOf(r[ChatMessages.userId].value))[r[ChatMessages.userId].value],
                     isEdited = r[ChatMessages.isEdited],
+                    isHidden = r[ChatMessages.isHidden],
                     updatedAt = r[ChatMessages.updatedAt]?.toString(),
                     program = r[ChatMessages.program]
                 )
@@ -750,6 +783,7 @@ object ChatService {
             (ChatMessages.teamNumber eq teamNumber) and
             (ChatMessages.program eq program) and
             (ChatMessages.userId neq userUuid) and
+            visibleTo(userRole) and
             groups.map { groupName ->
                 (ChatMessages.groupName eq groupName) and
                 (ChatMessages.createdAt greater (lastReads[groupName] ?: sevenDaysAgo))

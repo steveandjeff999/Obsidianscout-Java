@@ -43,4 +43,17 @@ class LoginRateLimiterTest {
         LoginRateLimiter.clear(ip, user)
         assertTrue(LoginRateLimiter.checkAllowed(ip, user))
     }
+
+    @Test
+    fun refusedSignUpsCountAndASuccessDoesNotResetThem() = kotlinx.coroutines.runBlocking<Unit> {
+        val ip = freshIp()
+        suspend fun signUp(works: Boolean) = com.obsidianscout.routes.withRegistrationRateLimit(ip, freshUser()) {
+            if (!works) throw ApiException(io.ktor.http.HttpStatusCode.BadRequest, "wrong code")
+        }
+        repeat(9) { kotlin.test.assertFailsWith<ApiException> { signUp(false) } }
+        signUp(true)
+        kotlin.test.assertFailsWith<ApiException> { signUp(false) }
+        val error = kotlin.test.assertFailsWith<ApiException> { signUp(true) }
+        kotlin.test.assertEquals(io.ktor.http.HttpStatusCode.TooManyRequests, error.status)
+    }
 }

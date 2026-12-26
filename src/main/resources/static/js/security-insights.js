@@ -298,7 +298,7 @@ function wire() {
     $("sec-save-mode").addEventListener("click", async () => {
         const mode = $("sec-mode").value;
         if (mode === "enforce" && summary && summary.mode !== "enforce" &&
-            !window.confirm("Switch to Enforce? Hostile addresses will start being blocked (up to an hour each) and risky sign-ins will get a security check.")) {
+            !await window.Obsidianscout.confirmDialog("Switch to Enforce? Hostile addresses will start being blocked (up to an hour each) and risky sign-ins will get a security check.")) {
             $("sec-mode").value = summary.mode;
             return;
         }

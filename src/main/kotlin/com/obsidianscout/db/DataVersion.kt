@@ -56,8 +56,8 @@ object DataVersion {
      */
     private val ignoredTableNames: Set<String> by lazy {
         listOf(
-            UserSessions, LiveInvalidations, ChatMessages, UserChatLastRead, ChatGroups, PushSubscriptions,
-            FcmDeviceTokens, PasswordResetTokens, WidgetTokens, ReportedErrors, PasskeyChallenges,
+            UserSessions, LiveInvalidations, ChatMessages, ChatReports, UserChatLastRead, ChatGroups, PushSubscriptions,
+            FcmDeviceTokens, PasswordResetTokens, AdminApprovalCodes, AgeReactivationCodes, WidgetTokens, CalendarFeedTokens, ReportedErrors, PasskeyChallenges,
             SharedLinkAccessLogs, ClusterNotificationLocks, SlackNotifications, SyncStatuses, BackupUploads, BackupUploadChunks, BackupExports, BackupExportChunks,
             SecurityEventsTable, IpBlocksTable, IpAllowlistTable, UnblockRequestsTable
         ).map { it.tableName.lowercase() }.toSet()

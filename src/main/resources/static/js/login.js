@@ -424,9 +424,53 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    // The age stays in this browser: it is never put in the request.
+    const ageCheck = import("/js/base/age-check.js");
+    ageCheck.catch(() => {}); // reported when the form is sent
+    const ageNotice = document.getElementById("register-age-notice");
+    const ageHelp = document.getElementById("register-age-help");
+    const showAgeBlock = async () => {
+        ageNotice.hidden = false;
+        if (!ageHelp.firstChild) {
+            const { ageBlockHelp } = await import("/js/components/age-block.js");
+            if (!ageHelp.firstChild) {
+                ageHelp.append(ageBlockHelp("signup", () => {
+                    ageNotice.hidden = true;
+                    ageHelp.hidden = true;
+                    document.getElementById("reg-age").value = "";
+                    Obsidianscout.showToast(t('age_block.done', "Reactivated. Choose your age and try again."), "success");
+                }));
+            }
+        }
+        ageHelp.hidden = false;
+    };
+
     // Register
     registerForm.addEventListener("submit", async (event) => {
         event.preventDefault();
+        const age = parseInt(document.getElementById("reg-age").value, 10);
+        const termsBox = document.getElementById("reg-terms");
+        if (isNaN(age)) {
+            Obsidianscout.showToast(t('register.age_select', "Select your age"), "error");
+            return;
+        }
+        let oldEnough;
+        try {
+            oldEnough = (await ageCheck).passesAgeCheck("signup", age);
+        } catch (e) {
+            Obsidianscout.showToast(t('terms.accept_failed', "That didn't save. Check your connection and try again."), "error");
+            return;
+        }
+        if (!oldEnough) {
+            showAgeBlock().catch((e) => console.warn("[Register] Could not show the reactivation form:", e));
+            return;
+        }
+        ageNotice.hidden = true;
+        ageHelp.hidden = true;
+        if (!termsBox.checked) {
+            Obsidianscout.showToast(t('register.terms_required', "Please agree to the Terms of Service and Privacy Policy"), "error");
+            return;
+        }
         Obsidianscout.setButtonLoading(registerButton, true, t('login.registering', 'Registering...'));
 
         const username = document.getElementById("reg-username").value.trim();
@@ -478,7 +522,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     program,
                     password,
                     role,
-                    keepMeLoggedIn
+                    keepMeLoggedIn,
+                    acceptedTermsVersion: termsBox.dataset.termsVersion,
+                    adminApprovalCode: document.getElementById("reg-admin-code").value.trim() || null
                 }
             });
             await Obsidianscout.resetCachesForUser(loginResponse);
@@ -486,7 +532,10 @@ document.addEventListener("DOMContentLoaded", () => {
             window.location.href = postLoginDestination();
         } catch (error) {
             const errorMsg = error.message || "Registration failed";
-            Obsidianscout.showToast(errorMsg, "error");
+            const contact = error.data?.errorCode === "ADMIN_APPROVAL_NEEDED"
+                ? { href: "/contact", text: t('login.contact_us', "Contact Us") }
+                : null;
+            Obsidianscout.showToast(errorMsg, "error", contact);
             if (lockedNotice && (errorMsg.toLowerCase().includes("locked") || error.status === 403)) {
                 lockedNotice.style.display = "block";
                 lockedNotice.classList.remove("hidden");

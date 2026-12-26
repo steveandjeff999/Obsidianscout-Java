@@ -402,9 +402,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const btnClearOldEvents = document.getElementById("btn-clear-old-events");
     if (btnClearOldEvents) {
-        btnClearOldEvents.addEventListener("click", () => {
+        btnClearOldEvents.addEventListener("click", async () => {
             const defaultYear = new Date().getFullYear() - 1;
-            const yearStr = prompt(`Enter cutoff competition year to clear API event caches (e.g. ${defaultYear}):`, String(defaultYear));
+            const yearStr = await window.Obsidianscout.promptDialog(`Enter cutoff competition year to clear API event caches (e.g. ${defaultYear}):`, String(defaultYear));
             if (!yearStr) return;
             const cutoffYear = parseInt(yearStr.trim(), 10);
             if (isNaN(cutoffYear) || cutoffYear < 2000 || cutoffYear > 2100) {
@@ -450,7 +450,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (btnPruneChat) {
         btnPruneChat.addEventListener("click", async () => {
             const days = parseInt(document.getElementById("input-chat-days")?.value || "90", 10);
-            if (!confirm(`Are you sure you want to delete all team chat messages older than ${days} days?`)) return;
+            if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to delete all team chat messages older than ${days} days?`, { danger: true })) return;
 
             Obsidianscout.setButtonLoading(btnPruneChat, true, "Pruning...");
             try {
@@ -497,7 +497,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 ? Obsidianscout.t("storage.confirm_prune_resolved_errors", "Are you sure you want to delete all resolved error reports?")
                 : Obsidianscout.t("storage.confirm_prune_all_errors", "Are you sure you want to delete all error reports, including open ones?");
 
-            if (!confirm(promptText)) {
+            if (!await window.Obsidianscout.confirmDialog(promptText, { danger: true })) {
                 return;
             }
 

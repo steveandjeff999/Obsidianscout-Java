@@ -95,12 +95,17 @@ fun Route.agentRoutes() {
         }
         get("/team-settings") {
             val session = call.requireAdmin()
-            call.respond(withContext(Dispatchers.IO) { ExternalAiService.getTeamAgentSettings(session.teamNumber, session.program) })
+            call.respond(withContext(Dispatchers.IO) { ExternalAiService.getTeamAgentSettings(session.userId, session.teamNumber, session.program) })
         }
         put("/team-settings") {
             val session = call.requireAdmin()
             val req = call.receive<TeamAgentSettingsUpdateRequest>()
-            call.respond(withContext(Dispatchers.IO) { ExternalAiService.updateTeamAgentSettings(session.teamNumber, session.program, req) })
+            val saved = try {
+                withContext(Dispatchers.IO) { ExternalAiService.updateTeamAgentSettings(session.userId, session.teamNumber, session.program, req) }
+            } catch (e: IllegalArgumentException) {
+                throw ApiException(HttpStatusCode.BadRequest, e.message ?: "Invalid configuration")
+            }
+            call.respond(saved)
         }
         route("/proposals") {
             get {

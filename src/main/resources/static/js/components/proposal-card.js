@@ -129,13 +129,13 @@ export function proposalCard(p, options = {}) {
             button(t("agent.btn.submit", "Submit for review"), "send", "", () => proposalAction(p.id, "submit"));
             if (p.canReview) {
                 button(t("agent.btn.apply_now", "Apply now"), "bolt", "ghost", async () => {
-                    if (!window.confirm(t("agent.confirm.apply_now", "Apply this change now? It's made with your own access, the same as doing it on the page."))) return null;
+                    if (!await window.Obsidianscout.confirmDialog(t("agent.confirm.apply_now", "Apply this change now? It's made with your own access, the same as doing it on the page."))) return null;
                     return approve();
                 });
             }
         } else if (p.status === "pending" && p.canReview) {
             button(t("agent.btn.approve", "Approve and apply"), "check", "", async () => {
-                if (!window.confirm(t("agent.confirm.approve", "Apply this change for {name}?").replace("{name}", p.mine ? t("agent.meta.you", "you") : p.createdByName))) return null;
+                if (!await window.Obsidianscout.confirmDialog(t("agent.confirm.approve", "Apply this change for {name}?").replace("{name}", p.mine ? t("agent.meta.you", "you") : p.createdByName))) return null;
                 return approve();
             });
         }

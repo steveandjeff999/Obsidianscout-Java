@@ -186,4 +186,70 @@ class SnapshotServiceTest {
         assertTrue(nextUtc.isNotBlank())
         assertTrue(nextUtc.contains("02:54") || nextUtc.contains("T02:54"))
     }
+
+    /** These belong to users but aren't in snapshots, so they used to stop the restore from replacing the users. */
+    @Test
+    fun testRestoreKeepsWhatBelongsToRemainingUsers() {
+        fun user(name: String): UUID = transaction {
+            Users.insertAndGetId {
+                it[username] = name
+                it[teamNumber] = 100
+                it[program] = "FRC"
+                it[passwordHash] = "x"
+                it[role] = "ADMIN"
+                it[createdAt] = Instant.now()
+            }.value
+        }
+        val staying = user("staying")
+        val snapshot = assertNotNull(SnapshotService.getSnapshotFile(SnapshotService.createSnapshot(isAutoBackup = true).fileName))
+        val later = user("joined_later")
+        transaction {
+            for (owner in listOf(staying, later)) {
+                CalendarFeedTokens.insert {
+                    it[userId] = EntityID(owner, Users)
+                    it[tokenHash] = "cal-$owner"
+                    it[createdAt] = Instant.now()
+                }
+                WidgetTokens.insert {
+                    it[userId] = EntityID(owner, Users)
+                    it[sessionId] = UUID.randomUUID()
+                    it[tokenHash] = "widget-$owner"
+                    it[createdAt] = Instant.now()
+                    it[expiresAt] = Instant.now()
+                }
+                PasskeyCredentials.insert {
+                    it[userId] = EntityID(owner, Users)
+                    it[credentialId] = "key-$owner"
+                    it[publicKeyCose] = "x"
+                    it[createdAt] = Instant.now()
+                }
+                ScoutingAssignments.insert {
+                    it[ownerTeamNumber] = 100
+                    it[eventKey] = "2026test"
+                    it[assignedUserId] = EntityID(owner, Users)
+                    it[assignmentType] = "PIT"
+                    it[createdByUserId] = EntityID(later, Users)
+                    it[createdAt] = Instant.now()
+                    it[updatedAt] = Instant.now()
+                }
+            }
+            PasskeyChallenges.insert {
+                it[challenge] = "c"
+                it[userId] = EntityID(staying, Users)
+                it[flow] = "register"
+                it[expiresAt] = Instant.now()
+            }
+        }
+
+        val report = SnapshotService.restoreFromSnapshot(snapshot)
+        assertTrue(report.success, report.toString())
+        transaction {
+            assertEquals(staying, CalendarFeedTokens.selectAll().single()[CalendarFeedTokens.userId].value)
+            assertEquals(staying, WidgetTokens.selectAll().single()[WidgetTokens.userId].value)
+            assertEquals(staying, PasskeyCredentials.selectAll().single()[PasskeyCredentials.userId].value)
+            val assignment = ScoutingAssignments.selectAll().single()
+            assertEquals(staying, assignment[ScoutingAssignments.assignedUserId].value)
+            assertNull(assignment[ScoutingAssignments.createdByUserId])
+        }
+    }
 }

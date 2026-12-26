@@ -554,9 +554,10 @@
     }
 
     async function disconnect(e) {
-        if (!confirm(t("slack.disconnect_confirm", "Disconnect Slack? The tokens and channel choices are deleted. To stop Slack from keeping the app, also uninstall it in Slack."))) return;
+        const button = e.currentTarget; // gone from the event once the dialog has been answered
+        if (!await window.Obsidianscout.confirmDialog(t("slack.disconnect_confirm", "Disconnect Slack? The tokens and channel choices are deleted. To stop Slack from keeping the app, also uninstall it in Slack."), { danger: true })) return;
         try {
-            await api("/api/slack/integration", { method: "DELETE", button: e.currentTarget });
+            await api("/api/slack/integration", { method: "DELETE", button });
             toast(t("slack.disconnected", "Slack disconnected."), "success");
             await mount(root);
         } catch (err) {

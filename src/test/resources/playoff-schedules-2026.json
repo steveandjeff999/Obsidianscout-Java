@@ -1,0 +1,33 @@
+{
+  "2026hop": [
+    {"level": "sf", "set": 1, "match": 1, "red": ["frc3506", "frc2056", "frc6329"], "blue": ["frc238", "frc3641", "frc503"], "redScore": 676, "blueScore": 568, "winner": "red", "time": 1777729061},
+    {"level": "sf", "set": 2, "match": 1, "red": ["frc6328", "frc5000", "frc4698"], "blue": ["frc11270", "frc1732", "frc8044"], "redScore": 650, "blueScore": 755, "winner": "blue", "time": 1777729693},
+    {"level": "sf", "set": 3, "match": 1, "red": ["frc581", "frc1706", "frc4143"], "blue": ["frc8749", "frc1701", "frc3015"], "redScore": 747, "blueScore": 622, "winner": "red", "time": 1777730139},
+    {"level": "sf", "set": 4, "match": 1, "red": ["frc1986", "frc3467", "frc9785"], "blue": ["frc1710", "frc8513", "frc8214"], "redScore": 658, "blueScore": 600, "winner": "red", "time": 1777730782},
+    {"level": "sf", "set": 5, "match": 1, "red": ["frc238", "frc3641", "frc503"], "blue": ["frc4174", "frc5000", "frc6328"], "redScore": 623, "blueScore": 484, "winner": "red", "time": 1777731299},
+    {"level": "sf", "set": 6, "match": 1, "red": ["frc8749", "frc1701", "frc3015"], "blue": ["frc8214", "frc8513", "frc1710"], "redScore": 683, "blueScore": 631, "winner": "red", "time": 1777731875},
+    {"level": "sf", "set": 7, "match": 1, "red": ["frc3506", "frc2056", "frc6329"], "blue": ["frc11270", "frc1732", "frc8044"], "redScore": 500, "blueScore": 606, "winner": "blue", "time": 1777732374},
+    {"level": "sf", "set": 8, "match": 1, "red": ["frc581", "frc1706", "frc4143"], "blue": ["frc1986", "frc3467", "frc9785"], "redScore": 678, "blueScore": 647, "winner": "red", "time": 1777732917},
+    {"level": "sf", "set": 9, "match": 1, "red": ["frc3506", "frc2056", "frc6329"], "blue": ["frc3015", "frc1701", "frc8749"], "redScore": 749, "blueScore": 398, "winner": "red", "time": 1777733559},
+    {"level": "sf", "set": 10, "match": 1, "red": ["frc2383", "frc3467", "frc9785"], "blue": ["frc238", "frc3641", "frc503"], "redScore": 516, "blueScore": 348, "winner": "red", "time": 1777734168},
+    {"level": "sf", "set": 11, "match": 1, "red": ["frc11270", "frc1732", "frc8044"], "blue": ["frc581", "frc1706", "frc4143"], "redScore": 590, "blueScore": 851, "winner": "blue", "time": 1777734991},
+    {"level": "sf", "set": 12, "match": 1, "red": ["frc1986", "frc3467", "frc9785"], "blue": ["frc3506", "frc2056", "frc6329"], "redScore": 577, "blueScore": 809, "winner": "blue", "time": 1777735740},
+    {"level": "sf", "set": 13, "match": 1, "red": ["frc11270", "frc1732", "frc8044"], "blue": ["frc3506", "frc2056", "frc6329"], "redScore": 485, "blueScore": 729, "winner": "blue", "time": 1777737418},
+    {"level": "f", "set": 1, "match": 3, "red": ["frc4143", "frc1706", "frc581"], "blue": ["frc3506", "frc2056", "frc6329"], "redScore": 530, "blueScore": 673, "winner": "blue", "time": 1777742571}
+  ],
+  "2026cttd": [
+    {"level": "sf", "set": 1, "match": 1, "red": ["frc1847", "frc1710", "frc4646"], "blue": ["frc1825", "frc1730", "frc5454"], "redScore": 598, "blueScore": 143, "winner": "red", "time": 1792870269},
+    {"level": "sf", "set": 2, "match": 1, "red": ["frc5801", "frc3928", "frc6424"], "blue": ["frc3284", "frc1997", "frc4959"], "redScore": 171, "blueScore": 146, "winner": "red", "time": 1792870799},
+    {"level": "sf", "set": 3, "match": 1, "red": ["frc1987", "frc1986", "frc5013"], "blue": ["frc1939", "frc2718", "frc525"], "redScore": 423, "blueScore": 187, "winner": "red", "time": 1792871267},
+    {"level": "sf", "set": 4, "match": 1, "red": ["frc10661", "frc9410", "frc2357"], "blue": ["frc1775", "frc5268", "frc1108"], "redScore": 435, "blueScore": 185, "winner": "red", "time": 1792871965},
+    {"level": "sf", "set": 5, "match": 1, "red": ["frc1825", "frc1730", "frc5454"], "blue": ["frc9551", "frc3284", "frc4959"], "redScore": 111, "blueScore": 192, "winner": "blue", "time": 1792872459},
+    {"level": "sf", "set": 6, "match": 1, "red": ["frc1939", "frc2718", "frc5126"], "blue": ["frc1802", "frc5268", "frc1108"], "redScore": 177, "blueScore": 185, "winner": "blue", "time": 1792873035},
+    {"level": "sf", "set": 7, "match": 1, "red": ["frc1847", "frc1710", "frc4646"], "blue": ["frc5801", "frc3928", "frc6424"], "redScore": 538, "blueScore": 218, "winner": "red", "time": 1792873636},
+    {"level": "sf", "set": 8, "match": 1, "red": ["frc1987", "frc1986", "frc2345"], "blue": ["frc10661", "frc9410", "frc2357"], "redScore": 251, "blueScore": 391, "winner": "blue", "time": 1792874083},
+    {"level": "sf", "set": 9, "match": 1, "red": ["frc5801", "frc3928", "frc6424"], "blue": ["frc1775", "frc5268", "frc1108"], "redScore": 354, "blueScore": 162, "winner": "red", "time": 1792874871},
+    {"level": "sf", "set": 10, "match": 1, "red": ["frc2345", "frc5013", "frc1986"], "blue": ["frc3284", "frc9551", "frc4959"], "redScore": 77, "blueScore": 101, "winner": "blue", "time": 1792875792},
+    {"level": "sf", "set": 11, "match": 1, "red": ["frc1847", "frc1710", "frc4646"], "blue": ["frc10661", "frc9410", "frc2357"], "redScore": 355, "blueScore": 253, "winner": "red", "time": 1792876633},
+    {"level": "sf", "set": 12, "match": 1, "red": ["frc3284", "frc9551", "frc4959"], "blue": ["frc5119", "frc3928", "frc6424"], "redScore": 179, "blueScore": 105, "winner": "red", "time": 1792877245},
+    {"level": "sf", "set": 13, "match": 1, "red": ["frc10661", "frc9410", "frc2357"], "blue": ["frc3284", "frc9551", "frc4959"], "redScore": 272, "blueScore": 211, "winner": "red", "time": 1792878502}
+  ]
+}

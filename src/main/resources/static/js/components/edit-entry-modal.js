@@ -398,7 +398,7 @@ export async function confirmAndDeleteEntry(entry, type, onDeleted) {
     const matchNum = entry.matchNumber || (entry.data && entry.data.matchNumber) || null;
     const matchInfo = matchNum ? ` (Match ${matchNum})` : '';
 
-    const confirmed = window.confirm(`Are you sure you want to delete this ${typeLabel} scouting entry for Team ${teamNum}${matchInfo}? This cannot be undone.`);
+    const confirmed = await window.Obsidianscout.confirmDialog(`Are you sure you want to delete this ${typeLabel} scouting entry for Team ${teamNum}${matchInfo}? This cannot be undone.`, { danger: true });
     if (!confirmed) return;
 
     try {

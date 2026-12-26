@@ -44,6 +44,8 @@ data class MigrationStatusPayload(
     val alliancesMigrated: Int
 )
 
+private val migrationLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.db.MigrationService")
+
 fun normalizeEventCode(value: String?): String {
     if (value == null) return ""
     var code = value.trim().uppercase()
@@ -463,7 +465,7 @@ object MigrationService {
                         teamToEventsMap.getOrPut(tid) { mutableListOf() }.add(eid)
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) { migrationLog.warn("[Migration] Could not import the team-to-event links", e) }
 
             for (t in teamsList) {
                 val teamKeyVal = "frc${t.number}"
@@ -675,7 +677,7 @@ object MigrationService {
                         allianceEvents[aid] = Pair(code, "2026")
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) { migrationLog.warn("[Migration] Could not import the alliance events", e) }
 
             val stmt = conn.createStatement()
             val query = """
@@ -759,7 +761,7 @@ object MigrationService {
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) { migrationLog.warn("[Migration] Could not import the alliance memberships", e) }
         }
         updateStatus(alliances = alliancesMigrated, prog = 98)
     }

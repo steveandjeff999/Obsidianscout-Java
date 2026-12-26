@@ -7,7 +7,7 @@ const SCOUT = ['event-info', 'chat', 'scout', 'pit-scout', 'qual-scout', 'qr-sca
 const ANALYSIS = [
   ...SCOUT, 'events', 'all-data', 'match-data', 'qual-data', 'pit-data', 'analytics', 'compare', 'custom-analytics',
   'data-validation', 'graphs', 'teams', 'rankings', 'projected-rankings', 'qual-rankings', 'matches', 'predictor',
-  'event-predictor', 'alliances', 'alliance-selection', 'pick-list', 'match-planning', 'backup', 'shared-links',
+  'event-predictor', 'alliances', 'alliance-selection', 'playoff-bracket', 'pick-list', 'match-briefing', 'match-planning', 'backup', 'shared-links',
 ];
 
 /** Pages every signed-in account can open. */
@@ -32,7 +32,7 @@ export const SUPERADMIN_ONLY = [
 
 /** Pages with rules of their own: they need an id or a link, forward somewhere else, are part of signing in, or show an error. */
 export const SPECIAL = [
-  'index', 'login', 'reset-password', 'team', 'assistant-engine', 'alliance-edit', '404', '500', '503', 'blocked',
+  'index', 'login', 'reset-password', 'team', 'assistant-engine', 'alliance-edit', '404', '500', '503', 'blocked', 'terms', 'privacy',
   'config-migration', 'schema-history',
 ];
 

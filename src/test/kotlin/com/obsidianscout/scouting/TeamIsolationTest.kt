@@ -90,7 +90,7 @@ class TeamIsolationTest {
                 ClusterNotificationLocks,
                 SyncStatuses,
                 UserSessions,
-                WidgetTokens,
+                WidgetTokens, com.obsidianscout.db.CalendarFeedTokens,
                 ReportedErrors,
                 PasskeyCredentials,
                 PasskeyChallenges

@@ -1115,13 +1115,15 @@ function initScanner(me) {
 
     clearQueueBtn.addEventListener("click", () => {
         if (queue.length === 0) return;
-        if (confirm("Are you sure you want to clear all items in the scanner queue?")) {
-            queue = [];
+        const before = queue;
+        const show = (items) => {
+            queue = items;
             saveQueue();
             renderQueue();
             updateUploadButtonState();
-            Obsidianscout.showToast("Queue cleared", "info");
-        }
+        };
+        show([]);
+        Obsidianscout.showUndoToast(Obsidianscout.t("qr_scanner.queue_cleared", "Scanner queue cleared"), { undo: () => show([...before, ...queue]) });
     });
 
     // File Import logic

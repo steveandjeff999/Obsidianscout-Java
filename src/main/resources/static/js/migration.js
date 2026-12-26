@@ -78,9 +78,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                     clearInterval(pollInterval);
                     Obsidianscout.setButtonLoading(btnStart, false);
                     if (status.success) {
-                        alert(Obsidianscout.t("migration.status.success", "Migration completed successfully!"));
+                        await window.Obsidianscout.alertDialog(Obsidianscout.t("migration.status.success", "Migration completed successfully!"));
                     } else {
-                        alert(Obsidianscout.t("migration.failed", "Migration failed: ") + getLocalizedStatus(status.message));
+                        await window.Obsidianscout.alertDialog(Obsidianscout.t("migration.failed", "Migration failed: ") + getLocalizedStatus(status.message));
                     }
                 }
             } catch (e) {
@@ -98,7 +98,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (type === "sqlite") {
             const path = document.getElementById("sqlite-path").value.trim();
             if (!path) {
-                alert(Obsidianscout.t("migration.sqlite_path_required", "Please enter the folder path"));
+                await window.Obsidianscout.alertDialog(Obsidianscout.t("migration.sqlite_path_required", "Please enter the folder path"));
                 Obsidianscout.setButtonLoading(btnStart, false);
                 return;
             }
@@ -116,7 +116,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const databaseStatboticsepa = document.getElementById("pg-db-statboticsepa").value.trim();
 
             if (!host || !user || !database) {
-                alert(Obsidianscout.t("migration.pg_fields_required", "Host, Username, and Main Database are required."));
+                await window.Obsidianscout.alertDialog(Obsidianscout.t("migration.pg_fields_required", "Host, Username, and Main Database are required."));
                 Obsidianscout.setButtonLoading(btnStart, false);
                 return;
             }
@@ -144,11 +144,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (res.success) {
                 startStatusPolling();
             } else {
-                alert(Obsidianscout.t("migration.failed_start", "Failed to start migration: ") + (res.error || "Unknown error"));
+                await window.Obsidianscout.alertDialog(Obsidianscout.t("migration.failed_start", "Failed to start migration: ") + (res.error || "Unknown error"));
                 Obsidianscout.setButtonLoading(btnStart, false);
             }
         } catch (e) {
-            alert("Error: " + e.message);
+            await window.Obsidianscout.alertDialog("Error: " + e.message);
             Obsidianscout.setButtonLoading(btnStart, false);
         }
     });
@@ -175,12 +175,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         btnResetDatabase.addEventListener("click", async () => {
             const password = resetPasswordConfirm.value;
             if (!password) {
-                alert("Please enter your password to confirm database reset.");
+                await window.Obsidianscout.alertDialog("Please enter your password to confirm database reset.");
                 Obsidianscout.setButtonLoading(btnResetDatabase, false);
                 return;
             }
 
-            if (!confirm("ARE YOU ABSOLUTELY SURE? This will permanently delete all data in the database!")) {
+            if (!await window.Obsidianscout.confirmDialog("ARE YOU ABSOLUTELY SURE? This will permanently delete all data in the database!", { danger: true })) {
                 return;
             }
 
@@ -192,18 +192,18 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
 
                 if (res.success) {
-                    alert(`Database reset completed successfully! ${res.message}`);
+                    await window.Obsidianscout.alertDialog(`Database reset completed successfully! ${res.message}`);
                     Obsidianscout.setButtonLoading(btnResetDatabase, true, "Restarting server...");
                     if (await waitForServerRestart()) {
                         window.location.reload();
                     } else {
-                        alert("The server hasn't come back yet. If it wasn't started with its run script, start it again yourself.");
+                        await window.Obsidianscout.alertDialog("The server hasn't come back yet. If it wasn't started with its run script, start it again yourself.");
                     }
                 } else {
-                    alert("Failed to reset database: " + (res.error || "Unknown error"));
+                    await window.Obsidianscout.alertDialog("Failed to reset database: " + (res.error || "Unknown error"));
                 }
             } catch (e) {
-                alert("Error resetting database: " + e.message);
+                await window.Obsidianscout.alertDialog("Error resetting database: " + e.message);
             } finally {
                 Obsidianscout.setButtonLoading(btnResetDatabase, false);
             }

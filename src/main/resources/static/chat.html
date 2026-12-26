@@ -299,6 +299,51 @@
             opacity: 1;
         }
 
+        /* No hover on touch screens, so the menu (and Report in it) has to be visible there. */
+        @media (hover: none) {
+            .message-actions-btn {
+                opacity: 1;
+            }
+        }
+
+        .report-field {
+            display: block;
+            margin-top: 14px;
+            font-weight: 600;
+        }
+
+        .report-field select,
+        .report-field textarea {
+            display: block;
+            width: 100%;
+            margin-top: 6px;
+        }
+
+        .message-bubble.is-hidden .message-text {
+            opacity: 0.6;
+        }
+
+        .chat-report {
+            margin-top: 14px;
+            padding: 14px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface-2);
+        }
+
+        .chat-report blockquote {
+            margin: 8px 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .chat-report p {
+            margin: 4px 0;
+            font-size: 13px;
+            color: var(--muted);
+            overflow-wrap: anywhere;
+        }
+
         .message-actions-btn:hover {
             background: var(--surface-3);
             color: var(--ink);
@@ -680,6 +725,7 @@
                 </svg>
                 <h2 data-i18n="chat.disabled_title">Chat is Disabled</h2>
                 <p data-i18n="chat.disabled_desc">An administrator has disabled team chat. If you need this enabled, please contact your team admin in settings.</p>
+                <button class="btn ghost btn-chat-reports" type="button" hidden data-i18n="chat.reports">Reported messages</button>
             </div>
 
             <!-- Active Chat Interface -->
@@ -692,6 +738,7 @@
                         <!-- Group items will be populated here -->
                     </div>
                     <button class="btn secondary create-group-btn" id="btn-create-group" data-i18n="chat.create_group">+ Create Group</button>
+                    <button class="btn ghost create-group-btn btn-chat-reports" type="button" hidden data-i18n="chat.reports">Reported messages</button>
                 </div>
 
                 <div class="chat-main">

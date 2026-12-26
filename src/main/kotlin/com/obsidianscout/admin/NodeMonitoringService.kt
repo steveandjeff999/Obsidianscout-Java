@@ -26,6 +26,8 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.admin.NodeMonitoringService")
+
 object NodeMonitoringService {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -590,7 +592,9 @@ object NodeMonitoringService {
                 for (toEmail in enrolledEmails) {
                     try {
                         EmailService.sendEmail(toEmail, emailSubject, emailHtml)
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        consoleLog.warn("[NodeMonitoring] Could not send a cluster alert email", e)
+                    }
                 }
             }
         }
@@ -671,7 +675,9 @@ object NodeMonitoringService {
                 for (toEmail in enrolledEmails) {
                     try {
                         EmailService.sendEmail(toEmail, emailSubject, emailHtml)
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        consoleLog.warn("[NodeMonitoring] Could not send a cluster alert email", e)
+                    }
                 }
             }
         }

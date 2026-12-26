@@ -1602,8 +1602,8 @@ export function displayTourStepPopup(targetEl, step, stepIndex, totalSteps, tut,
             showToast(`Tutorial complete: ${tut.title}!`, 'success');
             const nextTut = getNextIncompleteTutorial(me);
             if (nextTut && nextTut.id !== tut.id) {
-                setTimeout(() => {
-                    if (confirm(`Great job completing "${tut.title}"! Would you like to proceed to the next tutorial: "${nextTut.title}"?`)) {
+                setTimeout(async () => {
+                    if (await window.Obsidianscout.confirmDialog(`Great job completing "${tut.title}"! Would you like to proceed to the next tutorial: "${nextTut.title}"?`)) {
                         startTour(me, nextTut.id);
                     }
                 }, 400);

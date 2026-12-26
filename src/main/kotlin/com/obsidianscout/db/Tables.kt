@@ -505,6 +505,8 @@ object ChatMessages : UUIDTable("chat_messages") {
     val createdAt = timestamp("created_at")
     val reactionsJson = text("reactions_json").default("{}")
     val isEdited = bool("is_edited").default(false)
+    /** Hidden by an admin: only admins still get the message. */
+    val isHidden = bool("is_hidden").default(false)
     val updatedAt = timestamp("updated_at").nullable()
 
     init {
@@ -744,6 +746,19 @@ object WidgetTokens : UUIDTable("widget_tokens") {
         uniqueIndex("ux_widget_tokens_hash", tokenHash)
         index("idx_widget_tokens_user", false, userId)
         index("idx_widget_tokens_session", false, sessionId)
+    }
+}
+
+/** Secret links calendar apps read a scout's shifts with (calendar/CalendarFeedService.kt). Only a SHA-256 hash is stored. */
+object CalendarFeedTokens : UUIDTable("calendar_feed_tokens") {
+    val userId = reference("user_id", Users)
+    val tokenHash = varchar("token_hash", 64)
+    val createdAt = timestamp("created_at")
+    val lastUsedAt = timestamp("last_used_at").nullable()
+
+    init {
+        uniqueIndex("ux_calendar_feed_tokens_hash", tokenHash)
+        index("idx_calendar_feed_tokens_user", false, userId)
     }
 }
 
@@ -1236,5 +1251,58 @@ object AgentAutomationRuns : UUIDTable("agent_automation_runs") {
     init {
         index("ix_agent_automation_runs_auto_started", false, automationId, startedAt)
         index("ix_agent_automation_runs_owner_started", false, ownerTeamNumber, program, startedAt)
+    }
+}
+
+/** Unused one-time codes for signing up to a team that has an admin ([com.obsidianscout.auth.AdminApprovalService]). */
+object AdminApprovalCodes : UUIDTable("admin_approval_codes") {
+    val teamNumber = integer("team_number")
+    val program = varchar("program", 8).default("FRC")
+    val codeHash = varchar("code_hash", 64)
+    /** The only role the code can be used to sign up with. */
+    val role = varchar("role", 16).default("ADMIN")
+    val createdBy = varchar("created_by", 64)
+    val expiresAt = timestamp("expires_at")
+
+    init {
+        uniqueIndex("ux_admin_approval_codes_hash", codeHash)
+    }
+}
+
+/** Unused one-time codes that lift the sign-up age block on a device ([com.obsidianscout.auth.AgeReactivationService]). */
+object AgeReactivationCodes : UUIDTable("age_reactivation_codes") {
+    val codeHash = varchar("code_hash", 64)
+    val createdBy = varchar("created_by", 64)
+    val expiresAt = timestamp("expires_at")
+
+    init {
+        uniqueIndex("ux_age_reactivation_codes_hash", codeHash)
+    }
+}
+
+/** Chat messages reported by users ([ChatReportService]). User ids are plain text, so a report outlives the accounts in it. */
+object ChatReports : UUIDTable("chat_reports") {
+    val teamNumber = integer("team_number")
+    val program = varchar("program", 8).default("FRC")
+    val messageId = varchar("message_id", 36)
+    val groupName = varchar("group_name", 64)
+    /** The message as it was when it was reported. */
+    val messageContent = text("message_content")
+    val messageSentAt = timestamp("message_sent_at")
+    val reportedUserId = varchar("reported_user_id", 36)
+    val reportedUsername = varchar("reported_username", 64)
+    val reporterUserId = varchar("reporter_user_id", 36)
+    val reporterUsername = varchar("reporter_username", 64)
+    val reason = varchar("reason", 32)
+    val details = text("details").default("")
+    /** OPEN | DISMISSED | REMOVED (the message was deleted) | EDITED (a reviewer changed the message) | HIDDEN (only admins still see it) */
+    val status = varchar("status", 16).default("OPEN")
+    val createdAt = timestamp("created_at")
+    val resolvedBy = varchar("resolved_by", 64).nullable()
+    val resolvedAt = timestamp("resolved_at").nullable()
+
+    init {
+        index("ix_chat_reports_status_team", false, status, teamNumber, program)
+        index("ix_chat_reports_reporter", false, reporterUserId, createdAt)
     }
 }

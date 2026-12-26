@@ -26,6 +26,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     let pitGroups = [];
     let conflicts = [];
     let pollIntervalId = null;
+    /** Deleted assignments that can still be undone: hidden here, and deleted on the server when Undo goes away. */
+    const undoableDeletes = new Set();
 
     // DOM Elements
     const eventSelect = document.getElementById("event-select");
@@ -914,7 +916,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
 
             // Ingest teams found in existing assignments
-            const rawAssignments = Array.isArray(assignmentsRes) ? assignmentsRes : (assignmentsRes.assignments || []);
+            const rawAssignments = (Array.isArray(assignmentsRes) ? assignmentsRes : (assignmentsRes.assignments || []))
+                .filter(a => !undoableDeletes.has(a.id));
             rawAssignments.forEach(a => {
                 const num = Number(a.targetTeamNumber);
                 if (num && !teamMap.has(num)) {
@@ -986,7 +989,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             ]);
 
             if (assignmentsRes) {
-                const rawAssignments = Array.isArray(assignmentsRes) ? assignmentsRes : (assignmentsRes.assignments || []);
+                const rawAssignments = (Array.isArray(assignmentsRes) ? assignmentsRes : (assignmentsRes.assignments || []))
+                    .filter(a => !undoableDeletes.has(a.id));
                 const asgnMap = new Map();
                 rawAssignments.forEach(a => {
                     if (a.id && !asgnMap.has(a.id)) asgnMap.set(a.id, a);
@@ -2632,18 +2636,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     async function deleteAssignment(id) {
-        if (!confirm("Are you sure you want to delete this assignment?")) return;
-
-        try {
-            await Obsidianscout.request(`/api/assignments/${encodeURIComponent(id)}`, {
-                method: "DELETE"
-            });
-            Obsidianscout.showToast("Assignment deleted", "success");
-            await loadEventData();
-        } catch (err) {
-            console.error("Delete assignment failed:", err);
-            Obsidianscout.showToast("Failed to delete assignment", "error");
-        }
+        undoableDeletes.add(id);
+        Obsidianscout.showUndoToast(Obsidianscout.t("assignments.deleted", "Assignment deleted"), {
+            undo: () => {
+                undoableDeletes.delete(id);
+                loadEventData();
+            },
+            commit: async () => {
+                try {
+                    await Obsidianscout.request(`/api/assignments/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true });
+                } catch (err) {
+                    console.error("Delete assignment failed:", err);
+                    Obsidianscout.showToast(Obsidianscout.t("assignments.delete_failed", "Failed to delete assignment"), "error");
+                }
+                undoableDeletes.delete(id);
+                await loadEventData();
+            }
+        });
+        await loadEventData();
     }
 
     async function sendManualReminder(id) {
@@ -2729,7 +2739,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     async function clearAllInConflictSlot() {
         if (!currentConflictedAssignments || currentConflictedAssignments.length === 0) return;
-        if (!confirm(`Delete all ${currentConflictedAssignments.length} assignments in this slot?`)) return;
+        if (!await window.Obsidianscout.confirmDialog(`Delete all ${currentConflictedAssignments.length} assignments in this slot?`, { danger: true })) return;
 
         try {
             await Promise.all(currentConflictedAssignments.map(a =>
@@ -2885,7 +2895,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         const confirmMsg = "Auto-resolve will analyze all assignments on the server for duplicate slot assignments, qual alliance/team redundancies, and dual-scouter overlaps in the same match, and safely clear invalid entries. Proceed?";
-        if (!confirm(confirmMsg)) return;
+        if (!await window.Obsidianscout.confirmDialog(confirmMsg, { danger: true })) return;
 
         try {
             const res = await Obsidianscout.request("/api/assignments/auto-resolve-conflicts", {
@@ -3456,7 +3466,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     async function deleteShift(id) {
-        if (!confirm(shiftText("assignments.shift_delete_confirm", "Delete this shift? Assignments it already created will stay."))) return;
+        if (!await window.Obsidianscout.confirmDialog(shiftText("assignments.shift_delete_confirm", "Delete this shift? Assignments it already created will stay."), { danger: true })) return;
         try {
             await Obsidianscout.request(`/api/assignments/shifts/${encodeURIComponent(id)}`, { method: "DELETE" });
             if (shiftIdInput.value === id) resetShiftForm();
@@ -3589,7 +3599,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 );
 
                 if (isFiltered) {
-                    const confirmed = confirm(`Are you sure you want to delete ONLY the ${filtered.length} filtered assignment(s)? (Total in event: ${assignments.length}).\n\nThis will NOT delete assignments hidden by filters.`);
+                    const confirmed = await window.Obsidianscout.confirmDialog(`Are you sure you want to delete ONLY the ${filtered.length} filtered assignment(s)? (Total in event: ${assignments.length}).\n\nThis will NOT delete assignments hidden by filters.`, { danger: true });
                     if (!confirmed) return;
 
                     try {
@@ -3603,7 +3613,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         Obsidianscout.showToast(err.message || "Failed to delete filtered assignments", "error");
                     }
                 } else {
-                    const confirmed = confirm(`Are you sure you want to delete ALL ${assignments.length} assignments for event ${currentEventKey}? This action cannot be undone.`);
+                    const confirmed = await window.Obsidianscout.confirmDialog(`Are you sure you want to delete ALL ${assignments.length} assignments for event ${currentEventKey}? This action cannot be undone.`, { danger: true });
                     if (!confirmed) return;
 
                     try {

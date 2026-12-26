@@ -84,13 +84,22 @@
                 renderUnranked();
             });
             document.getElementById("fill-btn").addEventListener("click", addAllByScore);
-            document.getElementById("clear-btn").addEventListener("click", () => {
+            document.getElementById("clear-btn").addEventListener("click", async () => {
                 if (ranking.length === 0) return;
-                if (confirm(tr("pick_list.confirm_clear", "Clear the whole ranking? Your Do Not Pick list is not changed."))) {
-                    ranking = [];
-                    renderAll();
-                    saveRanking();
-                }
+                const before = ranking.slice();
+                const eventKey = currentEventKey;
+                ranking = [];
+                renderAll();
+                saveRanking();
+                Obsidianscout.showUndoToast(tr("pick_list.cleared", "Ranking cleared"), {
+                    undo: () => {
+                        if (currentEventKey !== eventKey) return;
+                        // Keep anything ranked since, and leave out teams put on Do Not Pick since.
+                        ranking = [...before.filter((n) => !dnp.includes(n)), ...ranking.filter((n) => !before.includes(n))];
+                        renderAll();
+                        saveRanking();
+                    }
+                });
             });
 
             await loadEvent(currentEventKey);

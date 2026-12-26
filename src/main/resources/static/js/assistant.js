@@ -541,7 +541,7 @@ function wireThreads() {
         el.renameThread.addEventListener("click", async () => {
             if (!state.threadId || state.busy) return;
             const cur = state.threads.find((x) => x.id === state.threadId);
-            const next = window.prompt(t("ai.threads.rename_prompt", "Thread title:"), cur ? cur.title : "");
+            const next = await window.Obsidianscout.promptDialog(t("ai.threads.rename_prompt", "Thread title:"), cur ? cur.title : "");
             if (next === null || !next.trim()) return;
             try {
                 const updated = await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(state.threadId)}`, {
@@ -558,7 +558,7 @@ function wireThreads() {
     if (el.deleteThread) {
         el.deleteThread.addEventListener("click", async () => {
             if (!state.threadId || state.busy) return;
-            if (!window.confirm(t("ai.threads.delete_confirm", "Delete this chat thread?"))) return;
+            if (!await window.Obsidianscout.confirmDialog(t("ai.threads.delete_confirm", "Delete this chat thread?"), { danger: true })) return;
             try {
                 await Obsidianscout.request(`/api/assistant/threads/${encodeURIComponent(state.threadId)}`, { method: "DELETE" });
                 state.threadId = null;

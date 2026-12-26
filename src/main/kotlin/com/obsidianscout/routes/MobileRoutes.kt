@@ -307,7 +307,8 @@ data class MobileRegisterRequest(
     @SerialName("confirm_password") val confirmPassword: String? = null,
     @SerialName("team_number") val teamNumber: Int,
     val program: String = "FRC",
-    val email: String? = null
+    val email: String? = null,
+    @SerialName("approval_code") val approvalCode: String? = null
 )
 
 @Serializable
@@ -1196,24 +1197,27 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
 
             post("/auth/register") {
                 val req = call.receive<MobileRegisterRequest>()
-                
+                val ipAddress = call.clientIp()
+
                 // Perform register
                 val user = try {
-                    AuthService.register(
-                        username = req.username,
-                        teamNumber = req.teamNumber,
-                        password = req.password,
-                        program = req.program,
-                        role = UserRole.SCOUT,
-                        email = req.email
-                    )
+                    withRegistrationRateLimit(ipAddress, req.username) {
+                        AuthService.register(
+                            username = req.username,
+                            teamNumber = req.teamNumber,
+                            password = req.password,
+                            program = req.program,
+                            role = UserRole.SCOUT,
+                            email = req.email,
+                            adminApprovalCode = req.approvalCode
+                        )
+                    }
                 } catch (e: com.obsidianscout.auth.ApiException) {
-                    throw MobileApiException(e.status, e.message ?: "Registration failed", if (e.status == HttpStatusCode.Forbidden) "REGISTRATION_LOCKED" else "REGISTRATION_FAILED")
+                    throw MobileApiException(e.status, e.message ?: "Registration failed", e.errorCode ?: if (e.status == HttpStatusCode.Forbidden) "REGISTRATION_LOCKED" else "REGISTRATION_FAILED")
                 } catch (e: Exception) {
                     throw MobileApiException(HttpStatusCode.Conflict, e.message ?: "Username exists", "USERNAME_EXISTS")
                 }
 
-                val ipAddress = call.clientIp()
                 val userAgent = call.request.headers["User-Agent"] ?: ""
                 val deviceId = call.request.headers["X-Device-Id"]
                 val deviceName = call.request.headers["X-Device-Name"]

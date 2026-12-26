@@ -146,6 +146,7 @@ data class ChatMessageBackupDto(
     val createdAt: Long,
     val reactionsJson: String,
     val isEdited: Boolean = false,
+    val isHidden: Boolean = false,
     val updatedAt: Long? = null,
     val program: String = "FRC"
 )
@@ -602,6 +603,7 @@ object BackupService {
                         createdAt = row[ChatMessages.createdAt].toEpochMilli(),
                         reactionsJson = row[ChatMessages.reactionsJson],
                         isEdited = row[ChatMessages.isEdited],
+                        isHidden = row[ChatMessages.isHidden],
                         updatedAt = row[ChatMessages.updatedAt]?.toEpochMilli(),
                         program = row[ChatMessages.program]
                     )
@@ -1223,6 +1225,7 @@ object BackupService {
                             it[createdAt] = Instant.ofEpochMilli(c.createdAt)
                             it[reactionsJson] = c.reactionsJson
                             it[isEdited] = c.isEdited
+                            it[isHidden] = c.isHidden
                             it[updatedAt] = c.updatedAt?.let { ts -> Instant.ofEpochMilli(ts) }
                         }
                         chatsImported++

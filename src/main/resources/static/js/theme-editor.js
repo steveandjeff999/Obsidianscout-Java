@@ -434,7 +434,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (btnCreate) {
         btnCreate.addEventListener("click", async () => {
             saveCurrentPresetFromForm();
-            const name = prompt("Enter a name for the new theme preset:");
+            const name = await window.Obsidianscout.promptDialog("Enter a name for the new theme preset:");
             if (!name || !name.trim()) return;
             const cleaned = name.trim();
             if (themes.some(t => t.name.toLowerCase() === cleaned.toLowerCase())) {
@@ -458,7 +458,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (btnRename) {
         btnRename.addEventListener("click", async () => {
             const current = themes[selectedPresetIndex];
-            const name = prompt("Enter a new name for the selected theme preset:", current.name);
+            const name = await window.Obsidianscout.promptDialog("Enter a new name for the selected theme preset:", current.name);
             if (!name || !name.trim()) return;
             const cleaned = name.trim();
             if (cleaned === current.name) return;
@@ -485,7 +485,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
             const current = themes[selectedPresetIndex];
-            if (!confirm(`Are you sure you want to delete the preset "${current.name}"?`)) return;
+            if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to delete the preset "${current.name}"?`, { danger: true })) return;
 
             themes.splice(selectedPresetIndex, 1);
             if (activeThemeName === current.name) {
@@ -560,7 +560,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         resetBtn.addEventListener("click", async () => {
             const current = themes[selectedPresetIndex];
             if (!current) return;
-            if (!confirm(`Reset the preset "${current.name}" to the default look? Its custom colors will be lost.`)) return;
+            if (!await window.Obsidianscout.confirmDialog(`Reset the preset "${current.name}" to the default look? Its custom colors will be lost.`, { danger: true })) return;
             // No colors at all: the form fills with the interface's own defaults, which are then saved as "".
             populateForm({ name: current.name, btnRadius: "" });
             updateVisualThemePreview();

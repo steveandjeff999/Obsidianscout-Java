@@ -18,7 +18,7 @@ The landing page anyone can open without signing in. It sums up what ObsidianSco
 
 ### Sign in (`/login`)
 
-Sign in with your username, team number, program (FRC or FTC) and password, or with a passkey. The **Create account** tab registers a new user for a team. "Keep me logged in" keeps the session across browser restarts.
+Sign in with your username, team number, program (FRC or FTC) and password, or with a passkey. The **Create account** tab registers a new user for a team. If the team already has an admin, you need an approval code, which the admin creates on the Users page. "Keep me logged in" keeps the session across browser restarts.
 
 ![Sign in page](/assets/images/docs/login.webp)
 
@@ -68,6 +68,8 @@ Team members pick the winner of upcoming matches before they're played. Results 
 ### My Assignments (`/my-assignments`)
 
 The scout's to-do list: the matches, pit visits and qualitative tasks assigned to you, split into Active & Upcoming, Completed, Passed and All. Assignments are created by admins on [Scout Assignments](#scout-assignments-assignments).
+
+**Add to calendar** puts your matches in Google Calendar, Apple Calendar, Outlook or any app that reads iCalendar links. Matches close together become one shift, and changes to the schedule follow. Calendar apps decide how often to check, sometimes only every few hours. Pit visits and matches without a time are left out. Anyone with the link can see your shifts; **Turn off all my links** ends them, as does signing out everywhere. Google Calendar needs a server it can reach from the internet.
 
 ![My Assignments](/assets/images/docs/my-assignments.webp)
 
@@ -223,11 +225,23 @@ A whiteboard for planning a match. Load a match to see both alliances on the fie
 
 ![Match Planning](/assets/images/docs/match-planning.webp)
 
+### Match Briefing (`/match-briefing`)
+
+One match on one page for the drive team. It opens on your team's next match, and you can choose another. Partners and opponents each show their expected points, scouting averages, climb, reliability, robot details and notes, above the predicted score and win chance. **Print** fits it on paper.
+
+Climb and reliability come from your match form, by what the questions are called ("climb", "hang", "broke down", "no show"). Without a breakdown question, reliability only shows how steady the robot's scoring is. Analytics users and admins see this page by default; an admin can add it for scouts under Permissions.
+
 ### Pick List (`/pick-list`)
 
 Your team's ranked pick list. Drag teams into order, keep unranked teams to one side, and keep a Do Not Pick list. This list feeds Alliance Selection.
 
 ![Pick List](/assets/images/docs/pick-list.webp)
+
+### Playoff Bracket (`/playoff-bracket`)
+
+The double-elimination playoffs for FRC and FTC. Alliances, seeds, results and start times come from the event's playoff schedule once it has synced; until then the page uses your Alliance Selection board, and it says which one it is showing. Each match shows the win chance, and the table lists each alliance's chance of reaching the final and winning. Real results fill in as matches are played. Click an alliance in an open match to try out a different winner; those picks stay on your device.
+
+FRC events use the eight-alliance bracket, with byes for alliances that don't exist (four-division championships have a four-alliance one). FRC settles ties on tiebreakers, and plays the final to two wins. FTC has its own brackets for 2, 4, 6 and 8 alliances, replays ties, and in the final the lower-bracket alliance has to win twice. The FTC Alliance Selection board holds four alliances, so a bigger FTC bracket appears once its schedule has synced.
 
 ### Predictor (`/predictor`)
 

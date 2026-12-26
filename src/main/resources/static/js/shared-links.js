@@ -18,11 +18,7 @@ function req(path, options) {
 }
 
 function toast(msg, type) {
-    if (window.Obsidianscout && typeof Obsidianscout.showToast === 'function') {
-        Obsidianscout.showToast(msg, type);
-    } else {
-        alert(msg);
-    }
+    Obsidianscout.showToast(msg, type);
 }
 
 let allShares = [];
@@ -223,7 +219,7 @@ function bindTableActionButtons() {
     document.querySelectorAll('.btn-revoke-link').forEach(btn => {
         btn.addEventListener('click', async () => {
             const token = btn.dataset.token;
-            if (!confirm(t('shares.confirm_revoke', 'Are you sure you want to revoke this shared link? Anyone using it will immediately lose access.'))) {
+            if (!await window.Obsidianscout.confirmDialog(t('shares.confirm_revoke', 'Are you sure you want to revoke this shared link? Anyone using it will immediately lose access.'), { danger: true })) {
                 return;
             }
 

@@ -99,6 +99,20 @@ export default function accountWorkflows(world, step) {
       await superadmin.select('#settings-email-encryption', 'NONE');
       await superadmin.during(/^(PUT|POST)$/, '/api/admin/email-settings', () => superadmin.click('#settings-email-save'));
 
+      // An admin is emailed about a reported message, but not when it is their own.
+      const [admin, scout] = [world.actor('admin'), world.actor('scout')];
+      const adminEmail = (await admin.ok('GET', '/api/auth/me')).user.email;
+      assert.ok(adminEmail);
+      const [groupName] = await admin.ok('GET', '/api/chat/groups');
+      const own = await admin.ok('POST', '/api/chat/messages', { groupName, content: 'From the admin' });
+      await scout.ok('POST', `/api/chat/messages/${own.id}/report`, { reason: 'spam' });
+      const other = await world.actor('member').ok('POST', '/api/chat/messages', { groupName, content: 'From a member' });
+      await scout.ok('POST', `/api/chat/messages/${other.id}/report`, { reason: 'safety' });
+      const alert = await admin.until(() => world.mailbox.latest(adminEmail), 'the report email');
+      assert.match(alert, /Someone may be unsafe/);
+      assert.ok(alert.includes(`${world.server.baseUrl}/chat?reports=1`) && !alert.includes('From a member'), alert);
+      assert.equal(world.mailbox.messages.filter((item) => item.to === adminEmail).length, 1);
+
       const forgetful = await world.visitor('forgetful');
       await forgetful.open('/login');
       await forgetful.click('#forgot-password-link');
@@ -135,7 +149,8 @@ export default function accountWorkflows(world, step) {
     await member.during('POST', '/api/auth/logout', () => member.$('[data-action=logout]').first().dispatchEvent('click'));
     await member.expecting(/^401 /, async () => {
       await member.open('/scout', { settle: false });
-      await member.until(() => member.path() !== '/scout', 'being sent away');
+      await member.until(() => member.path() === '/login', 'being asked to sign in');
+      assert.equal(new URL(member.page.url()).searchParams.get('next'), '/scout');
     }, { required: false });
     await world.closeActor('member');
   });

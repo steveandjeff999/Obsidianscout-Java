@@ -216,6 +216,7 @@
                     </div>
                     <div class="row items-center gap-12 wrap">
                         <span class="badge secondary" id="event-badge" style="font-size: 13px; padding: 6px 12px;" data-i18n="my_assignments.active_event">Active Event</span>
+                        <button class="btn secondary" id="calendar-btn" type="button" style="padding: 7px 14px; font-size: 13px;" data-i18n="calendar.add">Add to calendar</button>
                         <button class="btn secondary" id="refresh-btn" type="button" title="Refresh assignments" style="padding: 7px 14px; font-size: 13px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                             <span data-i18n="my_assignments.refresh">Refresh</span>
@@ -276,6 +277,7 @@
     </div>
 
     <script type="module" src="/js/common.js"></script>
+    <script defer src="/js/components/calendar-subscribe.js"></script>
     <script defer src="/js/my-assignments.js"></script>
 </body>
 </html>

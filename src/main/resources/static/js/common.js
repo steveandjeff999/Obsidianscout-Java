@@ -191,6 +191,8 @@ import {
 } from './components/modals.js';
 // Photo helpers by namespace (see the note on httpModule above).
 import * as modalsModule from './components/modals.js';
+import { denyAccess } from './base/access.js';
+import { confirmDialog, alertDialog, promptDialog, showUndoToast, clearFormWithUndo } from './components/dialogs.js';
 const isImageValue = modalsModule.isImageValue || (() => false);
 const imageThumbHtml = modalsModule.imageThumbHtml || (() => "");
 
@@ -611,7 +613,13 @@ window.Obsidianscout = {
     collectDraftFields: formDraftModule.collectDraftFields || (() => ({})),
     applyDraftFields: formDraftModule.applyDraftFields || (() => {}),
     resetDraftBaseline: formDraftModule.resetDraftBaseline || (() => {}),
-    newClientId: offlineSyncModule.newClientId
+    newClientId: offlineSyncModule.newClientId,
+    confirmDialog,
+    alertDialog,
+    promptDialog,
+    showUndoToast,
+    clearFormWithUndo,
+    denyAccess
 };
 
 // Re-export for ES module consumers

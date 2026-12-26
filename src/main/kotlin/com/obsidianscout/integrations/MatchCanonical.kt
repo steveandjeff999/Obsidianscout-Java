@@ -169,6 +169,9 @@ object MatchCanonical {
         if (compLevel == "playoff") {
             compLevel = playoffSetToCompLevel(setNumber)
         }
+        if (compLevel == "qf" && setNumber == 1) {
+            firstDoubleEliminationIdentity(record, eventKey, matchNumber)?.let { return it }
+        }
 
         return Identity(
             eventKey = eventKey,
@@ -176,6 +179,35 @@ object MatchCanonical {
             setNumber = setNumber.coerceAtLeast(1),
             matchNumber = matchNumber.coerceAtLeast(1)
         )
+    }
+
+    /**
+     * FIRST numbers double-elimination playoffs (2023 on) 1 to 13 and the finals from 14, with no set, which reads as
+     * quarterfinal set 1. TBA calls the same matches sf1m1 to sf13m1 and f1m1 on, so use its names.
+     */
+    private fun firstDoubleEliminationIdentity(record: MatchSyncRecord, eventKey: String, matchNumber: Int): Identity? {
+        if ((eventKey.take(4).toIntOrNull() ?: 0) < 2023 || effectiveSource(record) != "first") return null
+        val json = runCatching { JsonSupport.json.parseToJsonElement(record.dataJson) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
+        if (json.containsKey("setNumber") || json.containsKey("set_number")) return null
+        val description = (json["description"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        return when {
+            matchNumber >= 14 -> Identity(eventKey, "f", 1, matchNumber - 13)
+            description.startsWith("Final", ignoreCase = true) ->
+                Identity(eventKey, "f", 1, Regex("\\d+").find(description)?.value?.toIntOrNull()?.coerceAtLeast(1) ?: 1)
+            else -> Identity(eventKey, "sf", matchNumber, 1)
+        }
+    }
+
+    /**
+     * Whether two records with the same robots on the same sides may be one match under two names. Playoff alliances meet
+     * again (every final after the first, for one), so playoff matches with different numbers are never merged. At a small
+     * event the same robots can also meet once in practice, once in quals and once in the playoffs, so levels never mix.
+     */
+    private fun mayBeSameMatch(a: MatchSyncRecord, b: MatchSyncRecord): Boolean {
+        val first = identityFrom(a)
+        val second = identityFrom(b)
+        if (first == second) return true
+        return first.compLevel == second.compLevel && (first.compLevel == "qm" || first.compLevel == "practice")
     }
 
     fun canonicalize(record: MatchSyncRecord): MatchSyncRecord {
@@ -285,7 +317,7 @@ object MatchCanonical {
 
             val aliasKey = byFingerprint[fingerprint]?.takeIf { alias ->
                 val existing = byKey[alias]
-                existing != null && fingerprintsAlign(existing, record)
+                existing != null && fingerprintsAlign(existing, record) && mayBeSameMatch(existing, record)
             }
 
             val targetKey = when {
@@ -348,6 +380,10 @@ object MatchCanonical {
                 .filter { it.second.isNotBlank() }
                 .groupBy { it.second }
                 .filter { it.value.size > 1 }
+                .filter { (_, entries) ->
+                    val records = entries.map { it.first.toSyncRecord() }
+                    records.all { a -> records.all { b -> mayBeSameMatch(a, b) } }
+                }
 
             fingerprintGroups.values.forEach { entries ->
                 val group = entries.map { it.first }
@@ -386,7 +422,10 @@ object MatchCanonical {
                         remapMatchKey(currentKey, canonicalKey)
                         ApiMatches.update({ ApiMatches.id eq single[ApiMatches.id] }) {
                             it[ApiMatches.matchKey] = canonicalKey
-                            it[ApiMatches.compLevel] = normalizeCompLevel(single[ApiMatches.compLevel])
+                            val identity = identityFrom(single.toSyncRecord())
+                            it[ApiMatches.compLevel] = identity.compLevel
+                            it[ApiMatches.setNumber] = identity.setNumber
+                            it[ApiMatches.matchNumber] = identity.matchNumber
                         }
                     }
                     return@forEach

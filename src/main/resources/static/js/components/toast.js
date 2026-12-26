@@ -8,7 +8,8 @@ import { setButtonLoading } from '../base/http.js';
 
 export const toastRootId = "toast-root";
 
-export function showToast(message, tone = "info") {
+/** [link] ({ href, text }) adds a link that opens in a new tab, and keeps the toast up long enough to use it. */
+export function showToast(message, tone = "info", link = null) {
     let root = document.getElementById(toastRootId);
     if (!root) {
         root = document.createElement("div");
@@ -18,13 +19,22 @@ export function showToast(message, tone = "info") {
     const toast = document.createElement("div");
     toast.className = `toast ${tone}`;
     toast.textContent = message;
+    if (link) {
+        const anchor = document.createElement("a");
+        anchor.className = "toast-link";
+        anchor.href = link.href;
+        anchor.target = "_blank";
+        anchor.rel = "noopener";
+        anchor.textContent = link.text;
+        toast.append(" ", anchor);
+    }
     root.appendChild(toast);
     try {
         document.dispatchEvent(new CustomEvent("obsidianscout:toast", { detail: { message, tone } }));
     } catch (e) {}
     setTimeout(() => {
         toast.remove();
-    }, 2800);
+    }, link ? 12000 : 2800);
 
     if (tone === "success") {
         triggerHaptic("success");

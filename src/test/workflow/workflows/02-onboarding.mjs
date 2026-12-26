@@ -4,20 +4,29 @@ async function register(world, actor, account, { status = 200 } = {}) {
   await actor.open('/login?mode=register');
   await actor.page.evaluate(() => localStorage.setItem('obsidianscout_passkey_prompt_dismissed', 'true'));
   await actor.fill('#reg-username', account.username);
-  await actor.fill('#reg-email', `${account.username}.${account.teamNumber}@example.com`);
+  if (account.email !== '') await actor.fill('#reg-email', `${account.username}.${account.teamNumber}@example.com`);
   await actor.fill('#reg-team', account.teamNumber);
   await actor.select('#reg-program', account.program);
   await actor.fill('#reg-password', account.password);
   await actor.fill('#reg-confirm', account.password);
   await actor.select('#reg-role', account.role);
-  return actor.during('POST', '/api/auth/register', () => actor.click('#register-submit'), { status });
+  assert.equal(await actor.$('#reg-admin-code').isVisible(), true);
+  if (account.adminCode) await actor.fill('#reg-admin-code', account.adminCode);
+  await actor.select('#reg-age', '16');
+  await actor.$('#reg-terms').check();
+  const response = await actor.during('POST', '/api/auth/register', () => actor.click('#register-submit'), { status });
+  const sent = response.request().postDataJSON();
+  assert.deepEqual(Object.keys(sent).filter((key) => /age/i.test(key)), [], 'the age is never sent');
+  assert.ok(!Object.values(sent).includes(16) && !Object.values(sent).includes('16'));
+  return response;
 }
 
 async function arrive(world, actor, account) {
   await actor.page.waitForURL((url) => url.pathname === '/dashboard');
   await actor.settle();
   actor.account = account;
-  const { user } = await actor.ok('GET', '/api/auth/me');
+  const { user, termsAccepted } = await actor.ok('GET', '/api/auth/me');
+  assert.equal(termsAccepted, true, 'signing up accepts the terms');
   assert.equal(user.role, account.role);
   account.userId = user.userId;
 }
@@ -58,6 +67,34 @@ export default function onboardingWorkflows(world, step) {
     await superadmin.during('POST', '/api/settings/dismiss-wizard', () => superadmin.click('.btn-wizard-cancel'));
     assert.equal((await superadmin.ok('GET', '/api/auth/me')).user.role, 'SUPERADMIN');
   }, { critical: true });
+
+  step('visitor: someone under 13 cannot sign up', async () => {
+    const child = await world.visitor('child');
+    const calls = [];
+    child.page.on('request', (request) => { if (request.method() === 'POST') calls.push(request.url()); });
+    await child.open('/login?mode=register');
+    await child.fill('#reg-username', 'kid');
+    await child.fill('#reg-team', world.team);
+    await child.fill('#reg-password', 'Password123!');
+    await child.fill('#reg-confirm', 'Password123!');
+    await child.select('#reg-age', '12');
+    await child.$('#reg-terms').check();
+    await child.click('#register-submit');
+    await child.$('#register-age-notice').waitFor();
+    assert.equal(await child.$('#register-form').isVisible(), true);
+    await child.select('#reg-age', '16');
+    await child.click('#register-submit');
+    assert.equal(await child.$('#register-age-notice').isVisible(), true, 'another age does not get past the block');
+    assert.deepEqual(calls.filter((url) => url.includes('/api/auth/')), []);
+
+    // A superadmin's code lifts it.
+    const { code } = await world.actor('superadmin').ok('POST', '/api/admin/reactivation-codes', {});
+    await child.fill('#age-block-code-signup', code);
+    await child.during('POST', '/api/auth/reactivate', () => child.click('.age-block-row button'));
+    await child.$('#register-age-notice').waitFor({ state: 'hidden' });
+    assert.equal(await child.$('#register-age-help').isVisible(), false);
+    await world.closeActor('child');
+  });
 
   step('admin: creates the first account of a new team', async () => {
     const admin = await world.visitor('admin');
@@ -184,6 +221,7 @@ export default function onboardingWorkflows(world, step) {
   step('partner: a second team signs up on its own', async () => {
     const partner = await world.visitor('partner');
     const account = world.account('partner', 'ADMIN', { team: world.partnerTeam });
+    account.email = ''; // an email address is optional
     await register(world, partner, account);
     await arrive(world, partner, account);
     await partner.$('.btn-wizard-cancel').first().waitFor();
@@ -193,6 +231,22 @@ export default function onboardingWorkflows(world, step) {
   step('everyone: each account type signs in through the login page', async () => {
     for (const name of ['scout', 'analytics', 'custom']) await world.signIn(name);
   }, { critical: true });
+
+  step('admin: another admin needs an approval code to sign up', async () => {
+    const admin = world.actor('admin');
+    const second = await world.visitor('second-admin');
+    const account = world.account('second-admin', 'ADMIN');
+    await second.expecting(/^400 POST \/api\/auth\/register/, () => register(world, second, account, { status: 400 }));
+    await admin.open('/users');
+    await admin.select('#admin-code-role', 'ADMIN');
+    await admin.during('POST', '/api/admin/admin-approval-codes', () => admin.click('#admin-code-create'));
+    await admin.$('#admin-code-result').waitFor();
+    account.adminCode = await admin.$('#admin-code-value').innerText();
+    assert.match(account.adminCode, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){2}$/);
+    await register(world, second, account);
+    await arrive(world, second, account);
+    await world.closeActor('second-admin');
+  });
 
   step('admin: registration rules decide who can join', async () => {
     const admin = world.actor('admin');
@@ -204,6 +258,8 @@ export default function onboardingWorkflows(world, step) {
     const wanted = world.account('joiner', 'ADMIN');
     await joiner.expecting(/^403 POST \/api\/auth\/register/, () => register(world, joiner, wanted, { status: 403 }));
     wanted.role = 'SCOUT';
+    await joiner.expecting(/^400 POST \/api\/auth\/register/, () => register(world, joiner, wanted, { status: 400 }));
+    wanted.adminCode = (await admin.ok('POST', '/api/admin/admin-approval-codes', { role: 'SCOUT' })).code;
     await register(world, joiner, wanted);
     await arrive(world, joiner, wanted);
     await world.closeActor('joiner');

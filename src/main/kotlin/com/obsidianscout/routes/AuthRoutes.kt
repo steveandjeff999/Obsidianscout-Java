@@ -117,6 +117,26 @@ internal fun checkForgotPasswordRateLimit(ip: String, identifier: String) {
     com.obsidianscout.auth.LoginRateLimiter.recordFailedAttempt(ip, key, isLogin = false)
 }
 
+/**
+ * Runs a sign-up under the shared login limiter: refused ones count, which caps guessing approval codes and looking for
+ * usernames. A sign-up that works doesn't reset the count, or guesses could be hidden between throwaway accounts.
+ */
+internal suspend fun <T> withRegistrationRateLimit(ip: String, username: String, register: suspend () -> T): T {
+    if (!com.obsidianscout.auth.LoginRateLimiter.checkAllowed(ip, username)) {
+        throw com.obsidianscout.auth.ApiException(
+            HttpStatusCode.TooManyRequests,
+            "Too many failed attempts. Please wait 60 seconds.",
+            "RATE_LIMITED"
+        )
+    }
+    return try {
+        register()
+    } catch (e: com.obsidianscout.auth.ApiException) {
+        com.obsidianscout.auth.LoginRateLimiter.recordFailedAttempt(ip, username, isLogin = false)
+        throw e
+    }
+}
+
 fun Route.authRoutes() {
             route("/auth") {
                 post("/login") {
@@ -203,26 +223,50 @@ fun Route.authRoutes() {
                     )
                     call.respond(LoginResponse(responseSession))
                 }
-                post("/register") {
-                    val request = call.receive<RegisterRequest>()
+                // Signed out or not: someone blocked by the age check may have no account yet.
+                post("/reactivate") {
                     val ipAddress = call.clientIp()
-
-                    if (!com.obsidianscout.auth.LoginRateLimiter.checkAllowed(ipAddress, request.username)) {
+                    if (!com.obsidianscout.auth.LoginRateLimiter.checkAllowed(ipAddress, "")) {
                         throw com.obsidianscout.auth.ApiException(
                             HttpStatusCode.TooManyRequests,
                             "Too many failed attempts. Please wait 60 seconds."
                         )
                     }
+                    try {
+                        com.obsidianscout.auth.AgeReactivationService.redeem(call.receive<com.obsidianscout.auth.AgeReactivationRequest>().code)
+                    } catch (e: com.obsidianscout.auth.ApiException) {
+                        com.obsidianscout.auth.LoginRateLimiter.recordFailedAttempt(ipAddress, "", isLogin = false)
+                        throw e
+                    }
+                    call.respond(mapOf("reactivated" to true))
+                }
+                post("/register") {
+                    val request = call.receive<RegisterRequest>()
+                    val ipAddress = call.clientIp()
 
-                    val user = AuthService.register(
-                        username = request.username,
-                        teamNumber = request.teamNumber,
-                        password = request.password,
-                        program = request.program,
-                        role = request.role,
-                        email = request.email
-                    )
-                    com.obsidianscout.auth.LoginRateLimiter.clear(ipAddress, request.username)
+                    // Browsers always run the current sign-up form. Released apps don't send this yet: they are asked on
+                    // their first page instead, and refusing them here would stop sign-ups in the app.
+                    val fromBrowser = call.request.headers["Origin"] != null || call.request.headers["Sec-Fetch-Site"] != null
+                    if (fromBrowser && request.acceptedTermsVersion != com.obsidianscout.scouting.LegalService.CURRENT_VERSION) {
+                        throw com.obsidianscout.auth.ApiException(
+                            HttpStatusCode.BadRequest,
+                            "Please agree to the current Terms of Service and Privacy Policy. Reload the page and try again."
+                        )
+                    }
+
+                    val user = withRegistrationRateLimit(ipAddress, request.username) {
+                        AuthService.register(
+                            username = request.username,
+                            teamNumber = request.teamNumber,
+                            password = request.password,
+                            program = request.program,
+                            role = request.role,
+                            email = request.email,
+                            adminApprovalCode = request.adminApprovalCode
+                        )
+                    }
+                    // Anyone who signs up without this (an older app) is asked on their first page.
+                    request.acceptedTermsVersion?.let { com.obsidianscout.scouting.LegalService.accept(user.id, it) }
 
                     val userUuid = UUID.fromString(user.id)
                     val userAgent = call.request.headers["User-Agent"] ?: ""
@@ -327,7 +371,30 @@ fun Route.authRoutes() {
                     if (cookieNeedsUpdate) {
                         call.sessions.set(responseSession.copy(profilePicture = null))
                     }
-                    call.respond(MeResponse(responseSession, com.obsidianscout.config.FeatureFlags.enabledFor(user.teamNumber, user.program)))
+                    call.respond(
+                        MeResponse(
+                            responseSession,
+                            com.obsidianscout.config.FeatureFlags.enabledFor(user.teamNumber, user.program),
+                            termsAccepted = session.publicView || com.obsidianscout.scouting.LegalService.hasAccepted(user.id)
+                        )
+                    )
+                }
+                get("/terms") {
+                    val session = call.requireSession()
+                    call.respond(
+                        TermsStatusResponse(
+                            com.obsidianscout.scouting.LegalService.CURRENT_VERSION,
+                            session.publicView || com.obsidianscout.scouting.LegalService.hasAccepted(session.userId)
+                        )
+                    )
+                }
+                post("/terms/accept") {
+                    val session = call.requireSession()
+                    val request = call.receive<AcceptTermsRequest>()
+                    if (session.publicView || !com.obsidianscout.scouting.LegalService.accept(session.userId, request.version)) {
+                        throw com.obsidianscout.auth.ApiException(HttpStatusCode.Conflict, "The terms have changed. Reload the page and try again.")
+                    }
+                    call.respond(TermsStatusResponse(com.obsidianscout.scouting.LegalService.CURRENT_VERSION, true))
                 }
                 get("/status") {
                     val session = if (call.sessions.get<UserSession>() != null) {

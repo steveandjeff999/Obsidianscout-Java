@@ -381,11 +381,13 @@ async function loadScoutPageData(me) {
 
         if (clearButton) {
             clearButton.addEventListener("click", () => {
-                if (!confirm(Obsidianscout.t("scout.confirm_clear", "Are you sure you want to clear the form? All entered data will be reset."))) {
-                    return;
-                }
-                clearFormFields(fields, form);
-                updatePointsPreview(fields, form, pointsPreview);
+                Obsidianscout.clearFormWithUndo({
+                    fields,
+                    root: form,
+                    clear: () => clearFormFields(fields, form),
+                    after: () => updatePointsPreview(fields, form, pointsPreview),
+                    context: () => `${teamSelect.value}|${matchSelect.value}`
+                });
             });
         }
 

@@ -655,6 +655,7 @@ fun Route.scoutingRoutes() {
                     DashboardBootstrapResponse(
                         user = responseSession,
                         features = features,
+                        termsAccepted = responseSession.publicView || com.obsidianscout.scouting.LegalService.hasAccepted(responseSession.userId),
                         settings = settingsPayload,
                         summary = summary,
                         banners = banners,

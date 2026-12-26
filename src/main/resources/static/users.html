@@ -142,6 +142,29 @@
                     <button class="btn dark" type="submit" data-i18n="users.create_user">Create user</button>
                 </form>
 
+                <div id="admin-code-section" class="mt-20" hidden>
+                    <h3 data-i18n="users.admin_code_title">Let someone sign up</h3>
+                    <p class="notice" id="admin-code-note" data-i18n="users.admin_code_note">Anyone joining a team that has an admin needs a code to create their own account. Each code works for one person and one role, for 24 hours. Only give codes to people you know. Be extra careful with admin codes: admins can see and change everything on your team.</p>
+                    <p class="notice" id="admin-code-team-note" data-i18n="users.admin_code_team_note" hidden>The code is for the team number and program in the form above.</p>
+                    <div class="field mb-12" style="max-width: 320px;">
+                        <label for="admin-code-role" data-i18n="users.admin_code_role">Role for the new account</label>
+                        <select id="admin-code-role">
+                            <option value="SCOUT" data-i18n="config.self_register_role_scout">Scout</option>
+                            <option value="ANALYTICS" data-i18n="config.self_register_role_analytics">Analytics</option>
+                            <option value="ADMIN" data-i18n="config.self_register_role_admin">Admin</option>
+                        </select>
+                    </div>
+                    <button id="admin-code-create" class="btn ghost" type="button" data-i18n="users.admin_code_create">Create approval code</button>
+                    <p id="admin-code-result" role="status" hidden><span id="admin-code-for"></span> <strong id="admin-code-value" style="font-family: monospace; font-size: 18px; user-select: all;"></strong></p>
+                </div>
+
+                <div id="age-code-section" class="mt-20" hidden>
+                    <h3 data-i18n="users.age_code_title">Reactivate someone blocked by the age check</h3>
+                    <p class="notice" data-i18n="users.age_code_note">Anyone who picks an age under 13 is blocked on that device for 24 hours. If they picked it by mistake, send them a code to enter there. Each code works once, for 24 hours. Only give one to someone you've confirmed is 13 or older.</p>
+                    <button id="age-code-create" class="btn ghost" type="button" data-i18n="users.age_code_create">Create reactivation code</button>
+                    <p id="age-code-result" role="status" hidden><span data-i18n="users.age_code_label">Reactivation code:</span> <strong id="age-code-value" style="font-family: monospace; font-size: 18px; user-select: all;"></strong></p>
+                </div>
+
                 <div class="mt-20">
                     <h3 data-i18n="users.current_users">Current users</h3>
 

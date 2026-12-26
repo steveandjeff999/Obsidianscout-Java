@@ -51,6 +51,12 @@
     word-break: break-word;
 }
 
+.toast-link {
+    color: inherit;
+    text-decoration: underline;
+    white-space: nowrap;
+}
+
 .toast.info {
     background: #0284c7 !important;
     color: #ffffff !important;

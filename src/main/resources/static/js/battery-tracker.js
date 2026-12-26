@@ -426,7 +426,7 @@ function wireInventory() {
         });
     });
 
-    el.inventory.addEventListener("click", (e) => {
+    el.inventory.addEventListener("click", async (e) => {
         const btn = e.target.closest("button[data-action]");
         if (!btn) return;
         const action = btn.dataset.action;
@@ -437,7 +437,7 @@ function wireInventory() {
         const row = btn.closest("[data-id]");
         const id = row?.dataset.id;
         if (!id) return;
-        if (action === "delete" && !confirm(fmt(t("battery.delete_confirm", "Delete battery \"{name}\"? Matches it ran in will lose that record. Retire it instead to keep its history."), { name: nameOf(id) }))) return;
+        if (action === "delete" && !await window.Obsidianscout.confirmDialog(fmt(t("battery.delete_confirm", "Delete battery \"{name}\"? Matches it ran in will lose that record. Retire it instead to keep its history."), { name: nameOf(id) }), { danger: true })) return;
         editInventory((doc) => {
             const b = doc.batteries[id];
             if (!b) return;

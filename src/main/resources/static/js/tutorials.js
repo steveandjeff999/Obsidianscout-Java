@@ -256,7 +256,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (resetBtn) {
         resetBtn.addEventListener('click', async () => {
-            if (confirm('Are you sure you want to reset all your tutorial progress?')) {
+            if (await window.Obsidianscout.confirmDialog('Are you sure you want to reset all your tutorial progress?', { danger: true })) {
                 await resetAllTutorialProgress();
                 Obsidianscout.showToast('Tutorial progress reset', 'info');
                 updateProgress();

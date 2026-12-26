@@ -48,6 +48,7 @@ object DatabaseFactory {
         BatteryTrackers,
         MatchPredictions,
         WidgetTokens,
+        CalendarFeedTokens,
         Banners,
         EventInfoPosts,
         EventInfoFiles,
@@ -94,7 +95,10 @@ object DatabaseFactory {
         AgentProposalEvents,
         AssistantThreads,
         AgentAutomations,
-        AgentAutomationRuns
+        AgentAutomationRuns,
+        ChatReports,
+        AdminApprovalCodes,
+        AgeReactivationCodes
     )
     private val uuidMigratedTables = listOf(
         "users", "scouting_configs", "pit_scouting_configs",
@@ -570,6 +574,7 @@ object DatabaseFactory {
                             "ALTER TABLE users ADD COLUMN IF NOT EXISTS non_scouting_tools_enabled BOOLEAN NOT NULL DEFAULT FALSE",
                             "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_roles TEXT NOT NULL DEFAULT '[]'",
                             "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_user_ids TEXT NOT NULL DEFAULT '[]'",
+                            "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE",
                             
                             "ALTER TABLE scouting_configs DROP CONSTRAINT IF EXISTS ux_scouting_configs_team",
                             "ALTER TABLE scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_scouting_configs_team_program UNIQUE (team_number, program)",
@@ -669,6 +674,7 @@ object DatabaseFactory {
                             val pgMigrations = listOf(
                                 "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_roles TEXT NOT NULL DEFAULT '[]'",
                                 "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_user_ids TEXT NOT NULL DEFAULT '[]'",
+                            "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE",
                                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS bug_report_preference VARCHAR(16) NOT NULL DEFAULT 'ask'",
                                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS local_ai_enabled BOOLEAN NOT NULL DEFAULT FALSE",
                                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS non_scouting_tools_enabled BOOLEAN NOT NULL DEFAULT FALSE",
@@ -1238,9 +1244,9 @@ object DatabaseFactory {
                 // ── 5. Drop old tables ──────────────────────────────────────────
                 c.createStatement().use { stmt ->
                     for (table in tables.reversed()) {
-                        try {
-                            stmt.execute("DROP TABLE IF EXISTS \"old_$table\"")
-                        } catch (_: Exception) {}
+                        // Not caught: a leftover old_users makes the next start rebuild the new tables from the old
+                        // ones, losing anything saved since. Better not to start.
+                        stmt.execute("DROP TABLE IF EXISTS \"old_$table\"")
                     }
                 }
                 c.commit()
@@ -1447,6 +1453,10 @@ object DatabaseFactory {
         if (tableExists(conn, tableName, isPostgres)) block()
     }
 
+    /** Stops the migration: going on would drop the old table, and with it every row that wasn't copied. */
+    private fun copyFailed(srcTable: String, cause: Exception): Exception =
+        IllegalStateException("Could not copy $srcTable to the new schema: ${cause.message}. The old tables are kept.", cause)
+
     private fun copyScoutingTable(
         c: java.sql.Connection,
         srcTable: String,
@@ -1475,7 +1485,7 @@ object DatabaseFactory {
                         consoleLog.info("[DB Migration] Extra columns preserved for $dstTable: ${extraColumns.joinToString(", ")}")
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) { throw copyFailed(srcTable, e) }
         }
     }
 
@@ -1506,7 +1516,7 @@ object DatabaseFactory {
                     consoleLog.info("[DB Migration] Migrated $count rows from $srcTable")
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { throw copyFailed(srcTable, e) }
     }
 
     private fun copyQualTable(c: java.sql.Connection, srcTable: String, dstTable: String, userIdMap: Map<Int, UUID>, isPostgres: Boolean) {
@@ -1539,7 +1549,7 @@ object DatabaseFactory {
                     consoleLog.info("[DB Migration] Migrated $count rows from $srcTable")
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { throw copyFailed(srcTable, e) }
     }
 
     private fun copyConfigTable(c: java.sql.Connection, srcTable: String, dstTable: String, isPostgres: Boolean) {
@@ -1547,7 +1557,7 @@ object DatabaseFactory {
             tableExistsOld(c, srcTable, isPostgres) {
                 c.createStatement().executeQuery("SELECT team_number, config_json, updated_at FROM \"$srcTable\"").use { rs ->
                     while (rs.next()) {
-                        c.prepareStatement("INSERT INTO $dstTable (id, team_number, config_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (team_number) DO NOTHING").use { ps ->
+                        c.prepareStatement("INSERT INTO $dstTable (id, team_number, config_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").use { ps ->
                             setUuidParam(ps, 1, UUID.randomUUID(), isPostgres)
                             ps.setInt(2, rs.getInt("team_number"))
                             ps.setString(3, rs.getString("config_json"))
@@ -1557,7 +1567,7 @@ object DatabaseFactory {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { throw copyFailed(srcTable, e) }
     }
 
     private fun getCredentials(config: DatabaseConfig, isCockroachEngine: Boolean = config.type.equals("cockroach", ignoreCase = true)): Pair<String?, String?> {

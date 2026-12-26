@@ -1,0 +1,244 @@
+/* Playoff Bracket */
+.bracket-scroll { overflow-x: auto; }
+
+.bracket-rounds {
+    display: flex;
+    gap: 24px;
+    padding: 12px 0;
+    min-width: max-content;
+}
+
+.bracket-round {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 16px;
+    width: 236px;
+}
+
+.bracket-match {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.bracket-match.is-projected { border-style: dashed; }
+
+.bracket-match-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.bracket-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+}
+
+button.bracket-side { cursor: pointer; }
+button.bracket-side:hover { background: var(--surface-2); }
+button.bracket-side:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.bracket-side.is-winner { font-weight: 700; }
+.bracket-side.is-picked { background: var(--surface-3); }
+.bracket-side.is-empty { color: var(--muted); font-size: 0.85rem; }
+.bracket-seed { min-width: 1.2em; font-weight: 700; }
+.bracket-teams { flex: 1; min-width: 0; font-size: 0.85rem; overflow-wrap: anywhere; }
+.bracket-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.bracket-odds-bar {
+    display: inline-block;
+    width: 80px;
+    height: 8px;
+    margin-inline-end: 8px;
+    border-radius: 4px;
+    background: linear-gradient(to right, var(--accent) var(--odds), var(--surface-3) var(--odds));
+}
+
+[dir="rtl"] .bracket-odds-bar { background: linear-gradient(to left, var(--accent) var(--odds), var(--surface-3) var(--odds)); }
+
+/* Match Briefing */
+.briefing-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+}
+
+.briefing-title h2 { margin: 0; }
+
+.briefing-scores {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 12px 0;
+}
+
+.briefing-score {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    border-radius: var(--radius);
+}
+
+.briefing-score strong { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.briefing-score.is-red { background: var(--alliance-red-surface); }
+.briefing-score.is-blue { background: var(--alliance-blue-surface); }
+
+.briefing-alliances {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+}
+
+.briefing-alliance.is-red > h2 { color: var(--alliance-red); }
+.briefing-alliance.is-blue > h2 { color: var(--alliance-blue); }
+
+.briefing-team {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+}
+
+.briefing-team header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+
+.briefing-team h3 { margin: 0; font-size: 1.25rem; }
+.briefing-team h4 { margin: 8px 0 2px; font-size: 0.85rem; color: var(--muted); }
+.briefing-team p { margin: 0; }
+.briefing-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.briefing-points { font-weight: 700; white-space: nowrap; }
+.briefing-points small { font-weight: 400; color: var(--muted); }
+.briefing-none { color: var(--muted); }
+
+.briefing-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 8px 0 0;
+}
+
+.briefing-stat dt { font-size: 0.8rem; color: var(--muted); }
+.briefing-stat dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.briefing-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0 16px;
+}
+
+.briefing-list, .briefing-notes { margin: 0; padding: 0; list-style: none; }
+.briefing-list.is-inline { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.briefing-notes li { overflow-wrap: anywhere; }
+
+@media (max-width: 800px) {
+    .briefing-alliances { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Calendar dialog on My Assignments */
+.calendar-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.calendar-choices .btn { min-height: 44px; justify-content: center; text-align: center; }
+
+.calendar-off {
+    padding: 4px;
+    border: 0;
+    background: none;
+    color: var(--danger);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+@media print {
+    /* Cards further down stay hidden until scrolled to; paper has no scrolling. */
+    body[data-page="match-briefing"] .scroll-reveal,
+    body[data-page="playoff-bracket"] .scroll-reveal {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
+    }
+
+    body[data-page="match-briefing"],
+    body[data-page="playoff-bracket"] {
+        --ink: #000;
+        --muted: #444;
+        --surface: #fff;
+        --surface-2: #fff;
+        --border: #999;
+        background: #fff !important;
+        color: #000 !important;
+    }
+
+    body[data-page="match-briefing"] > :not(.app-shell),
+    body[data-page="match-briefing"] .app-shell > :not(.main-content),
+    body[data-page="match-briefing"] .main-content > :not(#briefing) { display: none !important; }
+
+    body[data-page="match-briefing"] .app-shell,
+    body[data-page="match-briefing"] .main-content {
+        display: block !important;
+        width: auto !important;
+        max-width: none !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    body[data-page="match-briefing"] #briefing { font-size: 8.5pt; line-height: 1.25; }
+    body[data-page="match-briefing"] #briefing .card {
+        margin: 0 0 6px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        background: none !important;
+        color: #000 !important;
+    }
+    body[data-page="match-briefing"] .briefing-alliances { grid-template-columns: 1fr 1fr; gap: 14px; }
+    body[data-page="match-briefing"] .briefing-scores { margin: 4px 0; }
+    body[data-page="match-briefing"] .briefing-score { padding: 4px; border: 1px solid #999; }
+    body[data-page="match-briefing"] .briefing-score strong { font-size: 16pt; }
+    body[data-page="match-briefing"] :is(.briefing-title h2, .briefing-team h3) { color: #000 !important; }
+    body[data-page="match-briefing"] .briefing-title h2,
+    body[data-page="match-briefing"] .briefing-alliance > h2 { font-size: 12pt; margin: 0 0 2px; }
+    body[data-page="match-briefing"] .briefing-team { padding: 4px 0; break-inside: avoid; }
+    body[data-page="match-briefing"] .briefing-team h3 { font-size: 11pt; }
+    body[data-page="match-briefing"] .briefing-team h4 { font-size: 8pt; margin: 3px 0 0; }
+    body[data-page="match-briefing"] .briefing-stats { gap: 0 12px; margin: 2px 0 0; }
+    body[data-page="match-briefing"] .briefing-stat dt { font-size: 7pt; }
+    body[data-page="match-briefing"] .briefing-notes li {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+    body[data-page="match-briefing"] .briefing-notes li:nth-child(n + 4) { display: none; }
+}
+
+#bracket-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}

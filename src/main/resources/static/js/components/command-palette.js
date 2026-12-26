@@ -180,6 +180,8 @@ function collectPages() {
             ["rankings", "Rankings", "/rankings"],
             ["pick-list", "Pick List", "/pick-list"],
             ["predictor", "Predictor", "/predictor"],
+            ["match-briefing", "Match Briefing", "/match-briefing"],
+            ["playoff-bracket", "Playoff Bracket", "/playoff-bracket"],
             ["config", "Settings", "/config"]
         ].forEach(([page, title, href]) => {
             pages.push({

@@ -182,7 +182,9 @@ object ConfigService {
                                     try {
                                         Files.deleteIfExists(filePath)
                                         consoleLog.info("[ConfigService] Removed deleted preset file '$fileName' from disk on startup.")
-                                    } catch (_: Exception) {}
+                                    } catch (e: Exception) {
+                                        consoleLog.warn("[ConfigService] Could not remove deleted preset file '$fileName'", e)
+                                    }
                                     return@forEach
                                 }
 
@@ -252,7 +254,7 @@ object ConfigService {
                         }
                     }
                 }
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) { consoleLog.warn("[ConfigService] Could not update the phases of the match configs", e) }
 
             try {
                 PitScoutingConfigs.selectAll().forEach { row ->
@@ -265,7 +267,7 @@ object ConfigService {
                         }
                     }
                 }
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) { consoleLog.warn("[ConfigService] Could not update the phases of the pit configs", e) }
 
             try {
                 QualitativeScoutingConfigs.selectAll().forEach { row ->
@@ -278,7 +280,7 @@ object ConfigService {
                         }
                     }
                 }
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) { consoleLog.warn("[ConfigService] Could not update the phases of the qualitative configs", e) }
 
             try {
                 DefaultConfigs.selectAll().forEach { row ->
@@ -291,7 +293,7 @@ object ConfigService {
                         }
                     }
                 }
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) { consoleLog.warn("[ConfigService] Could not update the phases of the default configs", e) }
 
             try {
                 ScoutingAlliances.selectAll().forEach { row ->
@@ -313,7 +315,7 @@ object ConfigService {
                         }
                     }
                 }
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) { consoleLog.warn("[ConfigService] Could not update the phases of the alliance configs", e) }
         }
     }
 

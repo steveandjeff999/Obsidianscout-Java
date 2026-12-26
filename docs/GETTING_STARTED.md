@@ -2,7 +2,7 @@
 
 This guide takes a team admin from a new account to a team that's ready to scout an event. Every step links to the page you'll use. For a quick look at every page, see the [Feature Tour](FEATURE_TOUR.md).
 
-**Before you start:** you need an **Admin** account for your team. Register on the sign-in page (**Create account**) and choose the Admin role; the first account on a team can pick any role. After that, new accounts are created on **Users**, or people register themselves with the roles your team allows.
+**Before you start:** you need an **Admin** account for your team. Register on the sign-in page (**Create account**) and choose the Admin role; the first account on a team can pick any role. After that, new accounts are created on **Users**, or people register themselves with an approval code you create there for each person.
 
 ---
 
@@ -41,7 +41,7 @@ If you're in a [scouting alliance](SCOUTING_ALLIANCES.md), the alliance's shared
 
 ## 4. Add your scouts
 
-Open **Users** to create accounts, or let people register themselves from the sign-in page (you can lock registration or limit which roles people may pick for themselves). Each user has a role:
+Open **Users** to create accounts, or let people register themselves from the sign-in page. Each person needs an approval code, which you create on **Users** for their role; it works once, for 24 hours (you can also lock registration or limit which roles people may pick for themselves). Each user has a role:
 
 | Role | Sees |
 |---|---|

@@ -804,7 +804,7 @@ function renderMatchOptions() {
 
 async function onMatchSelected(matchKey) {
     if (matchKey === "__custom__") {
-        const name = (prompt(t("checklist.match.custom_prompt", "Name this match (e.g. Practice 3):")) || "").trim();
+        const name = (await window.Obsidianscout.promptDialog(t("checklist.match.custom_prompt", "Name this match (e.g. Practice 3):")) || "").trim();
         const slug = name.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "_").slice(0, 50);
         if (!slug) {
             el.match.value = state.matchKey;
@@ -954,13 +954,13 @@ function wireFill() {
         });
     });
 
-    el.fillSections.addEventListener("click", (e) => {
+    el.fillSections.addEventListener("click", async (e) => {
         const btn = e.target.closest("button[data-reset-list]");
         const room = btn && state.fillRooms[btn.dataset.scope];
         if (!room) return;
         const list = currentTemplate().lists.find((l) => l.id === btn.dataset.resetList);
         if (!list) return;
-        if (!confirm(fmt(t("checklist.reset_list_confirm", "Uncheck every item in \"{name}\"?"), { name: listTitle(list) }))) return;
+        if (!await window.Obsidianscout.confirmDialog(fmt(t("checklist.reset_list_confirm", "Uncheck every item in \"{name}\"?"), { name: listTitle(list) }), { danger: true })) return;
         const ids = new Set(list.items.map((it) => it.id));
         edit(room, (doc) => {
             doc.checked = isPlainObject(doc.checked) ? doc.checked : {};
@@ -1132,10 +1132,10 @@ function wireEdit() {
         el.editSections.querySelector(`input[data-field="list-title"][data-list="${CSS.escape(id)}"]`)?.focus();
     });
 
-    el.starter.addEventListener("click", () => {
+    el.starter.addEventListener("click", async () => {
         const template = currentTemplate();
         const hasItems = template.lists.some((l) => l.items.length);
-        if (hasItems && !confirm(t("checklist.edit.starter_confirm", "Add the starter items to your lists? Existing items are kept."))) return;
+        if (hasItems && !await window.Obsidianscout.confirmDialog(t("checklist.edit.starter_confirm", "Add the starter items to your lists? Existing items are kept."))) return;
         edit(state.tpl, (doc) => {
             const lists = normalizedLists(doc);
             doc.fields = Array.isArray(doc.fields) ? doc.fields : [];
@@ -1168,12 +1168,12 @@ function starterKey(text) {
     }[text] || "item";
 }
 
-function onListAction(action, id) {
+async function onListAction(action, id) {
     if (action === "delete") {
         const list = currentTemplate().lists.find((l) => l.id === id);
         if (!list) return;
         const message = fmt(t("checklist.edit.delete_list_confirm", "Delete \"{name}\" and all of its items?"), { name: listTitle(list) });
-        if (!confirm(message)) return;
+        if (!await window.Obsidianscout.confirmDialog(message, { danger: true })) return;
         edit(state.tpl, (doc) => {
             delete ensureLists(doc)[id];
             doc.fields = (Array.isArray(doc.fields) ? doc.fields : []).filter((f) => (f.section || "pre") !== id);

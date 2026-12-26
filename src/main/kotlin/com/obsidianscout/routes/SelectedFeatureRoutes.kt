@@ -249,6 +249,26 @@ fun Route.selectedFeatureRoutes() {
         }
     }
 
+    // ---- Playoff bracket and match briefing: private to the team, by page permission ----
+    fun eventFor(session: com.obsidianscout.auth.UserSession, call: ApplicationCall, page: String, title: String): String {
+        if (session.publicView || !com.obsidianscout.integrations.SettingsService.canAccessPage(session.teamNumber, session.program, session.role, page, session.userId)) {
+            throw ApiException(HttpStatusCode.Forbidden, "Your role doesn't have access to $title")
+        }
+        return call.request.queryParameters["eventKey"]?.takeIf { it.isNotBlank() }
+            ?: throw ApiException(HttpStatusCode.BadRequest, "Missing eventKey parameter")
+    }
+    get("/playoff-bracket") {
+        val session = call.requireSession()
+        val eventKey = eventFor(session, call, "playoff-bracket", "Playoff Bracket")
+        call.respond(withContext(Dispatchers.IO) { com.obsidianscout.analytics.PlayoffBracketService.build(session, eventKey) })
+    }
+    get("/matches/briefing") {
+        val session = call.requireSession()
+        val eventKey = eventFor(session, call, "match-briefing", "Match Briefing")
+        val matchKey = call.request.queryParameters["matchKey"]
+        call.respond(withContext(Dispatchers.IO) { com.obsidianscout.analytics.MatchBriefingService.build(session, eventKey, matchKey) })
+    }
+
     // ---- #21 Strength of schedule ----
     get("/matches/strength-of-schedule") {
         val session = call.requireSession()

@@ -218,7 +218,9 @@ object EntrySync {
             transaction {
                 EntryTombstones.deleteWhere { deletedAt less now.minus(TOMBSTONE_RETENTION) }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            org.slf4j.LoggerFactory.getLogger(EntrySync::class.java).warn("[EntrySync] Failed to prune old deletion records", e)
+        }
     }
 
     data class Packed(val cols: JsonArray, val keys: JsonArray, val rows: JsonArray)

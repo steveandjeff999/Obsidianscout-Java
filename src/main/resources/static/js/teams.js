@@ -189,7 +189,7 @@ function renderTeamsTable(teams, eventKey) {
             btn.addEventListener("click", async () => {
                 const num = btn.getAttribute("data-number");
                 const teamKey = btn.getAttribute("data-key");
-                if (confirm(`Are you sure you want to delete team ${num}?`)) {
+                if (await window.Obsidianscout.confirmDialog(`Are you sure you want to delete team ${num}?`, { danger: true })) {
                     try {
                         await Obsidianscout.request(`/api/teams?eventKey=${eventKey}&teamKey=${teamKey}`, { method: "DELETE" });
                         Obsidianscout.showToast("Team deleted successfully", "success");

@@ -502,6 +502,7 @@ fun Application.module(appConfig: AppConfig) {
                     path in listOf(
                         "/api/auth/login",
                         "/api/auth/register",
+                        "/api/auth/reactivate",
                         "/api/auth/forgot-password",
                         "/api/auth/reset-password",
                         "/api/auth/first-time-setup",
@@ -717,7 +718,7 @@ fun Application.module(appConfig: AppConfig) {
         }
         exception<ApiException> { call, cause ->
             call.application.environment.log.warn("[ApiException] ${cause.status} on ${call.request.local.method.value} ${call.request.path()}: ${cause.message}")
-            call.respond(cause.status, ErrorResponse(cause.message))
+            call.respond(cause.status, ErrorResponse(cause.message, cause.errorCode))
         }
         // A bad body or parameter is the client's mistake: 400, not a 500 that alerts admins.
         exception<io.ktor.server.plugins.BadRequestException> { call, cause ->

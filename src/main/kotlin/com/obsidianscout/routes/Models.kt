@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class ErrorResponse(
-    val error: String
+    val error: String,
+    /** Left out of the response when there is none. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val errorCode: String? = null
 )
 
 @Serializable
@@ -29,8 +31,18 @@ data class RegisterRequest(
     val password: String,
     val role: UserRole = UserRole.SCOUT,
     val email: String? = null,
-    val keepMeLoggedIn: Boolean = false
+    val keepMeLoggedIn: Boolean = false,
+    /** The version of the terms and privacy policy the user agreed to ([com.obsidianscout.scouting.LegalService]). */
+    val acceptedTermsVersion: String? = null,
+    /** Needed to sign up, with any role, to a team that already has an admin. */
+    val adminApprovalCode: String? = null
 )
+
+@Serializable
+data class AcceptTermsRequest(val version: String)
+
+@Serializable
+data class TermsStatusResponse(val version: String, val accepted: Boolean)
 
 @Serializable
 data class LoginResponse(
@@ -66,13 +78,16 @@ data class PasskeyAuthFinishRequest(
 data class MeResponse(
     val user: UserSession,
     /** Feature flags that are on for the user's team ([com.obsidianscout.config.FeatureFlags]). */
-    val features: List<String> = emptyList()
+    val features: List<String> = emptyList(),
+    /** False while the user still has to accept the current terms and privacy policy. */
+    val termsAccepted: Boolean
 )
 
 @Serializable
 data class DashboardBootstrapResponse(
     val user: UserSession,
     val features: List<String> = emptyList(),
+    val termsAccepted: Boolean,
     val settings: ApiSettingsPayload,
     val summary: SummaryResponse,
     val banners: List<BannerDto> = emptyList(),
@@ -893,9 +908,14 @@ data class ChatMessageDto(
     val reactions: Map<String, List<String>>, // maps reaction emoji to list of usernames who reacted
     val profilePicture: String? = null,
     val isEdited: Boolean = false,
+    /** Only ever true for admins; nobody else gets hidden messages. */
+    val isHidden: Boolean = false,
     val updatedAt: String? = null,
     val program: String = "FRC"
 )
+
+@Serializable
+data class HideChatMessageRequest(val hidden: Boolean)
 
 @Serializable
 data class SendMessageRequest(

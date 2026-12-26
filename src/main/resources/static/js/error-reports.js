@@ -453,7 +453,7 @@
     }
 
     async function deleteSingleError(id) {
-        if (!confirm("Are you sure you want to delete this error report? This cannot be undone.")) {
+        if (!await window.Obsidianscout.confirmDialog("Are you sure you want to delete this error report? This cannot be undone.", { danger: true })) {
             return;
         }
 
@@ -507,7 +507,7 @@
         const group = currentGroups.find(g => g.groupKey === groupKey);
         if (!group || !group.occurrences || group.occurrences.length === 0) return;
 
-        if (!confirm(`Are you sure you want to delete all ${group.occurrences.length} error report(s) in this group? This cannot be undone.`)) {
+        if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to delete all ${group.occurrences.length} error report(s) in this group? This cannot be undone.`, { danger: true })) {
             return;
         }
 

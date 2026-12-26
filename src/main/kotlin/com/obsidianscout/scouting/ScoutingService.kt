@@ -52,6 +52,8 @@ data class ScoutingEntryRecord(
     val submittedByUserId: String? = null
 )
 
+private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.scouting.ScoutingService")
+
 object ScoutingService {
 
     fun computeCompleteness(config: ScoutingConfig, data: JsonObject): Float {
@@ -299,7 +301,10 @@ object ScoutingService {
                     targetTeamNumber = meta.targetTeamNumber,
                     userId = session.userId
                 )
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                // The entry itself is saved; only the assignment still looks open.
+                consoleLog.warn("[Scouting] Saved a match entry but could not complete its assignment (event ${meta.eventKey} match ${meta.matchKey} team ${meta.targetTeamNumber})", e)
+            }
         }
 
         if (duplicate != null) {

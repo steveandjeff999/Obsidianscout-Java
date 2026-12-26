@@ -67,6 +67,7 @@ fun Application.configureRoutes() {
             eventInfoRoutes()
             contactRoutes()
             widgetRoutes()
+            calendarRoutes()
             publicDataRoutes()
             slackRoutes()
             securityRoutes()

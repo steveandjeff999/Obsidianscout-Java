@@ -199,11 +199,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     async function confirmDeleteGroup(group) {
         if (knownGroups.length <= 1) {
-            alert(Obsidianscout.t("chat.cannot_delete_last", "Cannot delete the only remaining channel. At least one channel must exist."));
+            await window.Obsidianscout.alertDialog(Obsidianscout.t("chat.cannot_delete_last", "Cannot delete the only remaining channel. At least one channel must exist."));
             return;
         }
         const confirmMsg = Obsidianscout.t("chat.delete_channel_confirm", "Are you sure you want to delete the channel '#{group}'? All messages in this channel will be permanently deleted.").replace("{group}", group);
-        if (!confirm(confirmMsg)) return;
+        if (!await window.Obsidianscout.confirmDialog(confirmMsg, { danger: true })) return;
 
         try {
             await Obsidianscout.request(`/api/chat/groups/${encodeURIComponent(group)}`, {
@@ -220,13 +220,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         } catch (e) {
             console.error("Failed to delete channel:", e);
-            alert(Obsidianscout.t("chat.error_delete_channel", "Failed to delete channel."));
+            await window.Obsidianscout.alertDialog(Obsidianscout.t("chat.error_delete_channel", "Failed to delete channel."));
         }
     }
 
     async function confirmClearGroup(group) {
         const confirmMsg = Obsidianscout.t("chat.clear_messages_confirm", "Are you sure you want to clear all messages in '#{group}'? This action cannot be undone.").replace("{group}", group);
-        if (!confirm(confirmMsg)) return;
+        if (!await window.Obsidianscout.confirmDialog(confirmMsg, { danger: true })) return;
 
         try {
             await Obsidianscout.request(`/api/chat/groups/${encodeURIComponent(group)}/clear`, {
@@ -242,7 +242,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             Obsidianscout.showToast(Obsidianscout.t("chat.messages_cleared", "Channel messages cleared."), "success");
         } catch (e) {
             console.error("Failed to clear channel messages:", e);
-            alert(Obsidianscout.t("chat.error_clear_channel", "Failed to clear channel messages."));
+            await window.Obsidianscout.alertDialog(Obsidianscout.t("chat.error_clear_channel", "Failed to clear channel messages."));
         }
     }
 
@@ -418,7 +418,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 await loadGroups();
             } catch (e) {
                 console.error("Failed to save channel permissions", e);
-                alert(Obsidianscout.t("chat.error_save_permissions", "Failed to save permissions."));
+                await window.Obsidianscout.alertDialog(Obsidianscout.t("chat.error_save_permissions", "Failed to save permissions."));
             } finally {
                 Obsidianscout.setButtonLoading(btnSaveChannelSettings, false);
             }
@@ -570,8 +570,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 meta.appendChild(editedLabel);
             }
 
-            // Message actions button (for author or admin)
-            if (isMe || isAdmin) {
+            if (msg.isHidden) {
+                bubble.classList.add("is-hidden");
+                meta.appendChild(textElement("span", Obsidianscout.t("chat.hidden", "(only admins can see this)"), "message-edited"));
+            }
+
+            // Message actions button: edit and delete for the author or an admin, report for everyone else
+            {
                 const actionsWrapper = document.createElement("div");
                 actionsWrapper.className = "message-actions-wrapper";
 
@@ -675,6 +680,37 @@ document.addEventListener("DOMContentLoaded", async () => {
             dropdown.appendChild(delBtn);
         }
 
+        if (isAdmin && !(isMe && msg.isHidden)) {
+            const hideBtn = document.createElement("button");
+            hideBtn.className = "message-action-item";
+            hideBtn.dataset.action = "hide-message";
+            hideBtn.textContent = msg.isHidden ? Obsidianscout.t("chat.unhide", "Show to everyone") : Obsidianscout.t("chat.hide", "Hide from non-admins");
+            hideBtn.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                dropdown.remove();
+                try {
+                    await Obsidianscout.request(`/api/chat/messages/${msg.id}/hidden`, { method: "PUT", json: { hidden: !msg.isHidden } });
+                    await loadMessages();
+                } catch (err) {
+                    Obsidianscout.showToast(err.message, "error");
+                }
+            });
+            dropdown.appendChild(hideBtn);
+        }
+
+        if (!isMe) {
+            const reportBtn = document.createElement("button");
+            reportBtn.className = "message-action-item";
+            reportBtn.dataset.action = "report-message";
+            reportBtn.textContent = Obsidianscout.t("chat.report", "Report");
+            reportBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                dropdown.remove();
+                openReportDialog(msg);
+            });
+            dropdown.appendChild(reportBtn);
+        }
+
         wrapper.appendChild(dropdown);
 
         const closeDropdownHandler = (evt) => {
@@ -686,6 +722,208 @@ document.addEventListener("DOMContentLoaded", async () => {
         setTimeout(() => {
             document.addEventListener("click", closeDropdownHandler);
         }, 10);
+    }
+
+    const reportReasons = [
+        ["harassment", "Bullying or harassment"],
+        ["inappropriate", "Inappropriate content"],
+        ["safety", "Someone may be unsafe"],
+        ["spam", "Spam"],
+        ["other", "Something else"]
+    ];
+
+    function reasonLabel(reason) {
+        const known = reportReasons.find(([id]) => id === reason);
+        return Obsidianscout.t(`chat.report_reason_${reason}`, known ? known[1] : reason);
+    }
+
+    function textElement(tag, text, className = "") {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        if (className) el.className = className;
+        return el;
+    }
+
+    /** An empty in-page dialog with a title; removed from the page when it closes. */
+    function newDialog(id, titleText) {
+        const dialog = document.createElement("dialog");
+        dialog.id = id;
+        dialog.className = "app-dialog";
+        const title = textElement("h2", titleText, "app-dialog-title");
+        title.id = `${id}-title`;
+        dialog.setAttribute("aria-labelledby", title.id);
+        dialog.append(title);
+        dialog.addEventListener("close", () => dialog.remove());
+        return dialog;
+    }
+
+    function dialogButton(text, className, onClick) {
+        const button = textElement("button", text, className);
+        button.type = "button";
+        button.addEventListener("click", onClick);
+        return button;
+    }
+
+    function openReportDialog(msg) {
+        const dialog = newDialog("report-message-dialog", Obsidianscout.t("chat.report_title", "Report this message"));
+        const form = document.createElement("form");
+        form.method = "dialog";
+        form.append(textElement("p", Obsidianscout.t("chat.report_intro", "Your team's admins and the people who run this site will see the message, your name and your reason. If someone is in danger, call emergency services and tell a trusted adult now."), "app-dialog-message"));
+
+        const reasonField = textElement("label", Obsidianscout.t("chat.report_reason", "Reason"), "report-field");
+        const reason = document.createElement("select");
+        reason.id = "report-reason";
+        reportReasons.forEach(([id]) => reason.append(new Option(reasonLabel(id), id)));
+        reasonField.append(reason);
+        const detailsField = textElement("label", Obsidianscout.t("chat.report_details", "Details (optional)"), "report-field");
+        const details = document.createElement("textarea");
+        details.id = "report-details";
+        details.rows = 3;
+        details.maxLength = 1000;
+        detailsField.append(details);
+
+        const actions = document.createElement("div");
+        actions.className = "app-dialog-actions";
+        const send = textElement("button", Obsidianscout.t("chat.report_send", "Send report"), "btn");
+        send.type = "submit";
+        send.id = "report-send";
+        actions.append(dialogButton(Obsidianscout.t("chat.cancel", "Cancel"), "btn secondary", () => dialog.close()), send);
+        form.append(reasonField, detailsField, actions);
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            Obsidianscout.setButtonLoading(send, true);
+            try {
+                await Obsidianscout.request(`/api/chat/messages/${msg.id}/report`, {
+                    method: "POST",
+                    json: { reason: reason.value, details: details.value }
+                });
+                dialog.close();
+                Obsidianscout.showToast(Obsidianscout.t("chat.report_sent", "Report sent. Thank you."), "success");
+            } catch (err) {
+                Obsidianscout.showToast(err.message || Obsidianscout.t("chat.report_failed", "The report wasn't sent. Try again."), "error");
+                Obsidianscout.setButtonLoading(send, false);
+            }
+        });
+        dialog.append(form);
+        document.body.append(dialog);
+        dialog.showModal();
+    }
+
+    async function openReportsDialog() {
+        document.getElementById("chat-reports-dialog")?.remove();
+        const dialog = newDialog("chat-reports-dialog", Obsidianscout.t("chat.reports", "Reported messages"));
+        const list = document.createElement("div");
+        const actions = document.createElement("div");
+        actions.className = "app-dialog-actions";
+        actions.append(dialogButton(Obsidianscout.t("chat.reports_close", "Close"), "btn secondary", () => dialog.close()));
+        dialog.append(list, actions);
+        document.body.append(dialog);
+        dialog.showModal();
+        await renderReports(list);
+    }
+
+    async function renderReports(list) {
+        let reports;
+        try {
+            reports = await Obsidianscout.request("/api/chat/reports", { noCache: true });
+        } catch (err) {
+            list.replaceChildren(textElement("p", err.message || Obsidianscout.t("chat.reports_failed", "Reports couldn't be loaded."), "app-dialog-message"));
+            return;
+        }
+        updateReportButtons(reports.length);
+        if (reports.length === 0) {
+            list.replaceChildren(textElement("p", Obsidianscout.t("chat.reports_empty", "No reports to review."), "app-dialog-message"));
+            return;
+        }
+        list.replaceChildren(...reports.map((report) => {
+            const card = document.createElement("article");
+            card.className = "chat-report";
+            card.dataset.reportId = report.id;
+            const resolve = async (button, change = {}) => {
+                Obsidianscout.setButtonLoading(button, true);
+                try {
+                    await Obsidianscout.request(`/api/chat/reports/${report.id}/resolve`, { method: "POST", json: change });
+                    await renderReports(list);
+                } catch (err) {
+                    Obsidianscout.showToast(err.message, "error");
+                    Obsidianscout.setButtonLoading(button, false);
+                }
+            };
+            const actions = document.createElement("div");
+            actions.className = "app-dialog-actions";
+            const dismiss = dialogButton(Obsidianscout.t("chat.reports_dismiss", "Close report"), "btn secondary", () => resolve(dismiss));
+            actions.append(dismiss);
+            if (report.messageExists) {
+                actions.append(dialogButton(Obsidianscout.t("chat.edit_message", "Edit Message"), "btn secondary", () => {
+                    if (!card.querySelector("form")) actions.before(reportEditForm(report, resolve));
+                    card.querySelector("textarea").focus();
+                }));
+                if (!report.messageHidden) {
+                    const hide = dialogButton(Obsidianscout.t("chat.hide", "Hide from non-admins"), "btn secondary", () => resolve(hide, { hideMessage: true }));
+                    actions.append(hide);
+                }
+                const remove = dialogButton(Obsidianscout.t("chat.reports_delete", "Delete message"), "btn danger", () => resolve(remove, { deleteMessage: true }));
+                actions.append(remove);
+            }
+            card.append(
+                textElement("strong", `${report.reportedUsername} · ${reasonLabel(report.reason)}`),
+                textElement("blockquote", report.messageContent),
+                textElement("p", `${report.program} ${report.teamNumber} · #${report.groupName} · ${new Date(report.messageSentAt).toLocaleString()}`),
+                textElement("p", `${Obsidianscout.t("chat.reports_by", "Reported by")} ${report.reporterUsername} · ${new Date(report.createdAt).toLocaleString()}`)
+            );
+            if (report.details) card.append(textElement("p", report.details));
+            if (report.messageExists && report.currentContent !== report.messageContent) {
+                card.append(textElement("p", Obsidianscout.t("chat.reports_now", "Edited since the report. It now says:")), textElement("blockquote", report.currentContent));
+            }
+            if (report.messageHidden) card.append(textElement("p", Obsidianscout.t("chat.reports_hidden", "This message is already hidden from non-admins.")));
+            if (!report.messageExists) card.append(textElement("p", Obsidianscout.t("chat.reports_gone", "This message was already deleted.")));
+            card.append(actions);
+            return card;
+        }));
+    }
+
+    function reportEditForm(report, resolve) {
+        const form = document.createElement("form");
+        const field = textElement("label", Obsidianscout.t("chat.edit_message", "Edit Message"), "report-field");
+        const text = document.createElement("textarea");
+        text.rows = 3;
+        text.required = true;
+        text.value = report.currentContent;
+        field.append(text);
+        const actions = document.createElement("div");
+        actions.className = "app-dialog-actions";
+        const save = textElement("button", Obsidianscout.t("chat.reports_save", "Save and close report"), "btn");
+        save.type = "submit";
+        actions.append(dialogButton(Obsidianscout.t("chat.cancel", "Cancel"), "btn secondary", () => form.remove()), save);
+        form.append(field, actions);
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            if (text.value.trim()) resolve(save, { newContent: text.value });
+        });
+        return form;
+    }
+
+    function updateReportButtons(count) {
+        document.querySelectorAll(".btn-chat-reports").forEach((button) => {
+            button.textContent = Obsidianscout.t("chat.reports", "Reported messages") + (count > 0 ? ` (${count})` : "");
+        });
+    }
+
+    async function initReports() {
+        if (!Obsidianscout.isAdmin(me.role)) return;
+        document.querySelectorAll(".btn-chat-reports").forEach((button) => {
+            button.hidden = false;
+            button.addEventListener("click", openReportsDialog);
+        });
+        if (urlParams.get("reports") === "1") {
+            openReportsDialog();
+            return;
+        }
+        try {
+            updateReportButtons((await Obsidianscout.request("/api/chat/reports")).length);
+        } catch (err) {
+            console.warn("Failed to load chat reports", err);
+        }
     }
 
     function startEditMessage(msgId, currentContent, bubble) {
@@ -778,7 +1016,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     async function confirmDeleteMessage(msgId) {
         const confirmMsg = Obsidianscout.t("chat.delete_confirm", "Are you sure you want to delete this message? This cannot be undone.");
-        if (!confirm(confirmMsg)) {
+        if (!await window.Obsidianscout.confirmDialog(confirmMsg, { danger: true })) {
             return;
         }
         try {
@@ -1021,11 +1259,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Create custom group
     btnCreateGroup.addEventListener("click", async () => {
         const promptText = Obsidianscout.t("chat.create_group_prompt", "Enter new group name (e.g. strategy, scouting):");
-        const name = prompt(promptText);
+        const name = await window.Obsidianscout.promptDialog(promptText);
         if (!name) return;
         const sanitized = name.toLowerCase().replace(/[^a-z0-9_-]/g, "").trim();
         if (!sanitized) {
-            alert(Obsidianscout.t("chat.create_group_invalid", "Invalid group name!"));
+            await window.Obsidianscout.alertDialog(Obsidianscout.t("chat.create_group_invalid", "Invalid group name!"));
             return;
         }
         try {
@@ -1074,6 +1312,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     // Initialize
+    initReports();
     const isEnabled = await checkChatSettings();
     if (isEnabled) {
         await Promise.all([

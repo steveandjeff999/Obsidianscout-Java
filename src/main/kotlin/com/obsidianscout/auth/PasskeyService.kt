@@ -121,7 +121,9 @@ object PasskeyService {
             transaction {
                 PasskeyChallenges.deleteWhere { expiresAt less Instant.now() }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            org.slf4j.LoggerFactory.getLogger("com.obsidianscout.auth.PasskeyService").warn("[Passkey] Could not remove expired challenges", e)
+        }
     }
 
     /**

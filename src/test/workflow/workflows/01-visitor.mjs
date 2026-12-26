@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const PUBLIC_PAGES = ['/', '/docs', '/public-data', '/contact', '/login'];
+const PUBLIC_PAGES = ['/', '/docs', '/public-data', '/contact', '/terms', '/privacy', '/login'];
 
 export default function visitorWorkflows(world, step) {
   step('visitor: public pages open without an account', async () => {

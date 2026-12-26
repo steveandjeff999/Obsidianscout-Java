@@ -37,6 +37,23 @@ class PasswordAndAvatarValidationTest {
     }
 
     @Test
+    fun profilePicturesLoseTheirMetadata() {
+        val image = java.io.ByteArrayOutputStream().also {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", it)
+        }.toByteArray()
+        val payload = "Exif\u0000\u0000GPS-SECRET".toByteArray(Charsets.US_ASCII)
+        val exif = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, (payload.size + 2).toByte()) + payload
+        val tagged = image.copyOfRange(0, 2) + exif + image.copyOfRange(2, image.size)
+
+        val cleaned = AuthService.withoutMetadata("data:image/jpeg;base64," + Base64.getEncoder().encodeToString(tagged))
+
+        val bytes = AuthService.decodeProfilePicture(cleaned)!!.second
+        assertTrue(!String(bytes, Charsets.ISO_8859_1).contains("GPS-SECRET"))
+        assertNotNull(javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)))
+        assertFailsWith<ApiException> { AuthService.withoutMetadata("data:image/png;base64,AAAA") }
+    }
+
+    @Test
     fun passwordsLongerThanBcryptAllowsAreRejectedNotCrashed() = runBlocking<Unit> {
         val tooLong = "a".repeat(AuthService.MAX_PASSWORD_BYTES + 1)
         val ex = assertFailsWith<ApiException> {

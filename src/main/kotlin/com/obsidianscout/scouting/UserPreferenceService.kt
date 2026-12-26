@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.serializer
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -33,6 +34,11 @@ object UserPreferenceService {
             UserPreferences.selectAll().where { (UserPreferences.userId eq uuid) and (UserPreferences.prefKey eq key) }
                 .firstOrNull()?.get(UserPreferences.valueJson)
         }
+    }
+
+    fun remove(userId: String, key: String) {
+        val uuid = UUID.fromString(userId)
+        transaction { UserPreferences.deleteWhere { (UserPreferences.userId eq uuid) and (UserPreferences.prefKey eq key) } }
     }
 
     fun set(userId: String, key: String, valueJson: String) {

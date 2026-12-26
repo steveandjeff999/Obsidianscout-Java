@@ -22,6 +22,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.io.File
 import java.util.UUID
 import kotlin.test.AfterTest
+import com.obsidianscout.scouting.LegalService
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,7 +43,7 @@ class ExternalAiServiceTest {
         ClusterSecretService.forgetDataEncryptionKey()
         Database.connect("jdbc:sqlite:${testDbFile.absolutePath}", driver = "org.sqlite.JDBC")
         transaction {
-            SchemaUtils.create(Users, AppSettings, ClusterSecrets, UserExternalAiConfigs)
+            SchemaUtils.create(Users, AppSettings, ClusterSecrets, UserExternalAiConfigs, com.obsidianscout.db.UserPreferences)
         }
     }
 
@@ -76,6 +77,7 @@ class ExternalAiServiceTest {
         val initial = ExternalAiService.getConfig(userA)
         assertFalse(initial.configured)
 
+        LegalService.setConfirmedAdult(userA.toString(), true)
         val secretKey = "sk-test-secret-1234567890abcd"
         val saved = ExternalAiService.saveConfig(
             userId = userA,
@@ -125,12 +127,41 @@ class ExternalAiServiceTest {
     }
 
     @Test
+    fun aKeyNeedsTheUserToConfirmTheyAreAnAdult() {
+        val user = createUser("ext_user_minor")
+        val request = ExternalAiConfigUpdateRequest(provider = "openai", model = "gpt-4o-mini", apiKey = "sk-test-secret-1234")
+
+        assertEquals(LegalService.ADULT_REQUIRED, assertFailsWith<IllegalArgumentException> {
+            ExternalAiService.saveConfig(user, request, resolveDns = false)
+        }.message)
+        assertEquals(LegalService.ADULT_REQUIRED, ExternalAiService.testConfig(user, ExternalAiTestRequest(apiKey = "sk-test-secret-1234")).error)
+        assertFailsWith<IllegalArgumentException> {
+            ExternalAiService.updateTeamAgentSettings(user.toString(), 254, "FRC", TeamAgentSettingsUpdateRequest(apiKey = "team-secret-key"))
+        }
+
+        LegalService.setConfirmedAdult(user.toString(), true)
+        assertTrue(ExternalAiService.saveConfig(user, request, resolveDns = false).adultConfirmed)
+        assertEquals("sk-test-secret-1234", ExternalAiService.loadResolvedConfigWithTeamFallback(user, 254, "FRC").apiKey)
+
+        // Taking it back stops a key that is already saved.
+        LegalService.setConfirmedAdult(user.toString(), false)
+        for (notATime in listOf("false", "true", "\"\"")) {
+            com.obsidianscout.scouting.UserPreferenceService.set(user.toString(), "external_ai_adult", notATime)
+            assertFalse(LegalService.isConfirmedAdult(user.toString()), notATime)
+        }
+        assertEquals(LegalService.ADULT_REQUIRED, assertFailsWith<IllegalStateException> {
+            ExternalAiService.loadResolvedConfigWithTeamFallback(user, 254, "FRC")
+        }.message)
+    }
+
+    @Test
     fun testValidationRejectsBadProviderModelAndSsrfUrls() {
         transaction {
             UserExternalAiConfigs.deleteAll()
             Users.deleteAll()
         }
         val user = createUser("ext_user_val")
+        LegalService.setConfirmedAdult(user.toString(), true)
 
         assertFailsWith<IllegalArgumentException> {
             ExternalAiService.saveConfig(

@@ -83,7 +83,7 @@ function primeBootstrapCaches(data) {
     if (!data || !data.user || !window.Obsidianscout) return;
     const prime = Obsidianscout.primeHttpCache;
     if (typeof prime === "function") {
-        prime("/api/auth/me", { user: data.user, features: data.features || [] });
+        prime("/api/auth/me", { user: data.user, features: data.features || [], termsAccepted: data.termsAccepted });
         if (data.settings) {
             prime("/api/settings", { settings: data.settings });
         }

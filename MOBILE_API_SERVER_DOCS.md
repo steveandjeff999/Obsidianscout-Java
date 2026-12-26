@@ -75,9 +75,11 @@ Tokens are signed using `HS256` (HMAC with SHA-256) using the server's session s
       "password": "securepassword",
       "confirm_password": "securepassword",
       "team_number": 862,
-      "email": "scouter1@example.com"
+      "email": "scouter1@example.com",
+      "approval_code": "ABCD-EFGH-JKMN"
     }
     ```
+*   `approval_code` is needed when the team already has an admin. An admin creates it for the Scout role on the Users page. Without a valid code the response is `400` with `error_code` `ADMIN_APPROVAL_NEEDED`.
 
 ### Verify Token
 *   **Route**: `GET /api/mobile/auth/verify`

@@ -583,8 +583,14 @@ export async function syncOfflineCache(clearOldOthers = false, force = false) {
     if (!loggedIn) return;
 
     try {
-        const settingsResponse = await request("/api/settings", { timeoutMs: 5000 }).catch(() => null);
-        const user = await getMe().catch(() => null);
+        const settingsResponse = await request("/api/settings", { timeoutMs: 5000 }).catch((e) => {
+            console.warn("[Offline Cache] Couldn't load settings, so offline data wasn't refreshed:", e);
+            return null;
+        });
+        const user = await getMe().catch((e) => {
+            console.warn("[Offline Cache] Couldn't load the account, so scouting data may not be cached:", e);
+            return null;
+        });
         if (!settingsResponse || !settingsResponse.settings) {
             return;
         }

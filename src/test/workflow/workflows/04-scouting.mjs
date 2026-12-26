@@ -61,7 +61,12 @@ export default function scoutingWorkflows(world, step) {
 
     const mistaken = assignments.find((item) => item.assignedUserId === world.accounts.custom.userId);
     await admin.click('#tab-btn-list');
-    admin.nextDialog(/./);
+    // Undo brings it back without the server hearing of it; without Undo it goes a few seconds later.
+    const row = admin.$(`.btn-delete[data-id="${mistaken.id}"]`);
+    await row.first().click();
+    await admin.click('.undo-toast-button');
+    await row.first().waitFor();
+    assert.equal((await admin.ok('GET', `/api/assignments?eventKey=${world.event.key}`)).assignments.length, 4);
     await admin.during('DELETE', `/api/assignments/${mistaken.id}`, () => admin.click(`.btn-delete[data-id="${mistaken.id}"]`));
     await admin.settle();
   });
@@ -74,6 +79,31 @@ export default function scoutingWorkflows(world, step) {
     await scout.click('#tab-btn-all');
     assert.match(await scout.$('#assignments-grid').innerText(), new RegExp(String(world.red[0])));
     assert.deepEqual((await world.actor('custom').ok('GET', `/api/assignments/my?eventKey=${world.event.key}`)).assignments, []);
+  });
+
+  step('scout: gets a calendar link that works without signing in, until it is turned off', async () => {
+    const scout = world.actor('scout');
+    await scout.open('/my-assignments');
+    await scout.click('#calendar-btn');
+    const response = await scout.during('POST', '/api/calendar/links', () => scout.click('[data-calendar=copy]'));
+    const { path: link } = await response.json();
+    assert.ok((await scout.$('.calendar-dialog input').inputValue()).endsWith(link));
+    const calendar = async () => {
+      const visitor = await world.visitor('calendar');
+      const reply = await visitor.context.request.get(link);
+      const text = await reply.text();
+      await world.closeActor('calendar');
+      return { status: reply.status(), type: reply.headers()['content-type'], text };
+    };
+    const feed = await calendar();
+    assert.equal(feed.status, 200);
+    assert.match(feed.type, /^text\/calendar/);
+    assert.match(feed.text, /^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/);
+    assert.match(feed.text.replace(/\r\n /g, ''), new RegExp(`team ${world.red[0]}`));
+    scout.nextDialog(/./);
+    await scout.during('DELETE', '/api/calendar/links', () => scout.click('[data-calendar=off]'));
+    assert.equal((await calendar()).status, 404);
+    await scout.settle();
   });
 
   step('every account type: scouts a robot in the first match', async () => {

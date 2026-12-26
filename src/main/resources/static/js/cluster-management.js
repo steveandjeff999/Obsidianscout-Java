@@ -117,8 +117,8 @@
     }
 
     async function decideDbJoin(ip, decision) {
-        if (decision === "accept" && !confirm(`Accept ${ip} into the secure database cluster?\n\nIt gets the cluster's certificate authority and can then read and write all data. Only accept a server you set up yourself.`)) return;
-        if (decision === "reject" && !confirm(`Reject ${ip}? It will stop trying and won't start its database.`)) return;
+        if (decision === "accept" && !await window.Obsidianscout.confirmDialog(`Accept ${ip} into the secure database cluster?\n\nIt gets the cluster's certificate authority and can then read and write all data. Only accept a server you set up yourself.`)) return;
+        if (decision === "reject" && !await window.Obsidianscout.confirmDialog(`Reject ${ip}? It will stop trying and won't start its database.`, { danger: true })) return;
         try {
             const res = await apiRequest(`/api/admin/cluster/db-security/join-requests/${encodeURIComponent(ip)}/${decision}`, { method: "POST" });
             showToastMsg(res.message, res.success ? "success" : "error");
@@ -159,12 +159,12 @@
         loadDbJoinRequests();
         // A new server waits on this page, so keep the list fresh while it is open.
         setInterval(() => { if (!document.hidden) loadDbJoinRequests(); }, 15_000);
-        document.getElementById("btn-db-security-enable")?.addEventListener("click", () => {
-            if (!confirm("Switch EVERY server to secure database mode?\n\nA new certificate authority and app password are generated and saved on each server, then all servers restart at once. The site is down for a minute or two.\n\nYou can undo this with Roll Back.")) return;
+        document.getElementById("btn-db-security-enable")?.addEventListener("click", async () => {
+            if (!await window.Obsidianscout.confirmDialog("Switch EVERY server to secure database mode?\n\nA new certificate authority and app password are generated and saved on each server, then all servers restart at once. The site is down for a minute or two.\n\nYou can undo this with Roll Back.")) return;
             runDbSecurityAction("/api/admin/cluster/db-security/enable", "Preparing certificates on every server...");
         });
-        document.getElementById("btn-db-security-rollback")?.addEventListener("click", () => {
-            if (!confirm("Roll EVERY server back to insecure database mode?\n\nEach server gets back the database login it had before and all servers restart at once. The site is down for a minute or two.")) return;
+        document.getElementById("btn-db-security-rollback")?.addEventListener("click", async () => {
+            if (!await window.Obsidianscout.confirmDialog("Roll EVERY server back to insecure database mode?\n\nEach server gets back the database login it had before and all servers restart at once. The site is down for a minute or two.", { danger: true })) return;
             runDbSecurityAction("/api/admin/cluster/db-security/rollback", "Rolling back every server...");
         });
     }
@@ -571,7 +571,7 @@
         });
 
         btnStressStart?.addEventListener("click", async () => {
-            if (!confirm("Start simulated server overload test for up to 60 seconds? This safely spikes local CPU and heap to verify traffic forwarding to peers.")) {
+            if (!await window.Obsidianscout.confirmDialog("Start simulated server overload test for up to 60 seconds? This safely spikes local CPU and heap to verify traffic forwarding to peers.")) {
                 return;
             }
             try {
@@ -721,7 +721,7 @@
             const confirmMsg = window.Obsidianscout && typeof Obsidianscout.t === "function"
                 ? Obsidianscout.t("cluster.confirm_regen_keys", "Are you sure you want to regenerate all cluster keys (Session Secret & VAPID keys)?\n\nRotating session keys will require active users across all nodes to sign in again.")
                 : "Are you sure you want to regenerate all cluster keys (Session Secret & VAPID keys)?\n\nRotating session keys will require active users across all nodes to sign in again.";
-            if (!confirm(confirmMsg)) {
+            if (!await window.Obsidianscout.confirmDialog(confirmMsg, { danger: true })) {
                 return;
             }
             Obsidianscout.setButtonLoading(btnClusterKeys, true, "Regenerating...");
@@ -1503,7 +1503,7 @@
             purgeBtn.className = "btn secondary cm-btn-sm cm-btn-warn";
             purgeBtn.textContent = "Purge Storage";
             purgeBtn.addEventListener("click", async () => {
-                if (confirm(`Purge local fallback SQLite database on node ${node.nodeIp} to reclaim storage space?`)) {
+                if (await window.Obsidianscout.confirmDialog(`Purge local fallback SQLite database on node ${node.nodeIp} to reclaim storage space?`, { danger: true })) {
                     await purgeQuorumFallbackOnNode(node.nodeIp, purgeBtn);
                 }
             });
@@ -1997,7 +1997,7 @@
                 btnDelete.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">delete</span>';
                 btnDelete.title = "Delete Snapshot";
                 btnDelete.addEventListener("click", async () => {
-                    if (confirm(`Delete snapshot file "${s.fileName}"?`)) {
+                    if (await window.Obsidianscout.confirmDialog(`Delete snapshot file "${s.fileName}"?`, { danger: true })) {
                         try {
                             await apiRequest(`/api/admin/snapshots/${encodeURIComponent(s.fileName)}`, {
                                 method: "DELETE"
@@ -2384,13 +2384,13 @@
                 closeRestoreModal();
                 if (report) {
                     showToastMsg(`Database restored successfully! ${report.totalRowsRestored} records restored.`, "success");
-                    alert(`Database restoration complete!\n\nSource: ${report.sourceFile}\nDuration: ${report.durationMs}ms\nTotal Records Restored: ${report.totalRowsRestored}\nSeed Superadmin Preserved: ${report.superadminPreserved ? 'Yes' : 'No'}\n\nThe page will now refresh.`);
+                    await window.Obsidianscout.alertDialog(`Database restoration complete!\n\nSource: ${report.sourceFile}\nDuration: ${report.durationMs}ms\nTotal Records Restored: ${report.totalRowsRestored}\nSeed Superadmin Preserved: ${report.superadminPreserved ? 'Yes' : 'No'}\n\nThe page will now refresh.`);
                     window.location.reload();
                 }
             } catch (err) {
                 console.error("Restoration failed:", err);
                 showToastMsg("Database restoration failed: " + err.message, "error");
-                alert("Database restoration failed: " + err.message);
+                await window.Obsidianscout.alertDialog("Database restoration failed: " + err.message);
             } finally {
                 if (window.Obsidianscout && typeof Obsidianscout.setButtonLoading === "function") {
                     Obsidianscout.setButtonLoading(btnConfirmExecuteRestore, false);

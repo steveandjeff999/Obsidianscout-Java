@@ -479,7 +479,7 @@
                     const id = btn.dataset.id;
                     const p = (service.getProfiles ? service.getProfiles() : []).find(x => x.id === id);
                     if (!p) return;
-                    const newName = prompt('Enter new profile name:', p.name || 'Custom Layout');
+                    const newName = await window.Obsidianscout.promptDialog('Enter new profile name:', p.name || 'Custom Layout');
                     if (!newName || !newName.trim()) return;
                     p.name = newName.trim();
                     p.updatedAt = new Date().toISOString();
@@ -535,7 +535,7 @@
                     }
                     const p = profiles.find(x => x.id === id);
                     if (!p) return;
-                    if (!confirm(`Are you sure you want to delete profile "${p.name}"?`)) return;
+                    if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to delete profile "${p.name}"?`, { danger: true })) return;
                     await service.deleteProfile(p.id);
                     this.render(this.activeContainer, { config: this.activeConfig });
                     if (window.Obsidianscout && Obsidianscout.showToast) {
@@ -1820,7 +1820,7 @@
                         Obsidianscout.showToast('Profile imported successfully!', 'success');
                     }
                 } catch (err) {
-                    alert(`Import failed: ${err.message}`);
+                    await window.Obsidianscout.alertDialog(`Import failed: ${err.message}`);
                 }
             });
         }

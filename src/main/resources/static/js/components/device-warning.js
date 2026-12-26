@@ -80,13 +80,13 @@ export function deviceWarningHtml(pendingTotal) {
         </div>`;
 }
 
-function showTips() {
+async function showTips() {
     const tips = [
         t("device.tip_1", "Turn the screen brightness down and close other apps."),
         t("device.tip_2", "Turn on battery saver. Scouting works offline, so you can also turn off Wi-Fi between uploads."),
         t("device.tip_3", "Ask your lead for a charger or power bank before your next shift.")
     ];
-    window.alert(tips.map((x) => `- ${x}`).join("\n"));
+    await window.Obsidianscout.alertDialog(tips.map((x) => `- ${x}`).join("\n"));
 }
 
 async function read() {

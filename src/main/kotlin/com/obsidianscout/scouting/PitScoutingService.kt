@@ -51,6 +51,8 @@ data class PitScoutingEntryRecord(
     val submittedByUserId: String? = null
 )
 
+private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.scouting.PitScoutingService")
+
 object PitScoutingService {
 
     fun computeCompleteness(config: ScoutingConfig, data: JsonObject): Float {
@@ -278,7 +280,10 @@ object PitScoutingService {
                     targetTeamNumber = meta.targetTeamNumber,
                     userId = session.userId
                 )
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                // The entry itself is saved; only the assignment still looks open.
+                consoleLog.warn("[Scouting] Saved a pit entry but could not complete its assignment (event ${meta.eventKey} team ${meta.targetTeamNumber})", e)
+            }
         }
 
         if (duplicate != null) {

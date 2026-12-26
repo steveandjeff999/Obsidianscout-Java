@@ -289,7 +289,9 @@ export async function clearEntryStore() {
         tx.objectStore(ENTRY_STORE).clear();
         tx.objectStore(META_STORE).clear();
         await txDone(tx);
-    } catch (e) {}
+    } catch (e) {
+        console.warn("[EntryStore] Failed to clear saved entries from this device:", e);
+    }
 }
 
 // ── Answering requests ──────────────────────────────────────────────────────

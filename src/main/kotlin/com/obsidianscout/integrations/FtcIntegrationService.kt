@@ -562,7 +562,21 @@ object FtcIntegrationService {
             if (level == "DOUBLEELIM" || level == "PLAYOFF") (m?.get("series") as? JsonPrimitive)?.intOrNull else null
         }.maxOrNull() ?: 0
 
+        // How far the playoffs have got doesn't say how big the bracket is, so go by its alliances once they are known.
+        val sidesBySeries = combined.mapNotNull { (match, _) ->
+            val m = match.safeJsonObject ?: return@mapNotNull null
+            val level = (m["tournamentLevel"] as? JsonPrimitive)?.content?.uppercase()
+            if (level != "DOUBLEELIM" && level != "PLAYOFF") return@mapNotNull null
+            val series = (m["series"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            series to m.robotsBySide()
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.flatten() }
+        val alliances = com.obsidianscout.analytics.PlayoffSchedule.ftcBracketSize(sidesBySeries)
+
         val finalsBoundary = when {
+            alliances == 8 -> 14
+            alliances == 6 -> 10
+            alliances == 4 -> 6
+            alliances == 2 -> 1
             maxDoubleElimSeries > 12 -> 14  // 8 alliances (finals at 14+)
             maxDoubleElimSeries > 8  -> 10  // 6 alliances (finals at 10+)
             else -> 6                       // 4 alliances (finals at 6+)
@@ -592,16 +606,7 @@ object FtcIntegrationService {
             }
             val setNum = if (compLevel == "sf") series else 1
 
-            val red = mutableListOf<String>()
-            val blue = mutableListOf<String>()
-            (mObj["teams"] as? JsonArray).orEmpty().forEach { part ->
-                val pObj = part.safeJsonObject ?: return@forEach
-                val num = (pObj["teamNumber"] as? JsonPrimitive)?.intOrNull ?: return@forEach
-                val alliance = (pObj["alliance"] as? JsonPrimitive)?.contentOrNull
-                    ?: (pObj["station"] as? JsonPrimitive)?.contentOrNull
-                    ?: "Red"
-                if (alliance.startsWith("red", ignoreCase = true)) red.add("ftc$num") else blue.add("ftc$num")
-            }
+            val (red, blue) = mObj.robotsBySide().map { side -> side.map { "ftc$it" } }
 
             val matchKey = when (compLevel) {
                 "qm", "practice" -> "${eventKey}_${compLevel}$mappedMatchNum"
@@ -626,6 +631,19 @@ object FtcIntegrationService {
             byKey[matchKey] = byKey[matchKey]?.let { MatchCanonical.mergeRecords(it, record) } ?: record
         }
         return byKey.values.toList()
+    }
+
+    /** The team numbers on each side of an FTC match: [red, blue]. */
+    private fun JsonObject.robotsBySide(): List<List<Int>> {
+        val (red, blue) = (this["teams"] as? JsonArray).orEmpty().mapNotNull { part ->
+            val robot = part.safeJsonObject ?: return@mapNotNull null
+            val number = (robot["teamNumber"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            val alliance = (robot["alliance"] as? JsonPrimitive)?.contentOrNull
+                ?: (robot["station"] as? JsonPrimitive)?.contentOrNull
+                ?: "Red"
+            number to alliance.startsWith("red", ignoreCase = true)
+        }.partition { it.second }
+        return listOf(red.map { it.first }, blue.map { it.first })
     }
 
     /** Writes merged matches, resolving each against the stored row and skipping unchanged ones. Must run inside a transaction. */

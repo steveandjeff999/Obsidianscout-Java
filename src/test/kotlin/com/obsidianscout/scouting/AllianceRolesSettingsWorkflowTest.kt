@@ -263,7 +263,7 @@ class AllianceRolesSettingsWorkflowTest {
                     call.respond(cause.status, cause.body)
                 }
                 exception<ApiException> { call, cause ->
-                    call.respond(cause.status, ErrorResponse(cause.message))
+                    call.respond(cause.status, ErrorResponse(cause.message, cause.errorCode))
                 }
             }
             configureRoutes()
@@ -280,12 +280,15 @@ class AllianceRolesSettingsWorkflowTest {
                     it[role] = UserRole.SUPERADMIN.name
                 }
             }
+            val site = com.obsidianscout.auth.UserSession(sa.id, "superadmin", 9999, "FRC", UserRole.SUPERADMIN)
+            fun codeFor(team: Int, role: UserRole) = com.obsidianscout.auth.AdminApprovalService
+                .create(site, com.obsidianscout.auth.AdminApprovalCodeRequest(team, "FRC", role)).code
             AuthService.register("a_admin", teamA, "Password123!", "FRC", UserRole.ADMIN)
-            AuthService.register("a_analytics", teamA, "Password123!", "FRC", UserRole.ANALYTICS)
-            AuthService.register("a_scout", teamA, "Password123!", "FRC", UserRole.SCOUT)
+            AuthService.register("a_analytics", teamA, "Password123!", "FRC", UserRole.ANALYTICS, adminApprovalCode = codeFor(teamA, UserRole.ANALYTICS))
+            AuthService.register("a_scout", teamA, "Password123!", "FRC", UserRole.SCOUT, adminApprovalCode = codeFor(teamA, UserRole.SCOUT))
             AuthService.register("b_admin", teamB, "Password123!", "FRC", UserRole.ADMIN)
-            AuthService.register("b_analytics", teamB, "Password123!", "FRC", UserRole.ANALYTICS)
-            AuthService.register("b_scout", teamB, "Password123!", "FRC", UserRole.SCOUT)
+            AuthService.register("b_analytics", teamB, "Password123!", "FRC", UserRole.ANALYTICS, adminApprovalCode = codeFor(teamB, UserRole.ANALYTICS))
+            AuthService.register("b_scout", teamB, "Password123!", "FRC", UserRole.SCOUT, adminApprovalCode = codeFor(teamB, UserRole.SCOUT))
             AuthService.register("a_ftc_admin", teamA, "Password123!", "FTC", UserRole.ADMIN)
         }
 
@@ -607,6 +610,51 @@ class AllianceRolesSettingsWorkflowTest {
         assertEquals(200, aAdmin.put("/api/settings", """{"year":2026,"eventCode":"mndu","eventKey":"$eventKey","program":"FRC","registrationLocked":false,"selfRegisterRoles":["SCOUT"]}""").status)
         val regAdminDisallowed = aScout.req("POST", "/api/auth/register", """{"username":"sneakyadmin","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"ADMIN"}""")
         assertTrue(regAdminDisallowed.status in listOf(400, 403), "Disallowed selfRegisterRole ADMIN should be rejected, got ${regAdminDisallowed.status}")
+
+        // A browser can't sign up without agreeing to the terms in force; the app, which sends neither header, is asked later.
+        val joinCode = aAdmin.post("/api/admin/admin-approval-codes", """{"role":"SCOUT"}""").jsonObj()["code"]!!.jsonPrimitive.content
+        fun browserSignUp(terms: String?): Int = HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:$port/api/auth/register"))
+                .header("Content-Type", "application/json").header("Sec-Fetch-Site", "same-origin")
+                .POST(HttpRequest.BodyPublishers.ofString("""{"username":"webscout","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"SCOUT","adminApprovalCode":"$joinCode","acceptedTermsVersion":${terms?.let { "\"$it\"" }}}""")).build(),
+            HttpResponse.BodyHandlers.ofString()
+        ).statusCode()
+        assertEquals(400, browserSignUp(null))
+        assertEquals(400, browserSignUp("2020-01-01"))
+        assertEquals(200, browserSignUp(LegalService.CURRENT_VERSION))
+
+        // The sign-up forms add a contact link when a team already has an admin; other errors carry no code.
+        assertEquals(200, aAdmin.put("/api/settings", """{"year":2026,"eventCode":"mndu","eventKey":"$eventKey","program":"FRC","registrationLocked":false,"selfRegisterRoles":["SCOUT","ADMIN"]}""").status)
+        val secondAdmin = aAdmin.post("/api/auth/register", """{"username":"another","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"ADMIN"}""")
+        assertEquals(400, secondAdmin.status, secondAdmin.body)
+        assertEquals("ADMIN_APPROVAL_NEEDED", secondAdmin.jsonObj()["errorCode"]!!.jsonPrimitive.content)
+        assertTrue("contact us" in secondAdmin.body, secondAdmin.body)
+        val appScout = aAdmin.post("/api/mobile/auth/register", """{"username":"appscout","team_number":$teamA,"password":"Password123!"}""")
+        assertEquals(400, appScout.status, appScout.body)
+        assertTrue("ADMIN_APPROVAL_NEEDED" in appScout.body, appScout.body)
+        assertFalse("errorCode" in aAdmin.post("/api/auth/reactivate", """{"code":"nope"}""").body)
+
+        // Someone the age check blocked needs a superadmin's code, and can use it without an account.
+        assertEquals(403, aAdmin.post("/api/admin/reactivation-codes").status)
+        val ageCode = superAdmin.post("/api/admin/reactivation-codes")
+        assertEquals(200, ageCode.status, ageCode.body)
+        fun reactivate(): Int = HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:$port/api/auth/reactivate")).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""{"code":"${ageCode.jsonObj()["code"]!!.jsonPrimitive.content}"}""")).build(),
+            HttpResponse.BodyHandlers.ofString()
+        ).statusCode()
+        assertEquals(200, reactivate())
+        assertEquals(400, reactivate())
+
+        // An outside AI key needs the user to confirm they are 18 or older.
+        val aiKey = """{"provider":"openai","model":"gpt-4o-mini","apiKey":"sk-test-1234567890"}"""
+        val aiRefused = aAdmin.put("/api/local-ai/external", aiKey)
+        assertEquals(400, aiRefused.status)
+        assertTrue(aiRefused.body.contains("18 or older"), aiRefused.body)
+        assertEquals(400, aAdmin.put("/api/agent/team-settings", aiKey).status)
+        assertEquals(403, aAdmin.req("POST", "/api/local-ai/external/chat", """{"messages":[{"role":"user","content":"hi"}]}""").status)
+        assertEquals(200, aAdmin.put("/api/local-ai/external/adult", """{"confirmed":true}""").status)
+        assertEquals(200, aAdmin.put("/api/agent/team-settings", aiKey).status)
 
         // f) Analytics model settings: useStatboticsEpa, useTbaOpr, useMatch13xP, recencyBias
         assertEquals(200, aAdmin.put("/api/settings", """{"year":2026,"eventCode":"mndu","eventKey":"$eventKey","program":"FRC","useStatboticsEpa":true,"useTbaOpr":true,"useMatch13xP":true,"recencyBias":{"enabled":true,"mode":"lastN","windowSize":4,"minMatches":2}}""").status)

@@ -67,7 +67,9 @@ export function loadDraft(formId) {
 }
 
 function deleteStoredDraft(formId) {
-    return queueStore.deleteDraftRecord(formId).catch(() => {});
+    return queueStore.deleteDraftRecord(formId).catch((e) => {
+        console.warn("[FormDraft] Failed to delete draft for", formId, e);
+    });
 }
 
 /**
@@ -152,7 +154,9 @@ async function runRestore(draft, applyFn) {
 export async function offerDraftRestore(formId, applyFn) {
     try {
         await queueStore.queueReady();
-    } catch (e) { /* fall through with whatever is loaded */ }
+    } catch (e) {
+        console.warn("[FormDraft] Draft storage isn't ready; using what is loaded:", e);
+    }
     const draft = loadDraft(formId);
     if (!draft || !draft.data || !hasMeaningfulDraftData(draft.data)) {
         if (draft) deleteStoredDraft(formId);
@@ -317,7 +321,9 @@ export function startDraftAutosave(formId, formElement, getFormData, intervalMs 
             baseline = parts.answers;
             lastAnswers = parts.answers;
             lastSaved = null;
-        } catch (e) { /* ignore */ }
+        } catch (e) {
+            console.warn("[FormDraft] Couldn't read the form's starting point:", e);
+        }
     };
     rebaseline();
     rebaselineHooks.set(formId, { now: rebaseline, soon: () => setTimeout(rebaseline, CHANGE_DEBOUNCE_MS) });

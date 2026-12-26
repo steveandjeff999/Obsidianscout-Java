@@ -342,7 +342,7 @@
         if (!el) return;
         const allianceId = el.dataset.alliance;
         const teamNumber = parseInt(el.dataset.team);
-        if (!confirm(`Promote Team ${teamNumber} to alliance admin?`)) return;
+        if (!await window.Obsidianscout.confirmDialog(`Promote Team ${teamNumber} to alliance admin?`)) return;
         try {
             await request(`/api/alliances/${allianceId}/members/${teamNumber}/promote`, { method: 'POST' });
             showToast(`Team ${teamNumber} promoted to admin.`, 'success');
@@ -378,7 +378,7 @@
     async function handleDeleteAlliance(id) {
         const alliance = alliances.find(a => a.id === id);
         if (!alliance) return;
-        if (!confirm(`Delete alliance "${alliance.name}"? All memberships will be removed and data sharing will stop.`)) return;
+        if (!await window.Obsidianscout.confirmDialog(`Delete alliance "${alliance.name}"? All memberships will be removed and data sharing will stop.`, { danger: true })) return;
 
         try {
             await request(`/api/alliances/${id}`, { method: 'DELETE' });
@@ -395,7 +395,7 @@
         const msg = isSelf
             ? 'Leave this alliance? You will no longer see their scouting data.'
             : `Remove Team ${teamNumber} from this alliance?`;
-        if (!confirm(msg)) return;
+        if (!await window.Obsidianscout.confirmDialog(msg, { danger: true })) return;
 
         try {
             await request(`/api/alliances/${allianceId}/members/${teamNumber}`, { method: 'DELETE' });

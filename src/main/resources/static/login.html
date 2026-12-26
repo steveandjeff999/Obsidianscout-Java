@@ -83,7 +83,7 @@
                             <input id="reg-username" type="text" autocomplete="username" required />
                         </div>
                         <div class="field">
-                            <label for="reg-email" data-i18n="index.email">Email</label>
+                            <label for="reg-email" data-i18n="register.email_optional">Email (optional)</label>
                             <input id="reg-email" type="email" autocomplete="email" data-i18n-placeholder="config.placeholder_scoutexamplecom" placeholder="scout@example.com" />
                         </div>
                         <div class="field">
@@ -113,10 +113,43 @@
                                 <option value="ADMIN" data-i18n="index.admin">Admin</option>
                             </select>
                         </div>
+                        <div class="field" id="reg-admin-code-field">
+                            <label for="reg-admin-code" data-i18n="register.admin_code">Approval code</label>
+                            <input id="reg-admin-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" aria-describedby="reg-admin-code-note" />
+                            <p id="reg-admin-code-note" class="notice mt-6" style="font-size: 12.5px;" data-i18n="register.admin_code_note">Needed if the team already has an admin. They can create one on the Users page.</p>
+                        </div>
                         <div class="field checkbox-field">
                             <input id="reg-keepMeLoggedIn" type="checkbox" />
                             <label for="reg-keepMeLoggedIn" data-i18n="index.keep_me_logged_in">Keep me signed in</label>
                         </div>
+                        <div class="field">
+                            <label for="reg-age" data-i18n="register.age">Your age</label>
+                            <select id="reg-age" required aria-describedby="reg-age-note">
+                                <option value="" data-i18n="register.age_select">Select your age</option>
+                                <option value="9" data-i18n="register.age_youngest">9 or younger</option>
+                                <option value="10">10</option>
+                                <option value="11">11</option>
+                                <option value="12">12</option>
+                                <option value="13">13</option>
+                                <option value="14">14</option>
+                                <option value="15">15</option>
+                                <option value="16">16</option>
+                                <option value="17">17</option>
+                                <option value="18" data-i18n="register.age_adult">18 or older</option>
+                            </select>
+                            <p id="reg-age-note" class="notice mt-6" style="font-size: 12.5px;" data-i18n="register.age_note">Your age stays on this device. It is not sent to or stored on our servers, and is only used to follow children's privacy laws.</p>
+                        </div>
+                        <div class="field checkbox-field">
+                            <input id="reg-terms" type="checkbox" data-terms-version="2026-12-26.1" required />
+                            <label for="reg-terms" data-i18n="register.agree">I agree to the Terms of Service and Privacy Policy</label>
+                        </div>
+                        <p class="notice" style="font-size: 12.5px;">
+                            <a href="/terms" target="_blank" rel="noopener" style="color: var(--primary);" data-i18n="terms.terms_link">Terms of Service</a>
+                            &middot;
+                            <a href="/privacy" target="_blank" rel="noopener" style="color: var(--primary);" data-i18n="terms.privacy_link">Privacy Policy</a>
+                        </p>
+                        <p id="register-age-notice" class="notice" role="alert" style="color: var(--danger, #ef4444);" hidden data-i18n="register.age_blocked">This account can't be created because it would violate our Terms of Service.</p>
+                        <div id="register-age-help" hidden></div>
                         <button id="register-submit" class="btn dark" type="submit" data-i18n="index.register_submit">Create account</button>
                     </form>
                     <div id="register-locked-notice" class="hidden mt-16" style="display: none; background: rgba(239, 68, 68, 0.08); border-left: 4px solid var(--danger, #ef4444); border-radius: var(--radius); padding: 12px 14px; font-size: 13.5px; line-height: 1.5;">

@@ -145,7 +145,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             <ul class="sync-status-list">${rows}</ul></div></div>`;
     }
 
-    document.addEventListener("click", (e) => {
+    document.addEventListener("click", async (e) => {
         const btn = e.target.closest("[data-rejected-action]");
         if (!btn) return;
         const index = btn.dataset.index;
@@ -154,7 +154,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             done = Promise.resolve(Obsidianscout.retryFailedEntry(index)).then((ok) => {
                 if (ok === false) Obsidianscout.showToast("Couldn't move the entry back: this device is out of storage.", "error");
             });
-        } else if (confirm("Discard this entry? It will not be uploaded.")) {
+        } else if (await window.Obsidianscout.confirmDialog("Discard this entry? It will not be uploaded.", { danger: true })) {
             done = Promise.resolve(Obsidianscout.discardFailedEntry(index));
         }
         if (done) done.finally(() => loadAndRenderPendingEntries());
@@ -361,7 +361,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     async function deletePendingEntry(entry) {
-        if (confirm(`Are you sure you want to delete this cached ${entry.config.label} entry for Team ${entry.teamNumber}?`)) {
+        if (await window.Obsidianscout.confirmDialog(`Are you sure you want to delete this cached ${entry.config.label} entry for Team ${entry.teamNumber}?`, { danger: true })) {
             await Obsidianscout.removePendingItem(entry.config.key, entry.item && entry.item.clientId);
 
             Obsidianscout.showToast("Entry deleted from cache", "success");
@@ -466,7 +466,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     btnClearCache.addEventListener("click", async () => {
-        if (confirm("WARNING: Are you sure you want to delete ALL offline cached entries? These entries will NOT be uploaded to the server.")) {
+        if (await window.Obsidianscout.confirmDialog("WARNING: Are you sure you want to delete ALL offline cached entries? These entries will NOT be uploaded to the server.", { danger: true })) {
             for (const type in cacheConfigs) {
                 const config = cacheConfigs[type];
                 await Obsidianscout.clearPendingQueue(config.key);
@@ -669,11 +669,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             btnDelete.className = "btn-mini delete";
             btnDelete.textContent = "Delete";
             btnDelete.addEventListener("click", () => {
-                if (confirm(`Remove this record for Team ${entry.teamNumber} from device history?`)) {
-                    Obsidianscout.deleteDeviceHistoryEntry(entry.id);
-                    loadAndRenderHistoryEntries();
-                    Obsidianscout.showToast("Record removed from history", "success");
-                }
+                tr.hidden = true;
+                Obsidianscout.showUndoToast(Obsidianscout.t("cache_manager.record_removed", "Record removed from history"), {
+                    undo: () => { tr.hidden = false; },
+                    commit: () => {
+                        Obsidianscout.deleteDeviceHistoryEntry(entry.id);
+                        loadAndRenderHistoryEntries();
+                    }
+                });
             });
             tdActions.appendChild(btnDelete);
 
@@ -779,9 +782,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         reader.readAsText(file);
     });
 
-    btnClearHistory.addEventListener("click", () => {
+    btnClearHistory.addEventListener("click", async () => {
         const userHistory = Obsidianscout.getDeviceHistoryForAccount(me?.username, me?.id);
-        if (confirm(`WARNING: Are you sure you want to delete all ${userHistory.length} local history records for account "${me?.username || 'your account'}"? This action cannot be undone.`)) {
+        if (await window.Obsidianscout.confirmDialog(`WARNING: Are you sure you want to delete all ${userHistory.length} local history records for account "${me?.username || 'your account'}"? This action cannot be undone.`, { danger: true })) {
             Obsidianscout.clearDeviceHistory(me?.username);
             loadAndRenderHistoryEntries();
             Obsidianscout.showToast("Local device history cleared", "success");

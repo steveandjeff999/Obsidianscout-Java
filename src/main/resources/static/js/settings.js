@@ -339,7 +339,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     : tr("ai.settings.toast_disabled", "Local AI Assistant disabled"), "success");
                 if (!currentMe.localAiEnabled) {
                     const ai = (await import("/js/ai/local-ai.js")).default;
-                    if (confirm(tr("ai.settings.confirm_delete", "Also delete AI models downloaded to this device?"))) {
+                    if (await window.Obsidianscout.confirmDialog(tr("ai.settings.confirm_delete", "Also delete AI models downloaded to this device?"), { danger: true })) {
                         await ai.deleteAllDownloaded();
                         await ai.idbClear("summaries");
                         await ai.idbClear("conversations");
@@ -408,7 +408,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!deleteBtn) return;
 
         deleteBtn.addEventListener("click", async () => {
-            const confirmed = confirm("Are you absolutely sure you want to delete your account? This action cannot be undone and you will be immediately signed out.");
+            const confirmed = await window.Obsidianscout.confirmDialog("Are you absolutely sure you want to delete your account? This action cannot be undone and you will be immediately signed out.", { danger: true });
             if (!confirmed) return;
 
             try {
@@ -803,7 +803,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         const promptMsg = isCurr
                             ? "Are you sure you want to log out of this device?"
                             : `Revoke authorization for ${s.deviceName || "this device"}? That device will be immediately logged out.`;
-                        if (!confirm(promptMsg)) return;
+                        if (!await window.Obsidianscout.confirmDialog(promptMsg, { danger: true })) return;
 
                         try {
                             btn.disabled = true;
@@ -858,7 +858,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         if (revokeOthersBtn) {
             revokeOthersBtn.addEventListener("click", async () => {
-                const confirmed = confirm("Are you sure you want to log out of all other devices and revoke their authorizations? Only your current device will remain logged in.");
+                const confirmed = await window.Obsidianscout.confirmDialog("Are you sure you want to log out of all other devices and revoke their authorizations? Only your current device will remain logged in.", { danger: true });
                 if (!confirmed) return;
 
                 try {
@@ -966,7 +966,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 passkeysList.querySelectorAll(".delete-passkey-btn").forEach(btn => {
                     btn.addEventListener("click", async (e) => {
                         const credId = e.currentTarget.dataset.id;
-                        if (!confirm("Are you sure you want to remove this passkey?")) return;
+                        if (!await window.Obsidianscout.confirmDialog("Are you sure you want to remove this passkey?", { danger: true })) return;
                         try {
                             btn.disabled = true;
                             await Obsidianscout.request(`/api/auth/passkey/credentials/${credId}`, {
@@ -1013,7 +1013,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         addPasskeyBtn.addEventListener("click", async () => {
             const defaultDevice = getDefaultDeviceName();
-            const friendlyName = prompt("Give this passkey a name (e.g., 'MacBook Touch ID', 'iPhone Face ID', 'YubiKey'):", defaultDevice);
+            const friendlyName = await window.Obsidianscout.promptDialog("Give this passkey a name (e.g., 'MacBook Touch ID', 'iPhone Face ID', 'YubiKey'):", defaultDevice);
             if (friendlyName === null) return;
 
             Obsidianscout.setButtonLoading(addPasskeyBtn, true, "Registering...");

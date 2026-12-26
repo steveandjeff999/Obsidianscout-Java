@@ -53,6 +53,8 @@ data class QualitativeScoutingEntryRecord(
     val submittedByUserId: String? = null
 )
 
+private val consoleLog = org.slf4j.LoggerFactory.getLogger("com.obsidianscout.scouting.QualitativeScoutingService")
+
 object QualitativeScoutingService {
 
     fun computeCompleteness(config: ScoutingConfig, data: JsonObject): Float {
@@ -297,7 +299,10 @@ object QualitativeScoutingService {
                     targetTeamNumber = meta.targetTeamNumber,
                     userId = session.userId
                 )
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                // The entry itself is saved; only the assignment still looks open.
+                consoleLog.warn("[Scouting] Saved a qualitative entry but could not complete its assignment (event ${meta.eventKey} match ${meta.matchKey} team ${meta.targetTeamNumber})", e)
+            }
         }
 
         if (duplicate != null) {

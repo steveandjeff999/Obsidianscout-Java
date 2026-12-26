@@ -165,10 +165,12 @@ async function initPrescoutQual(me) {
 
         if (clearButton) {
             clearButton.addEventListener("click", () => {
-                if (!confirm(Obsidianscout.t("qual_scout.confirm_clear", "Are you sure you want to clear the form? All entered data will be reset."))) {
-                    return;
-                }
-                clearFormFields(fields, form);
+                Obsidianscout.clearFormWithUndo({
+                    fields,
+                    root: form,
+                    clear: () => clearFormFields(fields, form),
+                    context: () => `${teamInput?.value}|${matchInput?.value}`
+                });
             });
         }
 

@@ -37,7 +37,6 @@ export class Actor {
     this.problems = [];
     this.toasts = [];
     this.expected = [];
-    this.dialogAnswers = [];
     this.pending = new Set();
     this.externalHosts = new Set();
   }
@@ -95,13 +94,9 @@ export class Actor {
     });
     for (const event of ['requestfinished', 'requestfailed']) page.on(event, (request) => this.pending.delete(request));
     page.on('dialog', async (dialog) => {
-      const answer = this.dialogAnswers.shift();
-      if (!answer) {
-        this.report('dialog', `Unexpected ${dialog.type()}: ${dialog.message()}`, page);
-        return dialog.dismiss().catch(() => {});
-      }
-      if (!matches(answer.pattern, dialog.message())) this.report('dialog', `Expected ${answer.pattern}, got: ${dialog.message()}`, page);
-      return (answer.accept ? dialog.accept(answer.text) : dialog.dismiss()).catch(() => {});
+      // The site asks with its own dialogs (js/components/dialogs.js), so a browser one is a mistake.
+      this.report('dialog', `Unexpected ${dialog.type()}: ${dialog.message()}`, page);
+      return dialog.dismiss().catch(() => {});
     });
     return page;
   }
@@ -169,8 +164,18 @@ export class Actor {
   async fill(selector, value) { await this.$(selector).first().fill(String(value)); }
   async select(selector, value) { await this.$(selector).first().selectOption(value); }
 
-  /** Answers the next confirm() or prompt(). Any dialog nobody planned for fails the test. */
-  nextDialog(pattern, { accept = true, text } = {}) { this.dialogAnswers.push({ pattern, accept, text }); }
+  /** Answers the next confirmation or prompt the page shows, once it does. Call it before the action that asks. */
+  nextDialog(pattern, { accept = true, text } = {}) {
+    const dialog = this.page.locator('dialog.app-dialog[open]:has([data-dialog-accept])');
+    const answer = async () => {
+      await dialog.waitFor();
+      const message = await dialog.innerText();
+      if (!matches(pattern, message)) this.report('dialog', `Expected ${pattern}, got: ${message}`, this.page);
+      if (text !== undefined) await dialog.locator('.app-dialog-input').fill(text);
+      await dialog.locator(accept ? '[data-dialog-accept]' : '[data-dialog-cancel]').click();
+    };
+    answer().catch((error) => this.report('dialog', `No dialog to answer with ${pattern}: ${error.message}`, this.page));
+  }
 
   /** Runs [action], then returns the response of the matching API call the page made because of it. */
   async during(method, pathPattern, action, { status } = {}) {

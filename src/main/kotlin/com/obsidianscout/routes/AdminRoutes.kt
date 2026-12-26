@@ -222,6 +222,13 @@ fun Route.adminRoutes() {
                         )
                     )
                 }
+                post("/reactivation-codes") {
+                    call.respond(com.obsidianscout.auth.AgeReactivationService.create(call.requireSuperAdmin()))
+                }
+                post("/admin-approval-codes") {
+                    val session = call.requireAdmin()
+                    call.respond(com.obsidianscout.auth.AdminApprovalService.create(session, call.receive<com.obsidianscout.auth.AdminApprovalCodeRequest>()))
+                }
                 post("/users") {
                     val session = call.requireAdminOrPage("users")
                     val request = call.receive<CreateUserRequest>()

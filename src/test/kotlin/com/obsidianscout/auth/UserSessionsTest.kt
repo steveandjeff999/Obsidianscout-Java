@@ -57,10 +57,11 @@ class UserSessionsTest {
                 Users,
                 AppSettings,
                 UserSessions,
-                com.obsidianscout.db.WidgetTokens,
+                com.obsidianscout.db.WidgetTokens, com.obsidianscout.db.CalendarFeedTokens,
                 com.obsidianscout.db.SlackUserPreferences,
                 com.obsidianscout.db.UserPreferences,
                 com.obsidianscout.db.FeatureFlagsTable,
+                com.obsidianscout.db.AssistantThreads,
                 com.obsidianscout.db.PickListComments,
                 com.obsidianscout.db.EntryResolutions,
                 com.obsidianscout.db.ScoutDeviceStatuses,
@@ -245,6 +246,15 @@ class UserSessionsTest {
 
         AuthService.createSession(userUuid, "web", "", "1.1.1.1")
         AuthService.createSession(userUuid, "web", "", "2.2.2.2")
+        transaction {
+            val threads = com.obsidianscout.db.AssistantThreads
+            threads.insert {
+                it[ownerTeamNumber] = user.teamNumber
+                it[userId] = user.id
+                it[createdAt] = java.time.Instant.now()
+                it[updatedAt] = java.time.Instant.now()
+            }
+        }
 
         val callerSession = UserSession(
             userId = user.id,
@@ -255,6 +265,7 @@ class UserSessionsTest {
 
         AuthService.deleteUser(callerSession, user.id)
 
+        assertEquals(0, transaction { com.obsidianscout.db.AssistantThreads.selectAll().count() }, "AI assistant chats go too")
         val remainingSessions = transaction {
             UserSessions.selectAll().where { UserSessions.userId eq userUuid }.count()
         }
@@ -303,18 +314,21 @@ class UserSessionsTest {
         val now = Instant.now()
 
         // Create referencing rows across all tables
-        val assignmentId = transaction {
-            // ScoutingAssignments (assignedUserId and createdByUserId)
-            val aId = ScoutingAssignments.insertAndGetId {
-                it[ownerTeamNumber] = 9506
-                it[program] = "FRC"
-                it[eventKey] = "2026test"
-                it[assignedUserId] = EntityID(userUuid, Users)
-                it[createdByUserId] = EntityID(userUuid, Users)
-                it[assignmentType] = "MATCH"
-                it[createdAt] = now
-                it[updatedAt] = now
-            }.value
+        val assignmentIds = transaction {
+            // ScoutingAssignments (assignedUserId and createdByUserId), one per status
+            val aIds = listOf("PENDING", "IN_PROGRESS", "COMPLETED", "SKIPPED").associateWith { state ->
+                ScoutingAssignments.insertAndGetId {
+                    it[ownerTeamNumber] = 9506
+                    it[program] = "FRC"
+                    it[eventKey] = "2026test"
+                    it[assignedUserId] = EntityID(userUuid, Users)
+                    it[createdByUserId] = EntityID(userUuid, Users)
+                    it[assignmentType] = "MATCH"
+                    it[status] = state
+                    it[createdAt] = now
+                    it[updatedAt] = now
+                }.value
+            }
 
             // ChatMessages
             ChatMessages.insert {
@@ -403,7 +417,7 @@ class UserSessionsTest {
                 it[createdAt] = now
             }
 
-            aId
+            aIds
         }
 
         // Add active session
@@ -433,10 +447,16 @@ class UserSessionsTest {
             assertNotNull(deletedUserRow)
             val deletedUserId = deletedUserRow[Users.id].value
 
-            // Assignment was reassigned to Deleted User and createdBy cleared
-            val assignment = ScoutingAssignments.selectAll().where { ScoutingAssignments.id eq assignmentId }.first()
-            assertEquals(deletedUserId, assignment[ScoutingAssignments.assignedUserId].value)
-            assertEquals(null, assignment[ScoutingAssignments.createdByUserId])
+            // Unfinished assignments are unassigned again; finished ones moved to Deleted User with createdBy cleared
+            val left = ScoutingAssignments.selectAll().toList()
+            assertEquals(
+                setOf(assignmentIds["COMPLETED"], assignmentIds["SKIPPED"]),
+                left.map { it[ScoutingAssignments.id].value }.toSet<UUID?>()
+            )
+            left.forEach {
+                assertEquals(deletedUserId, it[ScoutingAssignments.assignedUserId].value)
+                assertEquals(null, it[ScoutingAssignments.createdByUserId])
+            }
 
             // Cleaned up personal tables
             assertEquals(0, UserSessions.selectAll().where { UserSessions.userId eq userUuid }.count())

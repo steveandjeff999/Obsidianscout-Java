@@ -37,6 +37,63 @@ export default function collaborationWorkflows(world, step) {
     if (own) await world.actor('scout').refused([403, 404], 'DELETE', `/api/chat/messages/${messages.find((m) => m.content.includes('noted')).id}`);
   });
 
+  step('chat: a scout reports a message and an admin reviews it', async () => {
+    const [admin, scout] = [world.actor('admin'), world.actor('scout')];
+    await Promise.all([admin.open('/chat'), scout.open('/chat')]);
+    const [group] = await admin.ok('GET', '/api/chat/groups');
+    const { id } = await admin.ok('POST', '/api/chat/messages', { groupName: group, content: 'Report me <i>please</i>' });
+    await scout.open(`/chat?group=${group}`);
+    const bubble = `.message-bubble[data-msg-id="${id}"]`;
+    await scout.$(bubble).waitFor();
+    await scout.$(bubble).hover();
+    await scout.click(`${bubble} .message-actions-btn`);
+    await scout.click('[data-action=report-message]');
+    await scout.select('#report-reason', 'inappropriate');
+    await scout.fill('#report-details', 'Not nice');
+    await scout.during('POST', `/api/chat/messages/${id}/report`, () => scout.click('#report-send'));
+    await scout.refused(403, 'GET', '/api/chat/reports');
+    assert.equal(await scout.$('.btn-chat-reports').first().isVisible(), false);
+
+    // The message is the admin's own, so only the site's superadmin sees the report.
+    assert.deepEqual(await admin.ok('GET', '/api/chat/reports'), []);
+    const superadmin = world.actor('superadmin');
+    await superadmin.open('/chat?reports=1');
+    const card = superadmin.$('.chat-report');
+    await card.waitFor();
+    assert.match(await card.innerText(), /Report me <i>please<\/i>/);
+    const resolving = /\/api\/chat\/reports\/.+\/resolve/;
+    await card.getByRole('button', { name: 'Edit Message' }).click();
+    await card.locator('textarea').fill('Tidied up');
+    await superadmin.during('POST', resolving, () => card.locator('form [type=submit]').click());
+    await card.waitFor({ state: 'detached' });
+    const edited = (await admin.ok('GET', `/api/chat/messages?group=${group}`)).find((message) => message.id === id);
+    assert.deepEqual([edited.content, edited.isEdited], ['Tidied up', true]);
+
+    // Hidden from a report: gone for the scout, marked for admins, and an admin can bring back someone else's message.
+    const sees = async (actor, message) => (await actor.ok('GET', `/api/chat/messages?group=${group}`)).some((item) => item.id === message);
+    const { id: rude } = await scout.ok('POST', '/api/chat/messages', { groupName: group, content: 'Hide me' });
+    await admin.ok('POST', `/api/chat/messages/${rude}/report`, { reason: 'other' });
+    await superadmin.open('/chat?reports=1');
+    await superadmin.during('POST', resolving, () => card.getByRole('button', { name: 'Hide from non-admins' }).click());
+    await card.waitFor({ state: 'detached' });
+    assert.equal(await sees(scout, rude), false);
+    await scout.$(`.message-bubble[data-msg-id="${rude}"]`).waitFor({ state: 'detached' });
+    await scout.refused(403, 'PUT', `/api/chat/messages/${rude}/hidden`, { hidden: false });
+    await admin.open(`/chat?group=${group}`);
+    const hiddenBubble = `.message-bubble.is-hidden[data-msg-id="${rude}"]`;
+    await admin.$(hiddenBubble).hover();
+    await admin.click(`${hiddenBubble} .message-actions-btn`);
+    await admin.during('PUT', `/api/chat/messages/${rude}/hidden`, () => admin.click('[data-action=hide-message]'));
+    await admin.$(hiddenBubble).waitFor({ state: 'detached' });
+    assert.equal(await sees(scout, rude), true);
+
+    await scout.ok('POST', `/api/chat/messages/${id}/report`, { reason: 'spam' });
+    await superadmin.open('/chat?reports=1');
+    await superadmin.during('POST', resolving, () => card.locator('.btn.danger').click());
+    await card.waitFor({ state: 'detached' });
+    assert.ok(!(await admin.ok('GET', `/api/chat/messages?group=${group}`)).some((message) => message.id === id));
+  });
+
   step('chat: an admin makes a channel', async () => {
     const admin = world.actor('admin');
     await admin.open('/chat');

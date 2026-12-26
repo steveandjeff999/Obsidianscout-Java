@@ -136,6 +136,67 @@ export default function analysisWorkflows(world, step) {
     assert.match(await analytics.$('.slot-row[data-alliance="1"][data-slot=captain]').innerText(), new RegExp(String(team)));
   });
 
+  step('analytics: carries the alliance board into a playoff bracket', async () => {
+    const analytics = world.actor('analytics');
+    await analytics.open('/alliance-selection');
+    await analytics.click('.slot-row[data-alliance="2"][data-slot=captain]');
+    await analytics.during('POST', '/api/alliance-selection', () => analytics.$('.selector-item').filter({ hasText: String(world.teams[2]) }).first().click());
+    await analytics.settle();
+    await analytics.click('#open-bracket');
+    await analytics.until(() => analytics.path() === '/playoff-bracket', 'the bracket page');
+    const open = analytics.$('#bracket-upper button.bracket-side[data-match=F]');
+    await open.first().waitFor();
+    assert.equal(await open.count(), 2);
+    const underdog = analytics.$('#bracket-upper button[data-match=F]:not(.is-winner)');
+    const seed = await underdog.getAttribute('data-seed');
+    await underdog.click();
+    assert.match(await analytics.$(`#bracket-upper button[data-match=F][data-seed="${seed}"]`).getAttribute('class'), /is-picked/);
+    await analytics.click('#clear-picks');
+    await analytics.settle();
+  });
+
+  step('analytics: the bracket follows the playoff schedule once it is there', async () => {
+    const admin = world.actor('admin');
+    const analytics = world.actor('analytics');
+    const alliance = (seed) => world.red.map((_, robot) => String(9800 + seed * 10 + robot));
+    const added = [];
+    try {
+      for (const [index, [red, blue]] of [[1, 8], [4, 5], [2, 7], [3, 6]].entries()) {
+        added.push(await admin.ok('POST', '/api/matches', {
+          matchKey: '', eventKey: world.event.key, compLevel: 'sf', setNumber: index + 1, matchNumber: 1,
+          scheduledTime: Date.UTC(new Date().getFullYear() + 1, 2, 7, 16, index * 10) / 1000, redTeams: alliance(red), blueTeams: alliance(blue),
+        }));
+      }
+      const bracket = await analytics.ok('GET', `/api/playoff-bracket?eventKey=${world.event.key}`);
+      assert.equal(bracket.source, 'schedule');
+      assert.equal(bracket.size, 8);
+      await analytics.open('/playoff-bracket');
+      await analytics.$('#bracket-upper .bracket-match').first().waitFor();
+      const upper = await analytics.$('#bracket-upper').innerText();
+      for (let seed = 1; seed <= 8; seed++) assert.match(upper, new RegExp(alliance(seed)[0]));
+      assert.equal(await analytics.$('#edit-alliances').isVisible(), false);
+      if (process.env.SHOTS) await analytics.page.screenshot({ path: `${process.env.SHOTS}/${world.name}-schedule.png`, fullPage: true });
+      await analytics.settle();
+    } finally {
+      for (const match of added) await admin.ok('DELETE', `/api/matches?matchKey=${encodeURIComponent(match.matchKey)}`);
+    }
+    const after = await analytics.ok('GET', `/api/playoff-bracket?eventKey=${world.event.key}`);
+    assert.equal(after.source, 'board');
+  });
+
+  step('analytics: reads the briefing for a match', async () => {
+    const analytics = world.actor('analytics');
+    await analytics.open('/match-briefing');
+    await analytics.during('GET', '/api/matches/briefing', () => analytics.select('#match-select', { index: 1 }));
+    await analytics.$('.briefing-team').first().waitFor();
+    const text = await analytics.$('#briefing').innerText();
+    for (const team of [...world.red, ...world.blue]) assert.match(text, new RegExp(String(team)));
+    assert.equal(await analytics.$('.briefing-team').count(), world.red.length + world.blue.length);
+    const { page, screen } = await analytics.page.evaluate(() => ({ page: document.documentElement.scrollWidth, screen: window.innerWidth }));
+    assert.ok(page <= screen, `the page is ${page} pixels wide on a ${screen} pixel screen`);
+    await analytics.settle();
+  });
+
   step('visitor: opens a public link without an account', async () => {
     const analytics = world.actor('analytics');
     await analytics.open('/predictor');

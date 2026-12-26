@@ -247,6 +247,13 @@ export async function saveExternalConfig(payload) {
     return saved;
 }
 
+/** Records (or takes back) the user's statement that they are 18 or older, which every outside AI key needs. */
+export async function confirmAdult(confirmed) {
+    const saved = await externalApiRequest("/api/local-ai/external/adult", "PUT", { confirmed });
+    externalConfigPromise = Promise.resolve(saved);
+    return saved;
+}
+
 export async function deleteExternalConfig() {
     const cleared = await externalApiRequest("/api/local-ai/external", "DELETE");
     externalConfigPromise = Promise.resolve(cleared);
@@ -919,6 +926,7 @@ const api = {
     getExternalConfig,
     saveExternalConfig,
     deleteExternalConfig,
+    confirmAdult,
     testExternalConfig,
     buildExternalTier,
     getInstalledTiers,

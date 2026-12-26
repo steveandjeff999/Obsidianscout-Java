@@ -304,7 +304,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             li.appendChild(name);
             const rm = iconButton("trash", t("event_info.remove", "Remove"), "danger");
             rm.addEventListener("click", async () => {
-                if (!confirm(t("event_info.confirm_remove_file", "Remove {name}?").replace("{name}", file.fileName))) return;
+                if (!await window.Obsidianscout.confirmDialog(t("event_info.confirm_remove_file", "Remove {name}?").replace("{name}", file.fileName), { danger: true })) return;
                 try {
                     await Obsidianscout.request(`/api/event-info/files/${encodeURIComponent(file.id)}`, { method: "DELETE" });
                     editingPost.files = editingPost.files.filter((f) => f.id !== file.id);
@@ -356,7 +356,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     async function deletePost(post) {
-        if (!confirm(t("event_info.confirm_delete", "Delete this post and its files?"))) return;
+        if (!await window.Obsidianscout.confirmDialog(t("event_info.confirm_delete", "Delete this post and its files?"), { danger: true })) return;
         try {
             await Obsidianscout.request(`/api/event-info/${encodeURIComponent(post.id)}`, { method: "DELETE" });
             Obsidianscout.showToast(t("event_info.toast_deleted", "Post deleted."), "success");

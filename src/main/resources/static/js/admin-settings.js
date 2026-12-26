@@ -102,7 +102,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         { id: "event-predictor", label: "Event Predictor" },
         { id: "alliances", label: "Alliances" },
         { id: "alliance-selection", label: "Alliance Selection" },
+        { id: "playoff-bracket", label: "Playoff Bracket" },
         { id: "pick-list", label: "Pick List" },
+        { id: "match-briefing", label: "Match Briefing" },
         { id: "match-planning", label: "Match Planning" },
         { id: "chat", label: "Chat" },
         { id: "backup", label: "Data Sharing" },
@@ -499,9 +501,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             syncDataPublicEnabled();
             const dataPublicToggle = document.getElementById("settings-data-public");
             if (dataPublicToggle) {
-                dataPublicToggle.addEventListener("change", () => {
+                dataPublicToggle.addEventListener("change", async () => {
                     // Turning sharing on publishes the team's data to anyone, so make the admin confirm it.
-                    if (dataPublicToggle.checked && !confirm(t("config.make_data_public_confirm",
+                    if (dataPublicToggle.checked && !await window.Obsidianscout.confirmDialog(t("config.make_data_public_confirm",
                         "Make your team's scouting data public?\n\nAnyone, without signing in, will be able to browse and analyze your match, pit and qualitative entries on the Public Data page. Scout names stay hidden. You can uncheck this at any time to hide it again."))) {
                         dataPublicToggle.checked = false;
                     }
@@ -798,7 +800,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const targetType = activeConfigKind === "game" ? "match" : (activeConfigKind === "qual" ? "qualitative" : "pit");
 
                     const label = presetName ? `preset '${presetName}'` : `active program default`;
-                    if (!confirm(`Are you sure you want to reset the current ${activeConfigKind} config editor to ${label}? Any unsaved changes will be overwritten.`)) {
+                    if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to reset the current ${activeConfigKind} config editor to ${label}? Any unsaved changes will be overwritten.`, { danger: true })) {
                         return;
                     }
 
@@ -1198,7 +1200,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         return;
                     }
 
-                    if (!confirm("ARE YOU ABSOLUTELY SURE? This will permanently delete all of your team's match, pit, and qualitative scouting entries, as well as synced events, teams, and matches!")) {
+                    if (!await window.Obsidianscout.confirmDialog("ARE YOU ABSOLUTELY SURE? This will permanently delete all of your team's match, pit, and qualitative scouting entries, as well as synced events, teams, and matches!", { danger: true })) {
                         return;
                     }
 
@@ -1299,7 +1301,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const btnRegen = document.getElementById("btn-regenerate-cluster-keys");
                     if (btnRegen) {
                         btnRegen.addEventListener("click", async () => {
-                            if (!confirm("Are you sure you want to regenerate all cluster keys (Session Secret & VAPID keys)?\n\nRotating session keys will require active users across all nodes to sign in again.")) {
+                            if (!await window.Obsidianscout.confirmDialog("Are you sure you want to regenerate all cluster keys (Session Secret & VAPID keys)?\n\nRotating session keys will require active users across all nodes to sign in again.", { danger: true })) {
                                 return;
                             }
                             Obsidianscout.setButtonLoading(btnRegen, true, "Regenerating...");
@@ -1719,7 +1721,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
 
         btnExecute.addEventListener("click", async () => {
-            if (!confirm(`Are you sure you want to apply data migration to ${entryCount} records?\n\nThis will update old records to match the current schema.`)) {
+            if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to apply data migration to ${entryCount} records?\n\nThis will update old records to match the current schema.`)) {
                 return;
             }
 
@@ -1733,7 +1735,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
 
                 Obsidianscout.showToast(res.message || "Migration succeeded!", "success");
-                alert(`Data Migration Complete!\n\n${res.message || `Successfully migrated ${res.count} records.`}`);
+                await window.Obsidianscout.alertDialog(`Data Migration Complete!\n\n${res.message || `Successfully migrated ${res.count} records.`}`);
                 closeModal();
             } catch (err) {
                 console.error("Migration in modal failed:", err);
@@ -2002,8 +2004,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             const note = mk("div", "cfe-season-inline");
             note.append(
                 mk("span", null, `The site admins have a ${season.year} default canvas. Your team is using its own setting below instead.`),
-                btn("btn ghost", "undo", `Go back to the ${season.year} default`, () => {
-                    if (!confirm(`Switch back to the ${season.year} default canvas? Your team's own canvas design will be removed (you can export it first from Raw JSON).`)) return;
+                btn("btn ghost", "undo", `Go back to the ${season.year} default`, async () => {
+                    if (!await window.Obsidianscout.confirmDialog(`Switch back to the ${season.year} default canvas? Your team's own canvas design will be removed (you can export it first from Raw JSON).`, { danger: true })) return;
                     setTeamLayout(null);
                 }));
             canvasSeasonNote.append(note);
@@ -2760,11 +2762,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function deleteField(index) {
-        if (confirm("Are you sure you want to delete this scouting field?")) {
-            currentConfig.fields.splice(index, 1);
-            updateRawFromVisual();
-            renderVisualFields();
-        }
+        const [removed] = currentConfig.fields.splice(index, 1);
+        const where = activeConfigKind;
+        updateRawFromVisual();
+        renderVisualFields();
+        Obsidianscout.showUndoToast(Obsidianscout.t("config.field_deleted", "Field deleted: {name}").replace("{name}", removed.label || removed.id), {
+            undo: () => {
+                if (activeConfigKind !== where || currentConfig.fields.some((field) => field.id === removed.id)) return;
+                currentConfig.fields.splice(Math.min(index, currentConfig.fields.length), 0, removed);
+                updateRawFromVisual();
+                renderVisualFields();
+            }
+        });
     }
 
     function addField() {

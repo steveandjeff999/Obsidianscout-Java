@@ -11,8 +11,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const isUserAdmin = Obsidianscout.canUseAdminPage(me.role, "admin-settings");
     if (!isUserAdmin) {
-        document.getElementById("admin-locked").classList.remove("hidden");
-        document.getElementById("history-container").classList.add("hidden");
+        Obsidianscout.denyAccess("admin");
         return;
     }
 
@@ -168,7 +167,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     btnDismissInspect.addEventListener("click", closeInspectModal);
 
     async function restoreRevision(id, version) {
-        if (!confirm(`Are you sure you want to restore schema version v${version}?\n\nThis will update your active ${activeKind.toUpperCase()} form configuration to match this historical version.`)) {
+        if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to restore schema version v${version}?\n\nThis will update your active ${activeKind.toUpperCase()} form configuration to match this historical version.`)) {
             return;
         }
 
@@ -181,7 +180,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             await loadRevisions();
 
             if (res.hasFieldChanges && res.entryCount > 0) {
-                if (confirm(`Schema restored! You have ${res.entryCount} existing records that may have schema differences with this restored version.\n\nWould you like to open the Data Migration page now?`)) {
+                if (await window.Obsidianscout.confirmDialog(`Schema restored! You have ${res.entryCount} existing records that may have schema differences with this restored version.\n\nWould you like to open the Data Migration page now?`)) {
                     window.location.href = `/config-migration?kind=${activeKind}`;
                 }
             }

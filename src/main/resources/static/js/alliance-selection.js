@@ -223,9 +223,7 @@
 
             // Initialize Controls
             document.getElementById("reset-board-btn").addEventListener("click", () => {
-                if (confirm("Are you sure you want to clear the entire alliance board?")) {
-                    resetBoard();
-                }
+                resetBoard();
             });
 
             document.getElementById("team-search").addEventListener("input", (e) => {
@@ -717,6 +715,9 @@
     }
 
     async function resetBoard() {
+        if (getPickedTeamNumbers().size === 0) return;
+        const before = boardState;
+        const eventKey = currentEventKey;
         resetBoardStateOnly();
         if (currentEventKey) {
             localStorage.removeItem(`obsidian-alliance-selection-${currentEventKey}`);
@@ -724,7 +725,21 @@
         await pushBoardStateToServer();
         renderAlliances();
         updateRecommendations();
-        Obsidianscout.showToast("Board cleared successfully", "success");
+        Obsidianscout.showUndoToast(Obsidianscout.t("alliance-selection.board_cleared", "Alliance board cleared"), {
+            undo: async () => {
+                if (currentEventKey !== eventKey) return;
+                if (getPickedTeamNumbers().size > 0) {
+                    // Someone has started filling in the cleared board, perhaps on another device.
+                    Obsidianscout.showToast(Obsidianscout.t("alliance-selection.board_changed", "The board has new picks, so the old one was not restored."), "warning");
+                    return;
+                }
+                boardState = before;
+                saveState();
+                renderAlliances();
+                updateRecommendations();
+                await pushBoardStateToServer();
+            }
+        });
     }
 
     function saveState() {

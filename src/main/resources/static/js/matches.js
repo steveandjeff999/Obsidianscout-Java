@@ -188,7 +188,7 @@ function renderMatchesTable(matches, eventKey, timezone) {
         body.querySelectorAll('[data-action="delete"]').forEach(btn => {
             btn.addEventListener("click", async () => {
                 const key = btn.getAttribute("data-key");
-                if (confirm(t("matches.confirm_delete", "Are you sure you want to delete this match?"))) {
+                if (await window.Obsidianscout.confirmDialog(t("matches.confirm_delete", "Are you sure you want to delete this match?"), { danger: true })) {
                     try {
                         await Obsidianscout.request(`/api/matches?matchKey=${key}`, { method: "DELETE" });
                         Obsidianscout.showToast(t("matches.deleted_success", "Match deleted successfully"), "success");

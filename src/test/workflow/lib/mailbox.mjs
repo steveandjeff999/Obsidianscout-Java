@@ -9,6 +9,7 @@ export class Mailbox {
       socket.on('error', () => {});
       let buffer = '';
       let reading = null;
+      let to; // per connection: mails can arrive at the same time
       const reply = (line) => socket.write(`${line}\r\n`);
       reply('220 workflow.test ESMTP');
       socket.on('data', (chunk) => {
@@ -19,8 +20,8 @@ export class Mailbox {
           if (reading) {
             if (line === '.') { this.messages.push(reading); reading = null; reply('250 OK'); } else reading.raw += `${line}\n`;
           } else if (/^(EHLO|HELO)/i.test(line)) reply('250 workflow.test');
-          else if (/^RCPT TO:/i.test(line)) { this.to = line.match(/<(.*)>/)?.[1]; reply('250 OK'); }
-          else if (/^DATA/i.test(line)) { reading = { to: this.to, raw: '' }; reply('354 Go ahead'); }
+          else if (/^RCPT TO:/i.test(line)) { to = line.match(/<(.*)>/)?.[1]; reply('250 OK'); }
+          else if (/^DATA/i.test(line)) { reading = { to, raw: '' }; reply('354 Go ahead'); }
           else if (/^QUIT/i.test(line)) { reply('221 Bye'); socket.end(); }
           else reply('250 OK');
         }

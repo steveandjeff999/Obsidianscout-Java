@@ -308,7 +308,7 @@ export async function mountSettingsPanel(container) {
                 const removeBtn = button(t("ai.external.remove", "Remove"), "btn ghost btn-sm");
                 removeBtn.addEventListener("click", async (e) => {
                     e.preventDefault();
-                    if (!confirm(t("ai.external.confirm_remove", "Remove your saved External AI API key?"))) return;
+                    if (!await window.Obsidianscout.confirmDialog(t("ai.external.confirm_remove", "Remove your saved External AI API key?"), { danger: true })) return;
                     await AI.deleteExternalConfig();
                     toast(t("ai.external.removed", "External AI API key removed"), "success");
                     mountSettingsPanel(container);
@@ -328,7 +328,7 @@ export async function mountSettingsPanel(container) {
                             backend: assessment.backend === "cpu" ? t("ai.backend.cpu", "CPU") : t("ai.backend.gpu", "GPU (WebGPU)")
                         }))}</div>
                         ${assessment.reason ? `<div class="ai-muted ai-warn">${esc(assessment.reason)}</div>` : ""}
-                        <div class="ai-muted">${esc(fmt(t("ai.settings.license", "License: {license}"), { license: tier.license }))}</div>
+                        <div class="ai-muted">${esc(fmt(t("ai.settings.license", "License: {license}"), { license: tier.license }))}${tier.id === "lite" ? ` · <strong>Built with Llama</strong> · <a href="/vendor/licenses/llama-3.2.txt" target="_blank" rel="noopener">${esc(t("ai.settings.license_text", "License text"))}</a>` : ""}</div>
                     </div>
                     <div class="ai-tier-actions"></div>`;
                 const actions = card.querySelector(".ai-tier-actions");
@@ -440,6 +440,10 @@ export async function mountSettingsPanel(container) {
         </div>
         <p class="notice ai-warn mt-6" style="margin-bottom: 0;">${esc(t("ai.external.tested_disclaimer", "Note: Google Gemini is currently the only external AI API key that has been tested. Other providers are experimental and untested."))}</p>
         <p class="ai-muted mt-6" style="margin-bottom: 0;">${esc(t("ai.external.privacy", "Your key is encrypted on the server for your account only. When External AI API is selected, prompts and relevant scouting data are sent to that provider via the server."))}</p>
+        <label class="ai-muted ai-cpu-toggle mt-6">
+            <input type="checkbox" id="ai-ext-adult" ${externalConfig.adultConfirmed ? "checked" : ""} />
+            <span>${esc(t("ai.external.adult_confirm", "I am 18 or older. You must be at least 18 to use an external AI API key, including your team's key and voice scouting."))}</span>
+        </label>
         <div class="ai-external-actions">
             <button type="button" class="btn btn-sm" id="ai-ext-save">${esc(t("ai.external.save", "Save API Key"))}</button>
             <button type="button" class="btn ghost btn-sm" id="ai-ext-test">${esc(t("ai.external.test", "Test Connection"))}</button>
@@ -458,6 +462,26 @@ export async function mountSettingsPanel(container) {
     const testBtn = extSection.querySelector("#ai-ext-test");
     const removeBtn = extSection.querySelector("#ai-ext-remove");
     const statusEl = extSection.querySelector("#ai-ext-status");
+
+    const adultEl = extSection.querySelector("#ai-ext-adult");
+    const syncAdult = () => { saveBtn.disabled = testBtn.disabled = !adultEl.checked; };
+    syncAdult();
+    adultEl.addEventListener("change", async () => {
+        const confirmed = adultEl.checked;
+        adultEl.disabled = true;
+        saveBtn.disabled = testBtn.disabled = true;
+        try {
+            await AI.confirmAdult(confirmed);
+            statusEl.textContent = "";
+        } catch (err) {
+            adultEl.checked = !confirmed;
+            statusEl.className = "ai-external-status ai-warn";
+            statusEl.textContent = err.message || "Failed to save";
+        } finally {
+            adultEl.disabled = false;
+            syncAdult();
+        }
+    });
 
     const findProvider = (id) => providers.find((p) => p.id === id) || providers[0];
     const syncProviderDefaults = (prevId, nextId) => {
@@ -506,7 +530,7 @@ export async function mountSettingsPanel(container) {
             statusEl.className = "ai-external-status ai-warn";
             statusEl.textContent = err.message || "Failed to save";
         } finally {
-            saveBtn.disabled = false;
+            syncAdult();
         }
     });
 
@@ -532,13 +556,13 @@ export async function mountSettingsPanel(container) {
             statusEl.className = "ai-external-status ai-warn";
             statusEl.textContent = err.message || t("ai.external.test_failed", "Connection failed");
         } finally {
-            testBtn.disabled = false;
+            syncAdult();
         }
     });
 
     if (removeBtn) {
         removeBtn.addEventListener("click", async () => {
-            if (!confirm(t("ai.external.confirm_remove", "Remove your saved External AI API key?"))) return;
+            if (!await window.Obsidianscout.confirmDialog(t("ai.external.confirm_remove", "Remove your saved External AI API key?"), { danger: true })) return;
             await AI.deleteExternalConfig();
             toast(t("ai.external.removed", "External AI API key removed"), "success");
             await mountSettingsPanel(container);
@@ -599,7 +623,7 @@ export async function mountAdminPanel(container) {
             } else if (tier.state === "installed") {
                 const del = button(t("ai.admin.uninstall", "Uninstall"), "btn danger btn-sm");
                 del.addEventListener("click", async () => {
-                    if (!confirm(fmt(t("ai.admin.confirm_uninstall", "Remove the {name} model from this server? Users will no longer be able to use it."), { name: tier.name }))) return;
+                    if (!await window.Obsidianscout.confirmDialog(fmt(t("ai.admin.confirm_uninstall", "Remove the {name} model from this server? Users will no longer be able to use it."), { name: tier.name }), { danger: true })) return;
                     await request(`/api/admin/local-ai/${encodeURIComponent(tier.id)}`, { method: "DELETE" });
                     render();
                 });

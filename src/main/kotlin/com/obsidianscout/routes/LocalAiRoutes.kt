@@ -1,5 +1,6 @@
 package com.obsidianscout.routes
 
+import com.obsidianscout.ai.AdultConfirmationRequest
 import com.obsidianscout.ai.ExternalAiChatRequest
 import com.obsidianscout.ai.ExternalAiConfigUpdateRequest
 import com.obsidianscout.ai.ExternalAiService
@@ -86,6 +87,16 @@ fun Route.localAiApiRoutes() {
                 call.respond(ExternalAiService.getConfig(userId))
             }
 
+            put("/adult") {
+                val session = call.requireSession()
+                requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
+                val userId = runCatching { UUID.fromString(session.userId) }.getOrNull()
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID")
+                if (session.publicView) throw ApiException(HttpStatusCode.Forbidden, "Sign in first")
+                com.obsidianscout.scouting.LegalService.setConfirmedAdult(session.userId, call.receive<AdultConfirmationRequest>().confirmed)
+                call.respond(ExternalAiService.getConfig(userId))
+            }
+
             post("/test") {
                 val session = call.requireSession()
                 requireFeature(FeatureFlags.LOCAL_AI, session.teamNumber, session.program)
@@ -127,6 +138,10 @@ fun Route.localAiApiRoutes() {
                 }
                 if (request.messages.isEmpty()) {
                     throw ApiException(HttpStatusCode.BadRequest, "At least one message is required")
+                }
+                // Before the stream starts, so the reason reaches the user as a normal error.
+                if (!com.obsidianscout.scouting.LegalService.isConfirmedAdult(session.userId)) {
+                    throw ApiException(HttpStatusCode.Forbidden, com.obsidianscout.scouting.LegalService.ADULT_REQUIRED)
                 }
                 call.response.header(HttpHeaders.CacheControl, "no-cache")
                 call.response.header("X-Accel-Buffering", "no")

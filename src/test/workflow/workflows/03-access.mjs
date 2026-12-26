@@ -52,6 +52,18 @@ export default function accessWorkflows(world, step) {
     assert.deepEqual(wrong, []);
   }, { timeout: 900_000 });
 
+  step('access: says why a page was refused, once', async () => {
+    const scout = world.actor('scout');
+    await scout.expecting(/^403 GET \/api\//, async () => {
+      await scout.open('/pick-list', { settle: false });
+      await scout.until(() => scout.path() === '/dashboard', 'being sent away');
+      await scout.$('.access-notice').waitFor();
+    }, { required: false });
+    assert.ok((await scout.$('.access-notice').innerText()).length > 40);
+    await scout.open('/dashboard');
+    assert.equal(await scout.$('.access-notice').count(), 0);
+  });
+
   step('access: the sidebar only offers pages the account can open', async () => {
     for (const role of ROLES) {
       const actor = world.actor(role);

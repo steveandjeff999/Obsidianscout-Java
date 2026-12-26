@@ -30,7 +30,7 @@ class AuthServiceTest {
         }
         Database.connect("jdbc:sqlite:${testDbFile.absolutePath}", driver = "org.sqlite.JDBC")
         transaction {
-            SchemaUtils.create(Users, AppSettings)
+            SchemaUtils.create(Users, AppSettings, com.obsidianscout.db.AdminApprovalCodes)
         }
     }
 
@@ -40,6 +40,10 @@ class AuthServiceTest {
             testDbFile.delete()
         }
     }
+
+    /** Joining a team that has an admin takes a code for the role. */
+    private fun codeFor(team: Int, role: UserRole = UserRole.SCOUT): String =
+        AdminApprovalService.create(UserSession("s", "site", 1, "FRC", UserRole.SUPERADMIN), AdminApprovalCodeRequest(team, "FRC", role)).code
 
     @Test
     fun theProfileCarriesAPictureLinkNotTheImage() = runBlocking<Unit> {
@@ -330,7 +334,8 @@ class AuthServiceTest {
             teamNumber = 2222,
             password = "Password123!",
             program = "FRC",
-            role = UserRole.SCOUT
+            role = UserRole.SCOUT,
+            adminApprovalCode = codeFor(2222)
         )
 
         val adminSession = UserSession(
@@ -410,7 +415,8 @@ class AuthServiceTest {
             teamNumber = 5555,
             password = "Password123!",
             program = "FRC",
-            role = UserRole.SCOUT
+            role = UserRole.SCOUT,
+            adminApprovalCode = codeFor(5555)
         )
         assertNotNull(unlockedScout)
         assertEquals("unlocked_scout", unlockedScout.username)
@@ -537,10 +543,69 @@ class AuthServiceTest {
                 teamNumber = 3333,
                 password = "Password123!",
                 program = "FRC",
-                role = role
+                role = role,
+                adminApprovalCode = codeFor(3333, role)
             )
             assertEquals(role, user.role)
         }
+    }
+
+    @Test
+    fun testJoiningATeamWithAnAdminNeedsAnApprovalCode() = runBlocking<Unit> {
+        suspend fun join(name: String, code: String?, team: Int = 3335) =
+            AuthService.register(name, team, "Password123!", "FRC", UserRole.ADMIN, adminApprovalCode = code)
+
+        suspend fun refused(name: String, code: String?, team: Int = 3335) {
+            val error = assertFailsWith<ApiException> { join(name, code, team) }
+            assertEquals(HttpStatusCode.BadRequest, error.status)
+            assertEquals(AdminApprovalService.ERROR_CODE, error.errorCode)
+        }
+
+        // The first admin needs no code, even when a scout signed up before them.
+        AuthService.register("early", 3335, "Password123!", "FRC", UserRole.SCOUT)
+        val first = join("first", null)
+        val session = UserSession(first.id, "first", 3335, "FRC", UserRole.ADMIN)
+        refused("stranger", null)
+        refused("stranger", " ")
+        refused("stranger", "ABCD-EFGH-JKMN")
+        for (role in listOf(UserRole.SCOUT, UserRole.ANALYTICS)) {
+            val error = assertFailsWith<ApiException> { AuthService.register("stranger", 3335, "Password123!", "FRC", role) }
+            assertEquals(AdminApprovalService.ERROR_CODE, error.errorCode)
+            assertEquals(true, "/users" in error.message)
+        }
+
+        // A code is only good for its own role.
+        val scoutCode = AdminApprovalService.create(session, AdminApprovalCodeRequest()).code
+        refused("climber", scoutCode)
+        assertEquals(UserRole.SCOUT, AuthService.register("climber", 3335, "Password123!", "FRC", UserRole.SCOUT, adminApprovalCode = scoutCode).role)
+
+        // An admin's code is for their own team, whatever they ask for.
+        val made = AdminApprovalService.create(session, AdminApprovalCodeRequest(teamNumber = 3336, role = UserRole.ADMIN))
+        assertEquals(3335, made.teamNumber)
+        join("other_founder", null, 3336)
+        refused("wrong_team", made.code, 3336)
+
+        // A sign-up that fails leaves the code usable. It then works once, however it is typed.
+        assertEquals(HttpStatusCode.Conflict, assertFailsWith<ApiException> { join("first", made.code) }.status)
+        assertEquals(UserRole.ADMIN, join("second", made.code.lowercase().replace("-", " ")).role)
+        refused("third", made.code)
+
+        val old = AdminApprovalService.create(session, AdminApprovalCodeRequest(role = UserRole.ADMIN), java.time.Instant.now().minus(AdminApprovalService.VALID_FOR))
+        refused("late", old.code)
+
+        // Superadmins can make one for any team; scouts can't make any.
+        val site = UserSession("s", "site", 1, "FRC", UserRole.SUPERADMIN)
+        join("by_site", AdminApprovalService.create(site, AdminApprovalCodeRequest(3336, "FRC", UserRole.ADMIN)).code, 3336)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            AdminApprovalService.create(session.copy(role = UserRole.SCOUT), AdminApprovalCodeRequest())
+        }.status)
+
+        // A code can't get around the team's own registration settings, so none is made.
+        val settings = com.obsidianscout.integrations.SettingsService.getSettings(3335, "FRC")
+        com.obsidianscout.integrations.SettingsService.updateSettings(3335, settings.copy(registrationLocked = true))
+        assertEquals(HttpStatusCode.Conflict, assertFailsWith<ApiException> {
+            AdminApprovalService.create(session, AdminApprovalCodeRequest())
+        }.status)
     }
 
     @Test
@@ -556,7 +621,7 @@ class AuthServiceTest {
             }
             assertEquals(HttpStatusCode.Forbidden, ex.status)
         }
-        val scout = AuthService.register(username = "allowed_scout", teamNumber = 3334, password = "Password123!", program = "FRC", role = UserRole.SCOUT)
+        val scout = AuthService.register(username = "allowed_scout", teamNumber = 3334, password = "Password123!", program = "FRC", role = UserRole.SCOUT, adminApprovalCode = codeFor(3334))
         assertEquals(UserRole.SCOUT, scout.role)
 
         // Unchecking every role blocks self-registration entirely.
@@ -657,5 +722,29 @@ class AuthServiceTest {
         // Invalid environment variable falls back to dynamic calculation
         assertEquals(1, CryptoDispatcher.computeParallelism(availableProcessors = 2, envOverride = "not-a-number"))
         assertEquals(1, CryptoDispatcher.computeParallelism(availableProcessors = 2, envOverride = "-4"))
+    }
+
+    @Test
+    fun testAnotherSpellingOfTheProgramIsTheSameTeam() = runBlocking<Unit> {
+        AuthService.register("founder", 3340, "Password123!", "FRC", UserRole.ADMIN)
+        for (spelling in listOf("frc", " Frc ")) {
+            val error = assertFailsWith<ApiException> { AuthService.register("intruder", 3340, "Password123!", spelling, UserRole.ADMIN) }
+            assertEquals(AdminApprovalService.ERROR_CODE, error.errorCode)
+        }
+        for (unknown in listOf("", "FRC2", "VEX")) {
+            assertEquals(HttpStatusCode.BadRequest, assertFailsWith<ApiException> {
+                AuthService.register("intruder", 3340, "Password123!", unknown, UserRole.ADMIN)
+            }.status)
+        }
+        assertEquals("FTC", AuthService.register("ftc_founder", 3340, "Password123!", "ftc", UserRole.ADMIN).program)
+
+        // An account stored with another spelling before this was checked can't make codes for the real team.
+        val old = UserSession("s", "intruder", 3340, "frc", UserRole.ADMIN)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            AdminApprovalService.create(old, AdminApprovalCodeRequest(role = UserRole.ADMIN))
+        }.status)
+        assertEquals(HttpStatusCode.Forbidden, assertFailsWith<ApiException> {
+            AuthService.createUser(old, "helper", 3340, "Password123!", role = UserRole.ADMIN)
+        }.status)
     }
 }

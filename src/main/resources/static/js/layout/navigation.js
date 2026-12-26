@@ -222,6 +222,8 @@ export const PAGE_SEARCH_KEYWORDS = {
     "alliances": ["alliance selection", "partners", "captain", "picks", "alianzas"],
     "alliance-selection": ["draft board", "captain board", "seleccion de alianzas"],
     "pick-list": ["pick list", "picklist", "ranking", "draft order", "do not pick", "dnp", "lista de seleccion"],
+    "playoff-bracket": ["playoffs", "bracket", "double elimination", "elims", "eliminatorias"],
+    "match-briefing": ["next match", "drive team", "scouting report", "print", "partners", "opponents", "proximo partido"],
     "match-planning": ["strategy", "whiteboard", "game plan", "match plan", "planificacion"],
     "match-checklist": ["pre-match", "checklist", "drive team", "on the field", "pit crew", "lista de verificacion"],
     "battery-tracker": ["battery", "batteries", "rotation", "charging", "pit battery", "drive team", "bateria", "baterias"],

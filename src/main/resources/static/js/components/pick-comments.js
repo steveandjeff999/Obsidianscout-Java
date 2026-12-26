@@ -38,6 +38,9 @@
         return `${allEvents ? "*" : ""}${String(eventKey || "").toLowerCase()}`;
     }
 
+    /** Deleted comments that can still be undone: left out here, deleted on the server when Undo goes away. */
+    const undoable = new Set();
+
     function load(eventKey, opts) {
         if (window.Obsidianscout && Obsidianscout.hasFeature && !Obsidianscout.hasFeature("pick_list_comments")) {
             return Promise.resolve(new Map());
@@ -53,6 +56,7 @@
                 .then((list) => {
                     const byTeam = new Map();
                     (Array.isArray(list) ? list : []).forEach((c) => {
+                        if (undoable.has(c.id)) return;
                         if (!byTeam.has(c.teamNumber)) byTeam.set(c.teamNumber, []);
                         byTeam.get(c.teamNumber).push(c);
                     });
@@ -164,14 +168,22 @@
         el.querySelectorAll(".pick-comment").forEach((li) => {
             const c = list.find((x) => x.id === li.dataset.id);
             if (!c) return;
-            li.querySelector('[data-action="delete"]')?.addEventListener("click", async () => {
-                if (!window.confirm(t("comments.confirm_delete", "Delete this comment?"))) return;
-                try {
-                    await Obsidianscout.request(`/api/pick-list/comments/${encodeURIComponent(c.id)}`, { method: "DELETE" });
-                    changed();
-                } catch (err) {
-                    Obsidianscout.showToast(err.message || t("comments.delete_failed", "Could not delete the comment"), "error");
-                }
+            li.querySelector('[data-action="delete"]')?.addEventListener("click", () => {
+                // Hidden at once, deleted for good when Undo is no longer offered.
+                undoable.add(c.id);
+                changed();
+                Obsidianscout.showUndoToast(t("comments.deleted", "Comment deleted"), {
+                    undo: () => { undoable.delete(c.id); changed(); },
+                    commit: async () => {
+                        try {
+                            await Obsidianscout.request(`/api/pick-list/comments/${encodeURIComponent(c.id)}`, { method: "DELETE", keepalive: true });
+                        } catch (err) {
+                            Obsidianscout.showToast(err.message || t("comments.delete_failed", "Could not delete the comment"), "error");
+                        }
+                        undoable.delete(c.id);
+                        changed();
+                    }
+                });
             });
             li.querySelector('[data-action="edit"]')?.addEventListener("click", () => {
                 const bodyEl = li.querySelector(".pick-comment-body");

@@ -57,6 +57,10 @@
                         </label>
                     </div>
                 </div>
+                <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin-top:12px;">
+                    <input id="team-ai-adult" type="checkbox" ${currentSettings.adultConfirmed ? "checked" : ""} />
+                    <span>I am 18 or older. You must be at least 18 to add a team key, and each team member must confirm the same in their own settings before they can use it.</span>
+                </label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;">
                     <button type="button" class="btn" id="team-ai-save">Save Team AI Settings</button>
                     ${currentSettings.configured ? `<button type="button" class="btn ghost danger" id="team-ai-clear">Clear Saved Key</button>` : ""}
@@ -82,6 +86,11 @@
             async function save(clearKey) {
                 statusEl.textContent = "Saving...";
                 try {
+                    const adult = document.getElementById("team-ai-adult").checked;
+                    if (adult !== !!currentSettings.adultConfirmed) {
+                        await window.Obsidianscout.request("/api/local-ai/external/adult", { method: "PUT", json: { confirmed: adult }, noCache: true });
+                        currentSettings.adultConfirmed = adult;
+                    }
                     const updated = await window.Obsidianscout.request("/api/agent/team-settings", {
                         method: "PUT",
                         json: {

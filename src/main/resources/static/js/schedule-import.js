@@ -590,7 +590,7 @@
     async function save() {
         const mode = (document.querySelector('input[name="si-mode"]:checked') || {}).value || "merge";
         if (mode === "replace" && state.removed.length &&
-            !window.confirm(t("import.confirm_replace", "Replace will remove {n} saved matches that aren't in the file. Continue?", { n: state.removed.length }))) return;
+            !await window.Obsidianscout.confirmDialog(t("import.confirm_replace", "Replace will remove {n} saved matches that aren't in the file. Continue?", { n: state.removed.length }), { danger: true })) return;
         $("si-save").disabled = true;
         try {
             const res = await Obsidianscout.request("/api/matches/import/commit", { method: "POST", json: { eventKey: eventKey(), rows: state.rows, mode } });

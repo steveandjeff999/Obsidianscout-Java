@@ -104,7 +104,7 @@ export async function saveScoutingEntries(options) {
                     actionLabel: mode === "local" ? undefined : "Offline Fallback",
                     serverSynced: false
                 }));
-            } catch (e) { /* history is a convenience */ }
+            } catch (e) { console.warn("[Save] Couldn't add the entry to this device's history:", e); }
         });
         // Nothing durable to store into (some strict private windows): it only lives as long as this page.
         const volatile = typeof offlineSync.storageMode === "function" && offlineSync.storageMode() === "memory";
@@ -148,7 +148,7 @@ export async function saveScoutingEntries(options) {
     list.forEach((data) => {
         try {
             recordDeviceHistory(historyFor(kind, data, scoutName, "upload", { serverSynced: true, syncedAt }));
-        } catch (e) { /* history is a convenience */ }
+        } catch (e) { console.warn("[Save] Couldn't add the entry to this device's history:", e); }
     });
     receipt("server");
     return { where: "server", response, items };

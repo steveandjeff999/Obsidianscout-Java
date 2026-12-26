@@ -358,21 +358,36 @@ function openNormally(url, { replace = false, isPop = false } = {}) {
 const isOn = () => window.top === window && softNavigationFlag() !== false;
 const isPagePath = (url) => url.origin === location.origin && /^\/[a-z0-9-]+$/.test(url.pathname);
 
-function mayLeave() {
-    if (!current.scope.hasUnsavedChanges()) return true;
-    return window.confirm(t("app.unsaved_changes", "You have unsaved changes on this page. Leave without saving?"));
+/** The question on screen about leaving unsaved changes, with the history step that asked it, if one did. */
+let leaving = null;
+
+function askToLeave() {
+    return window.Obsidianscout.confirmDialog(t("app.unsaved_changes", "You have unsaved changes on this page. Leave without saving?"), { danger: true });
 }
 
 export async function navigate(href, { replace = false, pop = null } = {}) {
     const url = new URL(href, location.href);
     const isPop = !!pop;
     if (!isOn() || !isPagePath(url)) return openNormally(url.href, { replace, isPop });
-    if (!mayLeave()) {
-        if (isPop && pop.index !== current.index) {
-            ignoredPops += 1;
-            history.go(current.index - pop.index);
-        }
+    if (leaving) {
+        // Back or forward pressed while the question is open: remember where the browser is now.
+        if (isPop) leaving.pop = pop;
         return undefined;
+    }
+    if (current.scope.hasUnsavedChanges()) {
+        leaving = { pop };
+        const leave = await askToLeave();
+        const latest = leaving.pop;
+        leaving = null;
+        if (!leave) {
+            if (latest && latest.index !== current.index) {
+                ignoredPops += 1;
+                history.go(current.index - latest.index);
+            }
+            return undefined;
+        }
+        // The browser moved on while the question was open: its address is the one to show.
+        if (latest !== pop) return openNormally(location.href, { isPop: true });
     }
 
     highlight(url.pathname);

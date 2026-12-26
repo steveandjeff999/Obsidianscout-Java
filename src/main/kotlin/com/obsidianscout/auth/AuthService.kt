@@ -169,7 +169,9 @@ object AuthService {
                                 it[passwordHash] = newHash
                             }
                         }
-                    } catch (_: Throwable) {}
+                    } catch (e: Throwable) {
+                        consoleLog.warn("[Auth] Could not save the upgraded password hash for user $userUuid", e)
+                    }
                 }
                 true
             } else {
@@ -191,21 +193,34 @@ object AuthService {
                             it[lastLogin] = now
                         }
                     }
-                } catch (_: Throwable) {}
+                } catch (e: Throwable) {
+                    consoleLog.warn("[Auth] Could not record the last login for user $userUuid", e)
+                }
             }
             return record.copy(lastLogin = now.toString())
         }
         return null
     }
 
+    private val programs = setOf("FRC", "FTC")
+
+    /**
+     * The one spelling of [program] that is stored. Queries match it exactly, so an account saved as "frc" would sit on
+     * a separate team that skips the real team's registration lock and approval codes.
+     */
+    fun requireProgram(program: String): String = program.trim().uppercase().takeIf { it in programs }
+        ?: throw ApiException(HttpStatusCode.BadRequest, "Program must be FRC or FTC")
+
     private val selfRegisterRoles = setOf(UserRole.ADMIN, UserRole.ANALYTICS, UserRole.SCOUT)
 
     /**
      * Self-registration with a team role (admin, analytics, or scout). The first account on a team
      * may pick any of these; after that, the team's registration lock and its allowed
-     * self-registration roles (admin settings, all roles by default) apply.
+     * self-registration roles (admin settings, all roles by default) apply. Once the team has an admin, signing up
+     * with any role needs a code from one ([AdminApprovalService]).
      */
-    suspend fun register(username: String, teamNumber: Int, password: String, program: String = "FRC", role: UserRole = UserRole.SCOUT, email: String? = null): UserRecord {
+    suspend fun register(username: String, teamNumber: Int, password: String, program: String = "FRC", role: UserRole = UserRole.SCOUT, email: String? = null, adminApprovalCode: String? = null): UserRecord {
+        @Suppress("NAME_SHADOWING") val program = requireProgram(program)
         if (username.isBlank() || password.isBlank()) {
             throw ApiException(HttpStatusCode.BadRequest, "Username and password are required")
         }
@@ -256,6 +271,7 @@ object AuthService {
             if (existing) {
                 throw ApiException(HttpStatusCode.Conflict, "User already exists on this team")
             }
+            AdminApprovalService.requireToJoin(teamNumber, program, role, adminApprovalCode)
             val id = Users.insertAndGetId {
                 it[Users.username] = username
                 it[Users.teamNumber] = teamNumber
@@ -416,6 +432,7 @@ object AuthService {
         email: String? = null,
         customPages: List<String>? = null
     ): UserRecord {
+        @Suppress("NAME_SHADOWING") val program = requireProgram(program)
         if (username.isBlank() || password.isBlank()) {
             throw ApiException(HttpStatusCode.BadRequest, "Username and password are required")
         }
@@ -783,7 +800,7 @@ object AuthService {
         }
 
         // Perform updates and deletion in a transaction
-        transaction {
+        val freedAssignments = transaction {
             // Ensure the team-specific "Deleted User" placeholder exists
             val deletedUserEntityId = Users.selectAll().where {
                 (Users.username eq "Deleted User") and (Users.teamNumber eq targetTeam) and (Users.program eq targetProgram)
@@ -814,7 +831,13 @@ object AuthService {
                 it[QualitativeScoutingEntries.updatedAt] = java.time.Instant.now()
             }
 
-            // Transfer or clear scouting assignment references
+            // Unfinished assignments go back to unassigned (no row), so the robots show up as coverage gaps instead of
+            // looking covered by someone who left. Also clears any the placeholder was given by earlier deletions.
+            val freed = ScoutingAssignments.deleteWhere {
+                ((assignedUserId eq targetUuid) or (assignedUserId eq deletedUserEntityId)) and
+                    (status inList listOf("PENDING", "IN_PROGRESS"))
+            }
+            // Finished ones are history: keep them under the placeholder
             ScoutingAssignments.update({ ScoutingAssignments.assignedUserId eq targetUuid }) {
                 it[assignedUserId] = deletedUserEntityId
             }
@@ -837,6 +860,7 @@ object AuthService {
             // Delete password reset tokens, sessions, push tokens, and passkeys for the target user
             PasswordResetTokens.deleteWhere { userId eq targetUuid }
             com.obsidianscout.db.WidgetTokens.deleteWhere { com.obsidianscout.db.WidgetTokens.userId eq targetUuid }
+            com.obsidianscout.db.CalendarFeedTokens.deleteWhere { com.obsidianscout.db.CalendarFeedTokens.userId eq targetUuid }
             val targetSessionIds = runCatching {
                 UserSessions.select(UserSessions.id).where { UserSessions.userId eq targetUuid }
                     .map { it[UserSessions.id].value.toString() }
@@ -851,8 +875,14 @@ object AuthService {
             com.obsidianscout.db.UserPreferences.deleteWhere { com.obsidianscout.db.UserPreferences.userId eq targetUuid }
             com.obsidianscout.db.ScoutDeviceStatuses.deleteWhere { com.obsidianscout.db.ScoutDeviceStatuses.userId eq targetUuid }
 
+            com.obsidianscout.db.AssistantThreads.deleteWhere { com.obsidianscout.db.AssistantThreads.userId eq targetUserId.lowercase() }
+
             // Delete the target user
             Users.deleteWhere { Users.id eq targetUuid }
+            freed
+        }
+        if (freedAssignments > 0) {
+            com.obsidianscout.widgets.WidgetPushService.notifyTeam(targetTeam, targetProgram, "assignments")
         }
         if (targetRole == UserRole.CUSTOM) {
             com.obsidianscout.integrations.SettingsService.setCustomUserPages(targetTeam, targetProgram, targetUserId, null)
@@ -1045,6 +1075,7 @@ object AuthService {
 
     fun revokeAllSessions(userId: UUID): Int {
         com.obsidianscout.widgets.WidgetTokenService.revokeForUser(userId)
+        com.obsidianscout.calendar.CalendarFeedService.revokeForUser(userId)
         val revokedIds = transaction {
             runCatching {
                 val ids = UserSessions.select(UserSessions.id).where { UserSessions.userId eq userId }
@@ -1266,8 +1297,25 @@ object AuthService {
         }
     }
 
+    /**
+     * The picture without EXIF/GPS and other metadata. The web app re-encodes pictures, which already drops it; this
+     * covers every other client. GIF has no EXIF and is kept as it is.
+     */
+    internal fun withoutMetadata(picture: String): String {
+        val (type, bytes) = decodeProfilePicture(picture) ?: return picture
+        val format = com.obsidianscout.scouting.ImageMetadataStripper.detect(bytes)
+        if (format == null) {
+            if (type == "image/gif" && String(bytes, 0, minOf(4, bytes.size), Charsets.US_ASCII) == "GIF8") return picture
+            throw ApiException(HttpStatusCode.BadRequest, "Profile picture must be a PNG, JPEG, WebP or GIF image")
+        }
+        val clean = com.obsidianscout.scouting.ImageMetadataStripper.strip(bytes, format)
+            ?: throw ApiException(HttpStatusCode.BadRequest, "That picture is damaged. Please choose another one.")
+        return "data:${format.mime};base64,${java.util.Base64.getEncoder().encodeToString(clean)}"
+    }
+
     /** Puts a validated picture data URL in the blob store and returns the reference to keep in the row. */
-    private fun storeProfilePicture(picture: String, teamNumber: Int?, program: String?): String {
+    private fun storeProfilePicture(upload: String, teamNumber: Int?, program: String?): String {
+        val picture = withoutMetadata(upload)
         if (!com.obsidianscout.blob.BlobService.isEnabled) return picture
         val (type, bytes) = decodeProfilePicture(picture) ?: return picture
         return com.obsidianscout.blob.BlobService.ref(

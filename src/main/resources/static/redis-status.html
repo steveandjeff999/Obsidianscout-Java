@@ -1049,7 +1049,7 @@
         }
 
         async function purgeAll() {
-            if (!confirm('Purge all cached keys across the Redis cluster?')) return;
+            if (!await window.Obsidianscout.confirmDialog('Purge all cached keys across the Redis cluster?', { danger: true })) return;
             const msg = document.getElementById('actionMsg');
             msg.textContent = 'Purging cache...';
             try {
@@ -1080,7 +1080,7 @@
         }
 
         async function triggerFailover() {
-            if (!confirm('Trigger test failover? The local host will resign leadership to verify standby replica promotion.')) return;
+            if (!await window.Obsidianscout.confirmDialog('Trigger test failover? The local host will resign leadership to verify standby replica promotion.')) return;
             const msg = document.getElementById('actionMsg');
             msg.textContent = 'Resigning leadership...';
             try {

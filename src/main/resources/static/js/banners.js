@@ -331,7 +331,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Delete Banner
     async function deleteBanner(id) {
-        if (!confirm(t("banners.confirm_delete", "Are you sure you want to delete this banner?"))) {
+        if (!await window.Obsidianscout.confirmDialog(t("banners.confirm_delete", "Are you sure you want to delete this banner?"), { danger: true })) {
             return;
         }
 

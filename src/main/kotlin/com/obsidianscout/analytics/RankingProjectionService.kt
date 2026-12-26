@@ -236,19 +236,13 @@ object RankingProjectionService {
         val pairs = played.flatMap { m ->
             listOf(allianceStrength(m.red) to m.redScore!!.toDouble(), allianceStrength(m.blue) to m.blueScore!!.toDouble())
         }
-        val predictedSum = pairs.sumOf { it.first }
-        val scale = if (pairs.size >= 4 && predictedSum > 0) pairs.sumOf { it.second } / predictedSum else 1.0
-        val meanAlliance = if (teamCount > 0) {
+        val upcoming = if (teamCount > 0) {
             remaining.flatMap { listOf(allianceStrength(it.red), allianceStrength(it.blue)) }
                 .ifEmpty { pairs.map { it.first } }
                 .ifEmpty { listOf(median * 3) }
-                .average() * scale
+                .average()
         } else 0.0
-        val noise = if (pairs.size >= 8) {
-            sqrt(pairs.sumOf { (pred, actual) -> (actual - pred * scale).let { it * it } } / pairs.size)
-        } else {
-            0.25 * meanAlliance
-        }.coerceAtLeast(max(1.0, 0.05 * meanAlliance))
+        val (scale, noise) = fitScores(pairs, upcoming)
 
         // Bonus RP: each team's bonus rate, shrunk toward the event average.
         val eventBonus = if (allBonuses.isEmpty()) 0.0 else allBonuses.average()
@@ -429,6 +423,71 @@ object RankingProjectionService {
     private data class Quad(val alliance: List<Int>, val own: Int, val opp: Int, val officialRp: Int?)
 
     /** Team number from a match team key such as "frc254", "254" or a B-bot "frc254b/9254". */
+    /**
+     * What turns summed strengths into match points, and how far real scores fall from that. [pairs] are (summed
+     * strength, actual score) of played alliances; [typical] is a usual summed strength, for when few have played.
+     */
+    private fun fitScores(pairs: List<Pair<Double, Double>>, typical: Double): Pair<Double, Double> {
+        val predictedSum = pairs.sumOf { it.first }
+        val scale = if (pairs.size >= 4 && predictedSum > 0) pairs.sumOf { it.second } / predictedSum else 1.0
+        val meanAlliance = typical * scale
+        val noise = if (pairs.size >= 8) {
+            sqrt(pairs.sumOf { (pred, actual) -> (actual - pred * scale).let { it * it } } / pairs.size)
+        } else {
+            0.25 * meanAlliance
+        }.coerceAtLeast(max(1.0, 0.05 * meanAlliance))
+        return scale to noise
+    }
+
+    /** The simulation's view of one match, worked out directly: expected scores and the chance of winning. */
+    internal class WinModel(
+        private val strengths: Map<Int, Double>,
+        private val median: Double,
+        private val scale: Double,
+        private val noise: Double,
+        private val played: Map<Int, Int>
+    ) {
+        val hasStrengths: Boolean get() = strengths.isNotEmpty()
+
+        /** Points this robot is expected to add, or null when nothing is known about it. */
+        fun points(team: Int): Double? = strengths[team]?.let { it * scale }
+
+        fun score(teams: List<Int>): Double = teams.sumOf { strengths[it] ?: median } * scale
+
+        /** Match-to-match noise plus not knowing each robot's true strength, as the simulation draws them. */
+        fun scoreSd(teams: List<Int>): Double = noise * sqrt(1 + teams.sumOf { 1.0 / ((played[it] ?: 0) + 2.0) })
+
+        fun winChance(red: List<Int>, blue: List<Int>): Double {
+            if (!hasStrengths) return 0.5
+            val a = scoreSd(red)
+            val b = scoreSd(blue)
+            return normalCdf((score(red) - score(blue)) / sqrt(a * a + b * b))
+        }
+    }
+
+    /** Standard normal CDF (Abramowitz and Stegun 26.2.17, within 1e-7). */
+    internal fun normalCdf(z: Double): Double {
+        val t = 1 / (1 + 0.2316419 * kotlin.math.abs(z))
+        val tail = 0.3989422804014327 * kotlin.math.exp(-z * z / 2) *
+            t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+        return if (z >= 0) 1 - tail else tail
+    }
+
+    internal fun winModel(inputs: EventInputs): WinModel {
+        val played = inputs.simMatches.filter { it.isPlayed }
+        val numbers = (inputs.teams.map { it.teamNumber } + inputs.simMatches.flatMap { it.red + it.blue }).distinct()
+        val index = numbers.withIndex().associate { (i, n) -> n to i }
+        val strengths = inputs.strengths.filterValues { it.isFinite() }
+            .ifEmpty { if (played.size >= 3) eventOpr(numbers, index, played) else emptyMap() }
+        val median = if (strengths.isEmpty()) 1.0 else strengths.values.sorted()[strengths.size / 2]
+        fun sum(teams: List<Int>) = teams.sumOf { strengths[it] ?: median }
+        val pairs = played.flatMap { listOf(sum(it.red) to it.redScore!!.toDouble(), sum(it.blue) to it.blueScore!!.toDouble()) }
+        val typical = pairs.map { it.first }.ifEmpty { listOf(median * if (inputs.isFtc) 2 else 3) }.average()
+        val (scale, noise) = fitScores(pairs, typical)
+        val counts = played.flatMap { it.red + it.blue }.groupingBy { it }.eachCount()
+        return WinModel(strengths, median, scale, noise, counts)
+    }
+
     internal fun teamNumberFromKey(key: String): Int? {
         val trimmed = key.trim().lowercase()
         if ("/" in trimmed) return trimmed.substringAfter("/").toIntOrNull()

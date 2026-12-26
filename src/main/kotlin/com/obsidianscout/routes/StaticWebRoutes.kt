@@ -241,6 +241,8 @@ private val SITEMAP_PAGES = listOf(
     "/tutorials" to "0.7",
     "/public-data" to "0.7",
     "/contact" to "0.5",
+    "/terms" to "0.3",
+    "/privacy" to "0.3",
     "/login" to "0.3"
 )
 
@@ -356,6 +358,8 @@ fun Route.staticWebRoutes() {
             "alliance-edit" to "alliance-edit.html",
             "alliance-selection" to "alliance-selection.html",
             "pick-list" to "pick-list.html",
+            "playoff-bracket" to "playoff-bracket.html",
+            "match-briefing" to "match-briefing.html",
             "match-planning" to "match-planning.html",
             "match-checklist" to "match-checklist.html",
             "battery-tracker" to "battery-tracker.html",
@@ -387,6 +391,8 @@ fun Route.staticWebRoutes() {
             "chat" to "chat.html",
             "docs" to "docs.html",
             "contact" to "contact.html",
+            "terms" to "terms.html",
+            "privacy" to "privacy.html",
             "migration" to "migration.html",
             "config-migration" to "config-migration.html",
             "schema-history" to "schema-history.html",

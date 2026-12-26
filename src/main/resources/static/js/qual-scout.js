@@ -716,20 +716,24 @@ async function loadQualScoutPageData(me) {
 
         if (clearButton) {
             clearButton.addEventListener("click", () => {
-                if (!confirm(Obsidianscout.t("qual_scout.confirm_clear", "Are you sure you want to clear the form? All entered data will be reset."))) {
-                    return;
-                }
-                if (currentScope === "team") {
-                    if (typeof Obsidianscout.clearDraft === 'function') {
-                        Obsidianscout.clearDraft("qual-scout");
+                Obsidianscout.clearFormWithUndo({
+                    fields,
+                    root: fieldContainer,
+                    context: () => `${currentScope}|${teamSelect.value}|${matchSelect.value}`,
+                    clear: () => {
+                        if (currentScope === "team") {
+                            if (typeof Obsidianscout.clearDraft === 'function') {
+                                Obsidianscout.clearDraft("qual-scout");
+                            }
+                            clearFormFields(fields, fieldContainer);
+                        } else {
+                            currentAllianceTeams.forEach(t => {
+                                const teamCard = fieldContainer.querySelector(`[data-team-number='${t.teamNumber}']`);
+                                if (teamCard) clearFormFields(fields, teamCard);
+                            });
+                        }
                     }
-                    clearFormFields(fields, fieldContainer);
-                } else {
-                    currentAllianceTeams.forEach(t => {
-                        const teamCard = fieldContainer.querySelector(`[data-team-number='${t.teamNumber}']`);
-                        if (teamCard) clearFormFields(fields, teamCard);
-                    });
-                }
+                });
             });
         }
 

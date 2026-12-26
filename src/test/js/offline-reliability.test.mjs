@@ -467,7 +467,7 @@ test("hasMeaningfulDraftData ignores the team and match selection on its own", (
 
 // ── After-login redirect ─────────────────────────────────────────────────────
 
-test("http: 401 on a non-form page still redirects for ordinary requests", async () => {
+test("http: 401 on a non-form page goes to sign-in, which returns to the page", async () => {
     reset();
     body.dataset.page = "dashboard";
     window.Obsidianscout.checkLoginStatus = async () => false;
@@ -475,7 +475,7 @@ test("http: 401 on a non-form page still redirects for ordinary requests", async
     try {
         await assert.rejects(http.request("/api/summary"), (e) => e.status === 401);
         await new Promise((r) => setTimeout(r, 0));
-        assert.equal(location.href, "/");
+        assert.equal(location.href, `/login?next=${encodeURIComponent(location.pathname + (location.search || ""))}`);
     } finally {
         delete window.Obsidianscout.checkLoginStatus;
         body.dataset.page = "scout";

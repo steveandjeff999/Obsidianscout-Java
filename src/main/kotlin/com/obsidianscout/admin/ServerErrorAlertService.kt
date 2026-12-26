@@ -377,7 +377,10 @@ object ServerErrorAlertService {
                     java.nio.file.Files.deleteIfExists(crashFile.toPath())
                     val bakFile = com.obsidianscout.utils.SafeFileUtils.getBackupPath(crashFile.toPath())
                     java.nio.file.Files.deleteIfExists(bakFile)
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    // Left behind, it is reported again on every start.
+                    consoleLog.warn("[ServerErrorAlertService] Could not delete a crash report file that was already read", e)
+                }
             }
         }
 
@@ -395,7 +398,10 @@ object ServerErrorAlertService {
             } finally {
                 try {
                     java.nio.file.Files.deleteIfExists(oomFile.toPath())
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    // Left behind, it is reported again on every start.
+                    consoleLog.warn("[ServerErrorAlertService] Could not delete a crash report file that was already read", e)
+                }
             }
         }
     }

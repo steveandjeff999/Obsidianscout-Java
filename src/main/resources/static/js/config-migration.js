@@ -11,8 +11,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const isUserAdmin = Obsidianscout.isAdmin(me.role);
     if (!isUserAdmin) {
-        document.getElementById("admin-locked").classList.remove("hidden");
-        document.getElementById("migration-container").classList.add("hidden");
+        Obsidianscout.denyAccess("admin");
         return;
     }
 
@@ -415,7 +414,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         const confirmMsg = `Are you sure you want to execute data migration on ${total} ${activeKind.toUpperCase()} scouting records?\n\nThis will rewrite record fields according to your mapping matrix. This action cannot be automatically undone.`;
-        if (!confirm(confirmMsg)) {
+        if (!await window.Obsidianscout.confirmDialog(confirmMsg, { danger: true })) {
             return;
         }
 
@@ -428,7 +427,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
 
             Obsidianscout.showToast(res.message || "Migration completed successfully!", "success");
-            alert(`Migration Complete!\n\n${res.message || `Successfully migrated ${res.count} records.`}`);
+            await window.Obsidianscout.alertDialog(`Migration Complete!\n\n${res.message || `Successfully migrated ${res.count} records.`}`);
             await loadSchemaStatus();
         } catch (err) {
             console.error("Migration execution failed:", err);

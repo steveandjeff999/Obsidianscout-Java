@@ -361,7 +361,7 @@
             const promoteBtn = e.target.closest('.promote-member');
             if (promoteBtn) {
                 const teamNumber = parseInt(promoteBtn.dataset.team);
-                if (confirm(`Promote Team ${teamNumber} to alliance admin?`)) {
+                if (await window.Obsidianscout.confirmDialog(`Promote Team ${teamNumber} to alliance admin?`)) {
                     try {
                         await request(`/api/alliances/${allianceId}/members/${teamNumber}/promote`, { method: 'POST' });
                         showToast(`Team ${teamNumber} promoted to admin.`, 'success');
@@ -381,7 +381,7 @@
                     ? 'Leave this alliance? You will no longer see their scouting data.'
                     : `Remove Team ${teamNumber} from this alliance?`;
                 
-                if (confirm(msg)) {
+                if (await window.Obsidianscout.confirmDialog(msg, { danger: true })) {
                     try {
                         await request(`/api/alliances/${allianceId}/members/${teamNumber}`, { method: 'DELETE' });
                         showToast(isSelf ? 'You left the alliance.' : `Team ${teamNumber} removed.`, 'success');
@@ -1395,12 +1395,18 @@
     }
 
     function deleteField(index) {
-        const fields = currentConfig.fields || [];
-        if (confirm(`Delete field "${fields[index].label || fields[index].id}"?`)) {
-            fields.splice(index, 1);
-            updateRawFromVisual();
-            renderVisualFields();
-        }
+        const [removed] = currentConfig.fields.splice(index, 1);
+        const where = activeConfigKind;
+        updateRawFromVisual();
+        renderVisualFields();
+        Obsidianscout.showUndoToast(Obsidianscout.t("config.field_deleted", "Field deleted: {name}").replace("{name}", removed.label || removed.id), {
+            undo: () => {
+                if (activeConfigKind !== where || currentConfig.fields.some((field) => field.id === removed.id)) return;
+                currentConfig.fields.splice(Math.min(index, currentConfig.fields.length), 0, removed);
+                updateRawFromVisual();
+                renderVisualFields();
+            }
+        });
     }
 
     function updateRawFromVisual() {
@@ -1747,7 +1753,7 @@
             if (!selectedSharedEntry) return;
             const targetType = activeDataTab === 'match' ? 'Match' : (activeDataTab === 'pit' ? 'Pit' : 'Qualitative');
             const targetLabel = selectedSharedEntry.targetTeamNumber ? `for Team ${selectedSharedEntry.targetTeamNumber}` : '';
-            if (!confirm(`Are you sure you want to delete this shared ${targetType} entry ${targetLabel}?`)) return;
+            if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to delete this shared ${targetType} entry ${targetLabel}?`, { danger: true })) return;
 
             try {
                 let endpoint = `/api/scouting/${selectedSharedEntry.id}`;

@@ -210,7 +210,7 @@
     }
 
     async function removeSeason() {
-        if (!confirm(`Remove the ${state.program} ${state.year} canvas default? Teams on that season will make their own canvas or keep the classic list. Teams that already copied it keep their copy.`)) return;
+        if (!await window.Obsidianscout.confirmDialog(`Remove the ${state.program} ${state.year} canvas default? Teams on that season will make their own canvas or keep the classic list. Teams that already copied it keep their copy.`, { danger: true })) return;
         clearTimeout(state.saveTimer);
         state.saveTimer = null;
         try {

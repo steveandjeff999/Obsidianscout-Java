@@ -3,6 +3,7 @@ package com.obsidianscout.ai
 import com.obsidianscout.auth.ClusterCryptoUtils
 import com.obsidianscout.auth.ClusterSecretService
 import com.obsidianscout.db.UserExternalAiConfigs
+import com.obsidianscout.scouting.LegalService
 import com.obsidianscout.integrations.validateExternalApiBaseUrl
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -110,8 +111,13 @@ data class ExternalAiConfigResponse(
     val baseUrl: String = ExternalAiProvider.GEMINI.defaultBaseUrl,
     val model: String = ExternalAiProvider.GEMINI.defaultModel,
     val keyHint: String = "",
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    /** The user said they are 18 or older. No outside AI key, their own or the team's, works for them without it. */
+    val adultConfirmed: Boolean = false
 )
+
+@Serializable
+data class AdultConfirmationRequest(val confirmed: Boolean)
 
 @Serializable
 data class ExternalAiConfigUpdateRequest(
@@ -128,7 +134,8 @@ data class TeamAgentSettingsResponse(
     val baseUrl: String = ExternalAiProvider.GEMINI.defaultBaseUrl,
     val model: String = ExternalAiProvider.GEMINI.defaultModel,
     val keyHint: String = "",
-    val automationDigestEnabled: Boolean = false
+    val automationDigestEnabled: Boolean = false,
+    val adultConfirmed: Boolean = false
 )
 
 @Serializable
@@ -261,12 +268,18 @@ object ExternalAiService {
         return model
     }
 
+    /** Outside AI services require adults, so nobody uses a key here before saying they are 18 or older. */
+    private fun requireAdult(userId: UUID) {
+        check(LegalService.isConfirmedAdult(userId.toString())) { LegalService.ADULT_REQUIRED }
+    }
+
     fun getConfig(userId: UUID): ExternalAiConfigResponse {
+        val adultConfirmed = LegalService.isConfirmedAdult(userId.toString())
         val row = transaction {
             UserExternalAiConfigs.selectAll()
                 .where { UserExternalAiConfigs.userId eq userId }
                 .firstOrNull()
-        } ?: return ExternalAiConfigResponse(configured = false)
+        } ?: return ExternalAiConfigResponse(configured = false, adultConfirmed = adultConfirmed)
 
         val provider = ExternalAiProvider.fromId(row[UserExternalAiConfigs.provider]) ?: ExternalAiProvider.OPENAI
         val hasKey = row[UserExternalAiConfigs.apiKeyEnc].isNotBlank()
@@ -277,7 +290,8 @@ object ExternalAiService {
             baseUrl = row[UserExternalAiConfigs.baseUrl].ifBlank { provider.defaultBaseUrl },
             model = row[UserExternalAiConfigs.model].ifBlank { provider.defaultModel },
             keyHint = row[UserExternalAiConfigs.keyHint],
-            updatedAt = row[UserExternalAiConfigs.updatedAt].toString()
+            updatedAt = row[UserExternalAiConfigs.updatedAt].toString(),
+            adultConfirmed = adultConfirmed
         )
     }
 
@@ -286,6 +300,7 @@ object ExternalAiService {
         req: ExternalAiConfigUpdateRequest,
         resolveDns: Boolean = true
     ): ExternalAiConfigResponse {
+        require(LegalService.isConfirmedAdult(userId.toString())) { LegalService.ADULT_REQUIRED }
         val provider = ExternalAiProvider.fromId(req.provider)
             ?: throw IllegalArgumentException("Unsupported AI provider '${req.provider}'.")
         val model = validateModel(req.model)
@@ -346,6 +361,7 @@ object ExternalAiService {
     }
 
     internal fun loadResolvedConfig(userId: UUID): ResolvedExternalAiConfig {
+        requireAdult(userId)
         val row = transaction {
             UserExternalAiConfigs.selectAll()
                 .where { UserExternalAiConfigs.userId eq userId }
@@ -380,6 +396,7 @@ object ExternalAiService {
     }
 
     internal fun loadResolvedConfigWithTeamFallback(userId: UUID, teamNumber: Int, program: String): ResolvedExternalAiConfig {
+        requireAdult(userId)
         return runCatching { loadResolvedConfig(userId) }.getOrElse { userErr ->
             loadTeamFallbackConfig(teamNumber, program) ?: throw userErr
         }
@@ -413,7 +430,7 @@ object ExternalAiService {
         return VoiceScoutTokenResponse(token = name, model = VOICE_SCOUT_MODEL)
     }
 
-    fun getTeamAgentSettings(teamNumber: Int, program: String): TeamAgentSettingsResponse {
+    fun getTeamAgentSettings(userId: String, teamNumber: Int, program: String): TeamAgentSettingsResponse {
         val s = com.obsidianscout.integrations.SettingsService.getSettings(teamNumber, program)
         val provider = ExternalAiProvider.fromId(s.teamAiProvider) ?: ExternalAiProvider.GEMINI
         return TeamAgentSettingsResponse(
@@ -422,11 +439,12 @@ object ExternalAiService {
             baseUrl = s.teamAiBaseUrl.ifBlank { provider.defaultBaseUrl },
             model = s.teamAiModel.ifBlank { provider.defaultModel },
             keyHint = s.teamAiKeyHint,
-            automationDigestEnabled = s.automationDigestEnabled
+            automationDigestEnabled = s.automationDigestEnabled,
+            adultConfirmed = LegalService.isConfirmedAdult(userId)
         )
     }
 
-    fun updateTeamAgentSettings(teamNumber: Int, program: String, req: TeamAgentSettingsUpdateRequest): TeamAgentSettingsResponse {
+    fun updateTeamAgentSettings(userId: String, teamNumber: Int, program: String, req: TeamAgentSettingsUpdateRequest): TeamAgentSettingsResponse {
         val provider = ExternalAiProvider.fromId(req.provider) ?: throw IllegalArgumentException("Unsupported AI provider.")
         val baseUrl = validateBaseUrl(provider, req.baseUrl)
         val model = validateModel(req.model)
@@ -434,6 +452,7 @@ object ExternalAiService {
         if (rawKey.isNotBlank() && rawKey.length < 6) {
             throw IllegalArgumentException("API key looks too short.")
         }
+        require(rawKey.isBlank() || req.clearApiKey || LegalService.isConfirmedAdult(userId)) { LegalService.ADULT_REQUIRED }
         val newEnc = if (rawKey.isNotBlank()) encryptKey(rawKey) else null
         val newHint = if (rawKey.isNotBlank()) maskApiKey(rawKey) else null
         com.obsidianscout.integrations.SettingsService.updateTeamAgentSettings(teamNumber, program) { cur ->
@@ -451,7 +470,7 @@ object ExternalAiService {
                 automationDigestEnabled = req.automationDigestEnabled
             )
         }
-        return getTeamAgentSettings(teamNumber, program)
+        return getTeamAgentSettings(userId, teamNumber, program)
     }
 
     fun testConfig(
@@ -459,6 +478,7 @@ object ExternalAiService {
         req: ExternalAiTestRequest?,
         resolveDns: Boolean = true
     ): ExternalAiTestResponse {
+        if (!LegalService.isConfirmedAdult(userId.toString())) return ExternalAiTestResponse(ok = false, error = LegalService.ADULT_REQUIRED)
         val savedRow = transaction {
             UserExternalAiConfigs.selectAll()
                 .where { UserExternalAiConfigs.userId eq userId }

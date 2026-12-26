@@ -2,8 +2,10 @@ package com.obsidianscout.admin
 
 import com.obsidianscout.blob.BlobService
 import com.obsidianscout.db.AnalyticsReports
+import com.obsidianscout.db.AssistantThreads
 import com.obsidianscout.db.ChatGroups
 import com.obsidianscout.db.ChatMessages
+import com.obsidianscout.db.ChatReports
 import com.obsidianscout.db.FcmDeviceTokens
 import com.obsidianscout.db.MatchPredictions
 import com.obsidianscout.db.PasskeyChallenges
@@ -22,6 +24,7 @@ import com.obsidianscout.db.UserPreferences
 import com.obsidianscout.db.UserSessions
 import com.obsidianscout.db.Users
 import com.obsidianscout.db.WidgetTokens
+import com.obsidianscout.db.CalendarFeedTokens
 import com.obsidianscout.db.readTransaction
 import com.obsidianscout.utils.CSVHelper
 import kotlinx.serialization.json.JsonArray
@@ -75,7 +78,7 @@ object UserDataExportService {
     internal val parts: List<Part> = listOf(
         Part("sessions.json", UserSessions, refEq(UserSessions.userId), setOf("id", "ip_address"), "Devices you are signed in on (no session keys)."),
         Part("passkeys.json", PasskeyCredentials, refEq(PasskeyCredentials.userId), setOf("credential_id", "public_key_cose", "sign_count", "aaguid"), "Passkey names and dates (no keys)."),
-        Part("preferences.json", UserPreferences, refEq(UserPreferences.userId), description = "Synced preferences such as pinned pages."),
+        Part("preferences.json", UserPreferences, refEq(UserPreferences.userId), description = "Synced preferences such as pinned pages, and the terms you accepted."),
         Part("slack_preferences.json", SlackUserPreferences, refEq(SlackUserPreferences.userId), description = "Your Slack notification preference."),
         Part("match_entries.json", ScoutingEntries, refEq(ScoutingEntries.submittedByUserId), description = "Match scouting entries you submitted (photos are in photos/)."),
         Part("pit_entries.json", PitScoutingEntries, refEq(PitScoutingEntries.submittedByUserId), description = "Pit and prescout-pit entries you submitted (photos are in photos/)."),
@@ -84,12 +87,15 @@ object UserDataExportService {
         Part("assignments_created.json", ScoutingAssignments, nullableRefEq(ScoutingAssignments.createdByUserId), description = "Assignments you created for others."),
         Part("match_predictions.json", MatchPredictions, { _, s -> MatchPredictions.userId eq s }, description = "Your match winner picks."),
         Part("chat_messages.json", ChatMessages, refEq(ChatMessages.userId), description = "Chat messages you sent."),
+        Part("chat_reports.json", ChatReports, { _, s -> ChatReports.reporterUserId eq s }, setOf("reported_user_id", "resolved_by"), "Chat messages you reported."),
         Part("chat_read.json", UserChatLastRead, refEq(UserChatLastRead.userId), description = "When you last read each chat group."),
         Part("chat_groups_created.json", ChatGroups, nullableRefEq(ChatGroups.createdByUserId), description = "Chat groups you created."),
         Part("pick_list_comments.json", PickListComments, { _, s -> PickListComments.authorUserId eq s }, description = "Pick-list comments you wrote."),
+        Part("assistant_chats.json", AssistantThreads, { _, s -> AssistantThreads.userId eq s }, description = "Your chats with the AI assistant."),
         Part("analytics_reports.json", AnalyticsReports, refEq(AnalyticsReports.userId), description = "Custom analytics reports you saved."),
         Part("device_status.json", ScoutDeviceStatuses, refEq(ScoutDeviceStatuses.userId), description = "The last battery and storage report from your device, if your team turned that on."),
         Part("app_widgets.json", WidgetTokens, refEq(WidgetTokens.userId), setOf("id", "session_id", "token_hash"), "Home-screen widgets you set up (no keys)."),
+        Part("calendar_links.json", CalendarFeedTokens, refEq(CalendarFeedTokens.userId), setOf("id", "token_hash"), "Calendar links you made for your shifts (not the links themselves)."),
         Part("push_devices.json", FcmDeviceTokens, refEq(FcmDeviceTokens.userId), setOf("device_token"), "Phones registered for notifications (no device tokens)."),
         Part("browser_push.json", PushSubscriptions, refEq(PushSubscriptions.userId), setOf("endpoint", "auth"), "Browsers registered for notifications (no endpoints or keys).")
     )

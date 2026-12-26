@@ -41,7 +41,9 @@ const CUSTOM_GRANTABLE_PAGES = [
     { id: "event-predictor", label: "Event Predictor" },
     { id: "alliances", label: "Alliances" },
     { id: "alliance-selection", label: "Alliance Selection" },
+    { id: "playoff-bracket", label: "Playoff Bracket" },
     { id: "pick-list", label: "Pick List" },
+    { id: "match-briefing", label: "Match Briefing" },
     { id: "match-planning", label: "Match Planning" },
     { id: "event-info", label: "Event Info" },
     { id: "chat", label: "Chat" },
@@ -197,6 +199,53 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (teamFilterField) {
             teamFilterField.style.display = "none";
         }
+    }
+
+    // Only admins decide who joins the team; custom users who manage accounts don't get codes.
+    if (Obsidianscout.isSuperAdmin(me.role) || me.role === "ADMIN") {
+        document.getElementById("admin-code-section").hidden = false;
+        document.getElementById("admin-code-team-note").hidden = !Obsidianscout.isSuperAdmin(me.role);
+        const createCode = document.getElementById("admin-code-create");
+        const codeRole = document.getElementById("admin-code-role");
+        createCode.addEventListener("click", async () => {
+            createCode.disabled = true;
+            try {
+                const made = await Obsidianscout.request("/api/admin/admin-approval-codes", {
+                    method: "POST",
+                    json: {
+                        teamNumber: parseInt(document.getElementById("user-team").value, 10) || null,
+                        program: document.getElementById("user-program").value,
+                        role: codeRole.value
+                    }
+                });
+                document.getElementById("admin-code-for").textContent =
+                    t("users.admin_code_for", "{role} code for {program} team {team}:")
+                        .replace("{role}", codeRole.querySelector(`option[value="${made.role}"]`)?.textContent || made.role).replace("{program}", made.program).replace("{team}", made.teamNumber);
+                document.getElementById("admin-code-value").textContent = made.code;
+                document.getElementById("admin-code-result").hidden = false;
+            } catch (error) {
+                Obsidianscout.showToast(error.message || t("users.admin_code_failed", "The code couldn't be created. Try again."), "error");
+            } finally {
+                createCode.disabled = false;
+            }
+        });
+    }
+
+    if (Obsidianscout.isSuperAdmin(me.role)) {
+        document.getElementById("age-code-section").hidden = false;
+        const createAgeCode = document.getElementById("age-code-create");
+        createAgeCode.addEventListener("click", async () => {
+            createAgeCode.disabled = true;
+            try {
+                const made = await Obsidianscout.request("/api/admin/reactivation-codes", { method: "POST", json: {} });
+                document.getElementById("age-code-value").textContent = made.code;
+                document.getElementById("age-code-result").hidden = false;
+            } catch (error) {
+                Obsidianscout.showToast(error.message || t("users.admin_code_failed", "The code couldn't be created. Try again."), "error");
+            } finally {
+                createAgeCode.disabled = false;
+            }
+        });
     }
 
     // For ADMIN, pre-fill team number and program and lock them
@@ -501,7 +550,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const exportBtn = e.target.closest('[data-action="export"]');
             if (exportBtn && window.UserExport) {
                 const user = currentUsers.find(u => u.id === exportBtn.getAttribute("data-id"));
-                if (user && confirm(t("export.admin_confirm_lazy", "Export all data for {name}? It is made in the background and you get a notification with the download link. This is recorded in the security log.").replace("{name}", user.username))) {
+                if (user && await window.Obsidianscout.confirmDialog(t("export.admin_confirm_lazy", "Export all data for {name}? It is made in the background and you get a notification with the download link. This is recorded in the security log.").replace("{name}", user.username))) {
                     window.UserExport.start(`/api/admin/users/${encodeURIComponent(user.id)}/export`, `/api/admin/users/${encodeURIComponent(user.id)}/export/status`, exportBtn, null);
                 }
                 return;
@@ -513,7 +562,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const user = currentUsers.find(u => u.id === userId);
                 if (!user) return;
 
-                const confirmed = confirm(`Are you sure you want to delete the user "${user.username}"? Their submitted scouting data will be preserved under 'Deleted User' on their team.`);
+                const confirmed = await window.Obsidianscout.confirmDialog(`Are you sure you want to delete the user "${user.username}"? Their submitted scouting data will be preserved under 'Deleted User' on their team, and their unfinished assignments will become unassigned.`, { danger: true });
                 if (!confirmed) return;
 
                 try {

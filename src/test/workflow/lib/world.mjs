@@ -71,7 +71,8 @@ export class World {
     await this.submitLogin(actor, account);
     await actor.page.waitForURL((url) => url.pathname === '/dashboard', { timeout: 20_000 });
     await actor.settle();
-    const { user } = await actor.ok('GET', '/api/auth/me');
+    const { user, termsAccepted } = await actor.ok('GET', '/api/auth/me');
+    if (!termsAccepted) await this.acceptTerms(actor);
     assert.equal(user.username, account.username);
     assert.equal(user.teamNumber, account.teamNumber);
     if (account.role) assert.equal(user.role, account.role);
@@ -81,6 +82,23 @@ export class World {
       await actor.ok('PUT', '/api/admin/feature-flags/soft_navigation', { state: this.configuration.smoothNavigation ? 'on' : 'off', teams: [], percent: 0 });
     }
     return actor;
+  }
+
+  /** Accounts that didn't sign up themselves are asked to accept the terms on their first page. */
+  async acceptTerms(actor) {
+    await actor.$('#terms-gate').waitFor();
+    await actor.page.keyboard.press('Escape');
+    await actor.page.keyboard.press('Escape');
+    // A second Escape closes the dialog for a moment before it opens itself again.
+    await actor.page.waitForTimeout(300);
+    assert.ok(await actor.$('#terms-gate').isVisible(), 'the terms cannot be skipped');
+    await actor.select('#terms-gate-age', '16');
+    await actor.$('#terms-gate-agree').check();
+    await actor.during('POST', '/api/auth/terms/accept', () => actor.click('#terms-gate-accept'));
+    await actor.$('#terms-gate').waitFor({ state: 'detached' });
+    await actor.open('/dashboard');
+    assert.equal((await actor.ok('GET', '/api/auth/me')).termsAccepted, true);
+    assert.equal(await actor.$('#terms-gate').count(), 0, 'the terms do not come back');
   }
 
   async submitLogin(actor, account, { status = 200, path: loginPath = '/login' } = {}) {

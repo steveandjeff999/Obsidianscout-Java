@@ -99,7 +99,8 @@ internal object SessionCheckCacheSigner {
 /** How long a passed session check is reused. Pages poll every 10-30 seconds, so a few seconds missed almost every time. */
 private const val SESSION_CHECK_CACHE_SECONDS = 60L
 
-class ApiException(val status: HttpStatusCode, override val message: String) : RuntimeException(message)
+/** [errorCode] is for errors the apps show in their own way. */
+class ApiException(val status: HttpStatusCode, override val message: String, val errorCode: String? = null) : RuntimeException(message)
 
 /**
  * The user columns a session check needs. Leaves out the profile picture (up to 1 MB of base64) and the password

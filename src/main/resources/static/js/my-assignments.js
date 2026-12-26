@@ -24,6 +24,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // DOM Elements
     const eventBadge = document.getElementById("event-badge");
     const refreshBtn = document.getElementById("refresh-btn");
+    document.getElementById("calendar-btn")?.addEventListener("click", () => window.CalendarSubscribe.open());
     const heroBanner = document.getElementById("hero-banner");
     const heroCountdown = document.getElementById("hero-countdown");
     const heroTarget = document.getElementById("hero-target");

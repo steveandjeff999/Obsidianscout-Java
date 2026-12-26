@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | Match Briefing</title>
+    <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body data-page="match-briefing">
+    <script src="/js/boot-theme.js"></script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div class="card briefing-controls">
+                <div class="row gap-12 wrap justify-between align-center">
+                    <div>
+                        <h1 data-i18n="nav.match_briefing">Match Briefing</h1>
+                        <p class="notice" data-i18n="briefing.notice">Everything the drive team needs for one match, on one page.</p>
+                    </div>
+                    <div class="row gap-12 wrap align-center">
+                        <select id="match-select" class="select-wide" aria-label="Match"></select>
+                        <a class="btn ghost" id="open-predictor" href="/predictor" data-i18n="briefing.full_prediction">Full prediction</a>
+                        <button class="btn" id="print-briefing" type="button" data-i18n="briefing.print">Print</button>
+                    </div>
+                </div>
+            </div>
+            <div id="briefing-status" class="card" role="status"></div>
+            <div id="briefing" class="hidden"></div>
+        </main>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script defer src="/js/match-briefing.js"></script>
+</body>
+</html>

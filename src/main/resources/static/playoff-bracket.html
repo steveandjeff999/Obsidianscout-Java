@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ObsidianScout | Playoff Bracket</title>
+    <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body data-page="playoff-bracket">
+    <script src="/js/boot-theme.js"></script>
+
+    <div class="app-shell">
+        <aside class="sidebar"></aside>
+
+        <main class="main-content">
+            <div class="card">
+                <div class="row gap-12 wrap justify-between align-center">
+                    <div>
+                        <h1 data-i18n="nav.playoff_bracket">Playoff Bracket</h1>
+                        <p class="notice" data-i18n="bracket.notice">The double-elimination playoffs with predictions. Pick a winner in any open match to see how the rest changes.</p>
+                        <p class="notice" id="bracket-source" role="status"></p>
+                    </div>
+                    <div class="row gap-12 wrap align-center">
+                        <select id="event-filter" class="select-wide" aria-label="Event"></select>
+                        <button class="btn ghost hidden" id="clear-picks" type="button" data-i18n="bracket.clear_picks">Clear my picks</button>
+                        <a class="btn secondary" id="edit-alliances" href="/alliance-selection" data-i18n="bracket.edit_alliances">Edit alliances</a>
+                    </div>
+                </div>
+            </div>
+            <div id="bracket-status" class="card" role="status"></div>
+            <div id="bracket-body" class="hidden">
+                <section class="card" id="bracket-upper-card">
+                    <h2 data-i18n="bracket.upper">Upper bracket</h2>
+                    <div class="bracket-scroll"><div class="bracket-rounds" id="bracket-upper"></div></div>
+                </section>
+                <section class="card" id="bracket-lower-card">
+                    <h2 data-i18n="bracket.lower">Lower bracket</h2>
+                    <div class="bracket-scroll"><div class="bracket-rounds" id="bracket-lower"></div></div>
+                </section>
+                <section class="card">
+                    <h2 data-i18n="bracket.odds">Chance of winning the event</h2>
+                    <div id="bracket-odds"></div>
+                    <p class="notice" id="bracket-basis"></p>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="/js/common.js"></script>
+    <script defer src="/js/services/playoff-bracket.js"></script>
+    <script defer src="/js/playoff-bracket.js"></script>
+</body>
+</html>

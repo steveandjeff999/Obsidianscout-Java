@@ -378,7 +378,7 @@
                 const res = await fetch('/api/admin/default-configs');
                 if (!res.ok) {
                     if (res.status === 401 || res.status === 403) {
-                        alert('You must be a site admin to manage default configs.');
+                        await window.Obsidianscout.alertDialog('You must be a site admin to manage default configs.');
                         window.location.href = '/admin-settings';
                         return;
                     }
@@ -444,7 +444,7 @@
         }
 
         /* --- Visual Field Builder Logic --- */
-        function switchEditorTab(tab) {
+        async function switchEditorTab(tab) {
             activeEditorTab = tab;
             const tabVisual = document.getElementById('tab-visual');
             const tabRaw = document.getElementById('tab-raw');
@@ -471,7 +471,7 @@
                         document.getElementById('config-version').value = currentPresetConfig.version || 1;
                     }
                 } catch (e) {
-                    alert(`Raw JSON has errors. Please fix syntax before switching to Simple Editor: ${e.message}`);
+                    await window.Obsidianscout.alertDialog(`Raw JSON has errors. Please fix syntax before switching to Simple Editor: ${e.message}`);
                     return;
                 }
                 renderVisualFields();
@@ -1118,12 +1118,12 @@
                 }
                 await loadPresets();
             } catch (err) {
-                alert(`Error setting active default: ${err.message}`);
+                await window.Obsidianscout.alertDialog(`Error setting active default: ${err.message}`);
             }
         }
 
         async function deletePreset(id, name) {
-            if (!confirm(`Are you sure you want to delete the default config preset '${name}'?`)) return;
+            if (!await window.Obsidianscout.confirmDialog(`Are you sure you want to delete the default config preset '${name}'?`, { danger: true })) return;
             try {
                 if (window.Obsidianscout) {
                     await Obsidianscout.request(`/api/admin/default-configs/${id}`, { method: 'DELETE' });
@@ -1136,7 +1136,7 @@
                 }
                 await loadPresets();
             } catch (err) {
-                alert(`Error deleting preset: ${err.message}`);
+                await window.Obsidianscout.alertDialog(`Error deleting preset: ${err.message}`);
             }
         }
 
@@ -1230,7 +1230,7 @@
                     Obsidianscout.showToast(blankOptionError, 'error');
                     Obsidianscout.setButtonLoading(submitBtn, false);
                 } else {
-                    alert(blankOptionError);
+                    await window.Obsidianscout.alertDialog(blankOptionError);
                 }
                 return;
             }
@@ -1284,7 +1284,7 @@
                 closeModal();
                 await loadPresets();
             } catch (err) {
-                alert(`Error: ${err.message}`);
+                await window.Obsidianscout.alertDialog(`Error: ${err.message}`);
             } finally {
                 if (window.Obsidianscout) {
                     Obsidianscout.setButtonLoading(submitBtn, false);

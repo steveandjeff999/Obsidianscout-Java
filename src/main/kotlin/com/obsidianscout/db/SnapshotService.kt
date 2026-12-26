@@ -127,7 +127,8 @@ object SnapshotService {
         AgentProposalEvents,
         AssistantThreads,
         AgentAutomations,
-        AgentAutomationRuns
+        AgentAutomationRuns,
+        ChatReports
     )
 
     /** Tables added with the selected-features work, copied as they are (see SELECTED_FEATURES_PLAN.md). */
@@ -141,8 +142,42 @@ object SnapshotService {
         AgentProposalEvents,
         AssistantThreads,
         AgentAutomations,
-        AgentAutomationRuns
+        AgentAutomationRuns,
+        ChatReports
     )
+
+    /**
+     * Tables that belong to users but aren't in snapshots. A restore replaces the users, so these are cleared first and
+     * then put back for everyone who is still there.
+     */
+    private val keptUserTables: List<Table> = listOf(
+        PasskeyCredentials,
+        ScoutingAssignments,
+        WidgetTokens,
+        CalendarFeedTokens,
+        UserExternalAiConfigs
+    )
+
+    /** Puts [rows] back without the ones whose user is gone. A column that may be empty is emptied instead. */
+    @Suppress("UNCHECKED_CAST")
+    private fun copyRowsOfUsers(table: Table, rows: List<ResultRow>, userIds: Set<java.util.UUID>) {
+        fun missing(row: ResultRow, column: Column<*>): Boolean {
+            if (column.referee?.table != Users) return false
+            val id = when (val value = row[column as Column<Any?>]) {
+                is EntityID<*> -> value.value
+                else -> value
+            }
+            return id != null && id !in userIds
+        }
+        for (row in rows) {
+            if (table.columns.any { missing(row, it) && !it.columnType.nullable }) continue
+            table.insert { statement ->
+                table.columns.forEach { column ->
+                    statement[column as Column<Any?>] = if (missing(row, column)) null else row[column]
+                }
+            }
+        }
+    }
 
     var customStorageDirectory: File? = null
 
@@ -613,6 +648,7 @@ object SnapshotService {
                         it[createdAt] = row[ChatMessages.createdAt]
                         it[reactionsJson] = row[ChatMessages.reactionsJson]
                         it[isEdited] = row[ChatMessages.isEdited]
+                        it[isHidden] = row[ChatMessages.isHidden]
                         it[updatedAt] = row[ChatMessages.updatedAt]
                     }
                 }
@@ -845,6 +881,9 @@ object SnapshotService {
                 // below for every user who is still there after the restore.
                 val keptPreferences = if (newFeatureRows[UserPreferences] == null) UserPreferences.selectAll().toList() else emptyList()
                 UserPreferences.deleteAll()
+                val keptUserRows = keptUserTables.associateWith { it.selectAll().toList() }
+                keptUserTables.forEach { it.deleteAll() }
+                PasskeyChallenges.deleteAll()
                 ScoutDeviceStatuses.deleteAll()
                 newFeatureRows.forEach { (table, rows) -> if (rows != null && table != UserPreferences) table.deleteAll() }
                 // An older snapshot has no Slack table: keep the current connection rather than wiping it.
@@ -1268,6 +1307,7 @@ object SnapshotService {
                         it[createdAt] = row[ChatMessages.createdAt]
                         it[reactionsJson] = row[ChatMessages.reactionsJson]
                         it[isEdited] = row[ChatMessages.isEdited]
+                        it[isHidden] = row[ChatMessages.isHidden]
                         it[updatedAt] = row[ChatMessages.updatedAt]
                     }
                 }
@@ -1351,8 +1391,9 @@ object SnapshotService {
                         restoredCounts[table.tableName] = rows.size.toLong()
                     }
                 }
+                val restoredUsers = users.map { it[Users.id].value }.toSet()
+                keptUserRows.forEach { (table, rows) -> copyRowsOfUsers(table, rows, restoredUsers) }
                 if (keptPreferences.isNotEmpty()) {
-                    val restoredUsers = Users.selectAll().map { it[Users.id].value }.toSet()
                     copyRows(UserPreferences, keptPreferences.filter { it[UserPreferences.userId].value in restoredUsers })
                 }
             }
@@ -1365,7 +1406,9 @@ object SnapshotService {
             // Ensure superadmin exists from seed config in case the restored snapshot didn't have one
             try {
                 AuthService.ensureSeedSuperAdmin(AppConfigLoader.load().seed)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                consoleLog.warn("[Snapshot] Restored, but could not make sure a superadmin account exists", e)
+            }
 
             val durationMs = System.currentTimeMillis() - startTime
             val totalRecords = restoredCounts.values.sum()

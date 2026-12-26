@@ -396,8 +396,8 @@
         // Report Title click to rename
         const reportTitleDisplay = document.getElementById("report-title-display");
         if (reportTitleDisplay) {
-            reportTitleDisplay.addEventListener("click", () => {
-                const newTitle = prompt("Enter new report title:", currentReport.title);
+            reportTitleDisplay.addEventListener("click", async () => {
+                const newTitle = await window.Obsidianscout.promptDialog("Enter new report title:", currentReport.title);
                 if (newTitle && newTitle.trim()) {
                     currentReport.title = newTitle.trim();
                     updateReportHeaderUI();
@@ -854,10 +854,16 @@
     }
 
     function deleteWidget(index) {
-        if (confirm("Remove this visual from the dashboard?")) {
-            currentReport.widgets.splice(index, 1);
-            renderDashboard();
-        }
+        const report = currentReport;
+        const [removed] = report.widgets.splice(index, 1);
+        renderDashboard();
+        Obsidianscout.showUndoToast(Obsidianscout.t("custom_analytics.visual_removed", "Visual removed"), {
+            undo: () => {
+                if (currentReport !== report) return;
+                report.widgets.splice(index, 0, removed);
+                renderDashboard();
+            }
+        });
     }
 
     /**
@@ -1665,13 +1671,13 @@
 
         const btnSaveCalc = document.getElementById("btn-save-calc-measure");
         if (btnSaveCalc) {
-            btnSaveCalc.addEventListener("click", () => {
+            btnSaveCalc.addEventListener("click", async () => {
                 const name = document.getElementById("calc-metric-name").value.trim();
                 const id = document.getElementById("calc-metric-id").value.trim().replace(/[^a-zA-Z0-9_]/g, "_");
                 const formula = document.getElementById("calc-metric-formula").value.trim();
 
                 if (!name || !id || !formula) {
-                    alert("Please provide metric name, ID, and formula expression.");
+                    await window.Obsidianscout.alertDialog("Please provide metric name, ID, and formula expression.");
                     return;
                 }
 
@@ -1737,7 +1743,7 @@
                 const file = e.target.files[0];
                 if (!file) return;
                 const reader = new FileReader();
-                reader.onload = (evt) => {
+                reader.onload = async (evt) => {
                     try {
                         const parsed = JSON.parse(evt.target.result);
                         if (parsed && parsed.widgets) {
@@ -1751,7 +1757,7 @@
                             }
                         }
                     } catch (err) {
-                        alert("Invalid Report JSON format.");
+                        await window.Obsidianscout.alertDialog("Invalid Report JSON format.");
                     }
                 };
                 reader.readAsText(file);
@@ -1862,7 +1868,7 @@
                 Obsidianscout.showToast(`Report "${reportRecord.title}" loaded!`, "success");
             }
         } catch (e) {
-            alert("Failed to load report: " + e.message);
+            await window.Obsidianscout.alertDialog("Failed to load report: " + e.message);
         }
     }
 
@@ -1910,7 +1916,7 @@
                 Obsidianscout.showToast(`Report "${title}" saved successfully!`, "success");
             }
         } catch (err) {
-            alert("Failed to save report: " + err.message);
+            await window.Obsidianscout.alertDialog("Failed to save report: " + err.message);
         }
     }
 
@@ -1923,12 +1929,12 @@
                 Obsidianscout.showToast("Report duplicated!", "success");
             }
         } catch (err) {
-            alert("Failed to duplicate report: " + err.message);
+            await window.Obsidianscout.alertDialog("Failed to duplicate report: " + err.message);
         }
     }
 
     async function deleteSavedReport(reportId) {
-        if (!confirm("Are you sure you want to delete this saved report?")) return;
+        if (!await window.Obsidianscout.confirmDialog("Are you sure you want to delete this saved report?", { danger: true })) return;
         try {
             await Obsidianscout.request(`/api/custom-analytics/reports/${reportId}`, { method: "DELETE" });
             if (currentReport.id === reportId) currentReport.id = null;
@@ -1938,7 +1944,7 @@
                 Obsidianscout.showToast("Report deleted.", "info");
             }
         } catch (err) {
-            alert("Failed to delete report: " + err.message);
+            await window.Obsidianscout.alertDialog("Failed to delete report: " + err.message);
         }
     }
 
@@ -2064,10 +2070,10 @@
         downloadFile(`${currentReport.title.replace(/[^a-zA-Z0-9]/g, "_")}_report.json`, jsonStr, "application/json");
     }
 
-    function exportAggregatedCsv() {
+    async function exportAggregatedCsv() {
         const entries = getFilteredEntries();
         if (entries.length === 0) {
-            alert("No data to export.");
+            await window.Obsidianscout.alertDialog("No data to export.");
             return;
         }
 
