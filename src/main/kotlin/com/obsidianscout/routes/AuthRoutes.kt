@@ -137,6 +137,14 @@ internal suspend fun <T> withRegistrationRateLimit(ip: String, username: String,
     }
 }
 
+/** Whether [session] doesn't need to be asked to accept the terms here: a browser always needs the age check with it. */
+internal fun ApplicationCall.termsAccepted(session: UserSession): Boolean = session.publicView ||
+    if (isFromBrowser() && request.headers["X-Mobile-App"] == null) com.obsidianscout.scouting.LegalService.hasAccepted(session.userId)
+    else com.obsidianscout.scouting.LegalService.hasAcceptedInApp(session)
+
+/** Browsers always run the current pages; apps send neither header, and older ones stay in use for a while. */
+internal fun ApplicationCall.isFromBrowser(): Boolean = request.headers["Origin"] != null || request.headers["Sec-Fetch-Site"] != null
+
 fun Route.authRoutes() {
             route("/auth") {
                 post("/login") {
@@ -240,19 +248,25 @@ fun Route.authRoutes() {
                     }
                     call.respond(mapOf("reactivated" to true))
                 }
+                // Asked before anything else on the sign-up form is sent. The birth date is not kept.
+                post("/age-check") {
+                    val request = call.receive<com.obsidianscout.auth.AgeCheckRequest>()
+                    call.respond(com.obsidianscout.auth.AgeCheckResponse(com.obsidianscout.auth.BirthDateCheck.isOldEnough(request.birthDate)))
+                }
                 post("/register") {
                     val request = call.receive<RegisterRequest>()
                     val ipAddress = call.clientIp()
 
-                    // Browsers always run the current sign-up form. Released apps don't send this yet: they are asked on
-                    // their first page instead, and refusing them here would stop sign-ups in the app.
-                    val fromBrowser = call.request.headers["Origin"] != null || call.request.headers["Sec-Fetch-Site"] != null
-                    if (fromBrowser && request.acceptedTermsVersion != com.obsidianscout.scouting.LegalService.CURRENT_VERSION) {
+                    // Browsers always run the current sign-up form. Apps don't send the terms version: they accept right after.
+                    if (call.isFromBrowser() && request.acceptedTermsVersion != com.obsidianscout.scouting.LegalService.CURRENT_VERSION) {
                         throw com.obsidianscout.auth.ApiException(
                             HttpStatusCode.BadRequest,
                             "Please agree to the current Terms of Service and Privacy Policy. Reload the page and try again."
                         )
                     }
+
+                    // Needed from everyone, or leaving it out would skip the check.
+                    com.obsidianscout.auth.BirthDateCheck.requireOldEnough(request.birthDate)
 
                     val user = withRegistrationRateLimit(ipAddress, request.username) {
                         AuthService.register(
@@ -266,7 +280,7 @@ fun Route.authRoutes() {
                         )
                     }
                     // Anyone who signs up without this (an older app) is asked on their first page.
-                    request.acceptedTermsVersion?.let { com.obsidianscout.scouting.LegalService.accept(user.id, it) }
+                    request.acceptedTermsVersion?.let { com.obsidianscout.scouting.LegalService.accept(user.id, it, ageChecked = true) }
 
                     val userUuid = UUID.fromString(user.id)
                     val userAgent = call.request.headers["User-Agent"] ?: ""
@@ -375,7 +389,7 @@ fun Route.authRoutes() {
                         MeResponse(
                             responseSession,
                             com.obsidianscout.config.FeatureFlags.enabledFor(user.teamNumber, user.program),
-                            termsAccepted = session.publicView || com.obsidianscout.scouting.LegalService.hasAccepted(user.id)
+                            termsAccepted = call.termsAccepted(responseSession)
                         )
                     )
                 }
@@ -384,14 +398,26 @@ fun Route.authRoutes() {
                     call.respond(
                         TermsStatusResponse(
                             com.obsidianscout.scouting.LegalService.CURRENT_VERSION,
-                            session.publicView || com.obsidianscout.scouting.LegalService.hasAccepted(session.userId)
+                            call.termsAccepted(session)
                         )
                     )
                 }
                 post("/terms/accept") {
                     val session = call.requireSession()
                     val request = call.receive<AcceptTermsRequest>()
-                    if (session.publicView || !com.obsidianscout.scouting.LegalService.accept(session.userId, request.version)) {
+                    // Apps from before this check can't send a birth date. While app_age_check is off they may go without, but
+                    // it is recorded that nobody checked, and a browser asks the person again.
+                    val needsAge = call.isFromBrowser() || request.birthDate != null || com.obsidianscout.scouting.LegalService.appAgeCheckOn(session)
+                    if (needsAge && !com.obsidianscout.auth.BirthDateCheck.isOldEnough(request.birthDate)) {
+                        // Now we know who it is about, so the account can't just carry on.
+                        if (com.obsidianscout.auth.AgeHoldService.holdSelf(session)) call.sessions.clear<UserSession>()
+                        throw com.obsidianscout.auth.ApiException(
+                            HttpStatusCode.BadRequest,
+                            "You can't use this account because it would violate our Terms of Service.",
+                            com.obsidianscout.auth.BirthDateCheck.REFUSED_CODE
+                        )
+                    }
+                    if (session.publicView || !com.obsidianscout.scouting.LegalService.accept(session.userId, request.version, ageChecked = needsAge)) {
                         throw com.obsidianscout.auth.ApiException(HttpStatusCode.Conflict, "The terms have changed. Reload the page and try again.")
                     }
                     call.respond(TermsStatusResponse(com.obsidianscout.scouting.LegalService.CURRENT_VERSION, true))
@@ -404,7 +430,13 @@ fun Route.authRoutes() {
                     }
                     val statbotics = if (session != null) com.obsidianscout.config.FeatureFlags.statboticsOn(session.teamNumber, session.program)
                         else com.obsidianscout.config.FeatureFlags.isOnForEveryone(com.obsidianscout.config.FeatureFlags.STATBOTICS)
-                    call.respond(LoginStatusResponse(session != null, statbotics))
+                    call.respond(
+                        LoginStatusResponse(
+                            session != null,
+                            statbotics,
+                            com.obsidianscout.config.FeatureFlags.isOnForSome(com.obsidianscout.config.FeatureFlags.FTC_PROGRAM)
+                        )
+                    )
                 }
                 get("/providers") {
                     val providers = listOf(
@@ -493,6 +525,7 @@ fun Route.authRoutes() {
                         }
 
                         com.obsidianscout.auth.LoginRateLimiter.clear(ipAddress, "")
+                        com.obsidianscout.auth.ProgramAccess.require(user.teamNumber, user.program, user.role)
                         val userUuid = UUID.fromString(user.id)
                         com.obsidianscout.security.LoginGuard.onPasskeySuccess(call, user.id, user.username, user.teamNumber, user.program)
                         val userAgent = call.request.headers["User-Agent"] ?: ""

@@ -11,6 +11,7 @@ import { resolveEventKey } from '../utilities/helpers.js';
 import { markMatchingEntryAsSynced } from './device-history.js';
 import { syncAllKinds } from './entry-store.js';
 import { isLowBandwidth } from '../base/net-quality.js';
+import { guestStorageScope, isGuestMode } from '../base/guest-mode.js';
 import { PRIORITY } from '../base/request-scheduler.js';
 import {
     STORE_CHANGED_EVENT,
@@ -296,7 +297,7 @@ export function getPendingSummary(eventKey = null) {
 function withSyncLock(fn) {
     if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
         // ifAvailable: another tab already uploading the same queues means this one has nothing to do.
-        return navigator.locks.request('obsidianscout-offline-sync', { ifAvailable: true }, async (lock) => {
+        return navigator.locks.request(guestStorageScope() + 'obsidianscout-offline-sync', { ifAvailable: true }, async (lock) => {
             if (!lock) return;
             return fn();
         });
@@ -341,6 +342,8 @@ export async function syncOfflineEntries() {
 
 /** How an upload failure is handled: "reject" keeps it for review, "stop" ends this round, "skip" tries the next. */
 export function classifyUploadFailure(error) {
+    // A guest link that ended, or whose team moved to another event: the entry waits for a QR scan.
+    if (error && error.keepOnDevice) return "skip";
     const status = error && error.status;
     if (status === 401) return "stop";
     // 408 timeout / 429 too many requests: the server is busy, so the rest would fail too.
@@ -438,7 +441,7 @@ async function runSync() {
         window.dispatchEvent(new CustomEvent("obsidianscout:qualitative-entries-changed"));
     }
     if (rejectedCount > 0) {
-        showToast(`${rejectedCount} saved ${rejectedCount === 1 ? "entry was" : "entries were"} rejected by the server. Review them in Cache Manager.`, "error");
+        showToast(`${rejectedCount} saved ${rejectedCount === 1 ? "entry was" : "entries were"} rejected by the server. ${isGuestMode() ? "They are listed at the top of the page." : "Review them in Cache Manager."}`, "error");
     }
     return stopped ? "stopped" : "done";
 }

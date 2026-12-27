@@ -344,7 +344,7 @@ fun Route.chatRoutes() {
                     val usernames = com.obsidianscout.db.readTransaction {
                         com.obsidianscout.db.Users.selectAll()
                             .where {
-                                (com.obsidianscout.db.Users.teamNumber eq session.teamNumber) and
+                                (com.obsidianscout.db.Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and
                                 (com.obsidianscout.db.Users.program eq session.program) and
                                 (com.obsidianscout.db.Users.username neq "Deleted User")
                             }
@@ -358,7 +358,7 @@ fun Route.chatRoutes() {
                     val members = com.obsidianscout.db.readTransaction {
                         com.obsidianscout.db.Users.selectAll()
                             .where {
-                                (com.obsidianscout.db.Users.teamNumber eq session.teamNumber) and
+                                (com.obsidianscout.db.Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and
                                 (com.obsidianscout.db.Users.program eq session.program) and
                                 (com.obsidianscout.db.Users.username neq "Deleted User")
                             }

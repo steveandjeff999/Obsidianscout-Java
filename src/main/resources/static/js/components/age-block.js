@@ -25,6 +25,13 @@ export function ageBlockHelp(scope, onCleared) {
     contact.textContent = t("login.contact_us", "Contact Us");
     help.append(t("age_block.help", "Think this is a mistake? Contact us and ask for a reactivation code."), " ", contact);
 
+    // Nothing here asks who they are or tells the team.
+    const meanwhile = document.createElement("p");
+    const publicData = document.createElement("a");
+    publicData.href = "/public-data";
+    publicData.textContent = t("age_block.public_data", "Look at public data");
+    meanwhile.append(t("age_block.meanwhile", "You can still look at public data. If your team gave you a guest link, open it."), " ", publicData);
+
     const label = document.createElement("label");
     label.htmlFor = `age-block-code-${scope}`;
     label.textContent = t("age_block.code", "Reactivation code");
@@ -45,7 +52,7 @@ export function ageBlockHelp(scope, onCleared) {
     const error = document.createElement("p");
     error.className = "age-block-error";
     error.setAttribute("role", "alert");
-    panel.append(help, label, row, error);
+    panel.append(help, meanwhile, label, row, error);
 
     const use = async () => {
         const code = input.value.trim();

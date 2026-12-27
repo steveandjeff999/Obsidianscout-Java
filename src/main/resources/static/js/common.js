@@ -56,6 +56,8 @@ import {
 // previous copy of these unversioned modules, and a missing named export would stop every page from loading.
 import * as httpModule from './base/http.js';
 import { isPublicMode, renderPublicChrome, wirePublicLinks } from './base/public-mode.js';
+import { isGuestMode, isVisitorMode } from './base/guest-mode.js';
+import { startGuestPage } from './components/guest-chrome.js';
 import * as offlineSyncModule from './services/offline-sync.js';
 
 const isNetworkError = httpModule.isNetworkError || ((error) => {
@@ -95,6 +97,7 @@ import {
     localize,
     setLanguage,
     applyTranslations,
+    translateRebuiltPage,
     injectLanguageSelector
 } from './base/i18n.js';
 
@@ -391,7 +394,8 @@ import {
 } from './utilities/svg-filters.js';
 
 console.log("[CommonJS] Script initialized and loaded (Modular Architecture).");
-initErrorReporter();
+// Visitors without an account aren't asked to report errors.
+if (!isVisitorMode()) initErrorReporter();
 // Before the page's own scripts render, so Statbotics markup is already hidden or shown.
 initStatboticsVisibility();
 // Before any page script asks for data, so a first answer from the offline cache is noticed too.
@@ -415,6 +419,7 @@ export function hideModal(modalIdOrEl) {
 
 // Export public API to window.Obsidianscout
 window.Obsidianscout = {
+    translateRebuiltPage,
     searchMatches,
     describeMatch,
     createMatchVideoPlayer,
@@ -440,6 +445,7 @@ window.Obsidianscout = {
     markLoginStatus,
     requireAuth,
     isPublicMode,
+    isGuestMode,
     showToast,
     triggerHaptic,
     keepScreenAwake,
@@ -638,6 +644,7 @@ export {
     markLoginStatus,
     requireAuth,
     isPublicMode,
+    isGuestMode,
     showToast,
     triggerHaptic,
     keepScreenAwake,
@@ -1160,7 +1167,8 @@ async function onDOMContentLoaded() {
         // ignore
     }
 
-    // Visitors to a public data view aren't part of the team: no offline shell, no push prompt.
+    // Visitors to a public data view aren't part of the team: no offline shell, no push prompt. Guests do need the
+    // offline shell, to scout without a connection.
     if ('serviceWorker' in navigator && !isPublicMode()) {
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             console.log('[ServiceWorker] Active controller updated to new version. Updates will apply on next navigation or refresh.');
@@ -1196,7 +1204,7 @@ async function onDOMContentLoaded() {
                     reg.update().catch(err => console.warn('[ServiceWorker] Periodic update check failed:', err));
                 }, 3600000);
 
-                navigator.serviceWorker.ready.then(readyReg => {
+                if (!isGuestMode()) navigator.serviceWorker.ready.then(readyReg => {
                     scheduleIdle(() => initPushNotifications(readyReg));
                 });
             })
@@ -1215,6 +1223,23 @@ async function onDOMContentLoaded() {
         wireSidebarToggle();
         injectMobileTopBar();
         loadLocale(safeGetItem('obsidianscout:lang') || 'en').then(() => applyTranslations());
+        return;
+    }
+
+    // Guest link: the link's own pages and queue. No account, polling, sockets or messages.
+    if (isGuestMode()) {
+        await loadLocale(safeGetItem('obsidianscout:lang') || 'en');
+        if (!(await startGuestPage(document.querySelector(".sidebar")))) return;
+        wireSidebarToggle();
+        injectMobileTopBar();
+        applyTranslations();
+        startConnectionMonitoring();
+        startAutoUpload();
+        window.addEventListener("offline", () => setServerOnline(false));
+        // On the page that lists the waiting entries, they go up when the guest says so.
+        const sync = (online) => { if (online && document.body.dataset.page !== "cache-manager") syncOfflineEntries(); };
+        window.addEventListener("online", () => checkServerConnection({ force: true }).then(sync));
+        checkServerConnection().then(sync);
         return;
     }
 

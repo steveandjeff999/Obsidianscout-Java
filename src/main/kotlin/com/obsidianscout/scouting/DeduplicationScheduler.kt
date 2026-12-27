@@ -64,12 +64,14 @@ object DeduplicationScheduler {
         log.info("Running background deduplication cleanup...")
 
         // Duplicates are re-submissions of the same form by the same scout (e.g. offline sync
-        // posting twice). Entries from different scouts are kept even when their data matches.
+        // posting twice). Entries from different scouts are kept even when their data matches. That can't be told apart
+        // any more once their accounts are gone and "Deleted User" has the entries, so those are left alone.
         val matchDeleted = dedupeTable(
             table = ScoutingEntries,
             idColumn = ScoutingEntries.id,
             createdAt = ScoutingEntries.createdAt,
             dataJson = ScoutingEntries.dataJson,
+            submittedBy = ScoutingEntries.submittedByUserId,
             groupColumns = listOf(
                 ScoutingEntries.ownerTeamNumber, ScoutingEntries.program, ScoutingEntries.eventKey, ScoutingEntries.matchKey,
                 ScoutingEntries.targetTeamNumber, ScoutingEntries.isPrescout, ScoutingEntries.submittedByUserId
@@ -96,6 +98,7 @@ object DeduplicationScheduler {
             idColumn = PitScoutingEntries.id,
             createdAt = PitScoutingEntries.createdAt,
             dataJson = PitScoutingEntries.dataJson,
+            submittedBy = PitScoutingEntries.submittedByUserId,
             groupColumns = listOf(
                 PitScoutingEntries.ownerTeamNumber, PitScoutingEntries.program, PitScoutingEntries.eventKey,
                 PitScoutingEntries.targetTeamNumber, PitScoutingEntries.isPrescout, PitScoutingEntries.submittedByUserId
@@ -121,6 +124,7 @@ object DeduplicationScheduler {
             idColumn = QualitativeScoutingEntries.id,
             createdAt = QualitativeScoutingEntries.createdAt,
             dataJson = QualitativeScoutingEntries.dataJson,
+            submittedBy = QualitativeScoutingEntries.submittedByUserId,
             groupColumns = listOf(
                 QualitativeScoutingEntries.ownerTeamNumber, QualitativeScoutingEntries.program,
                 QualitativeScoutingEntries.eventKey, QualitativeScoutingEntries.matchKey,
@@ -158,6 +162,7 @@ object DeduplicationScheduler {
         idColumn: Column<EntityID<java.util.UUID>>,
         createdAt: Column<java.time.Instant>,
         dataJson: Column<String>,
+        submittedBy: Column<EntityID<java.util.UUID>>,
         groupColumns: List<Expression<*>>,
         keyOf: (ResultRow) -> K,
         keyWhere: (K) -> Op<Boolean>,
@@ -166,7 +171,10 @@ object DeduplicationScheduler {
     ): Int {
         val entries = idColumn.count()
         val keys = transaction {
+            val gone = com.obsidianscout.db.Users.select(com.obsidianscout.db.Users.id)
+                .where { com.obsidianscout.db.Users.username eq com.obsidianscout.auth.AuthService.DELETED_USERNAME }
             table.select(groupColumns + entries)
+                .where { submittedBy notInSubQuery gone }
                 .groupBy(*groupColumns.toTypedArray())
                 .having { entries greater 1L }
                 .map(keyOf)

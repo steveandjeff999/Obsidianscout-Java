@@ -48,6 +48,34 @@ class FeatureFlagsTest {
     }
 
     @Test
+    fun `FTC, guest links and the app age check start on`() {
+        assertTrue(FeatureFlags.isOnForEveryone(FeatureFlags.FTC_PROGRAM))
+        assertTrue(FeatureFlags.isOnForEveryone(FeatureFlags.GUEST_LINKS))
+        assertTrue(FeatureFlags.isOnForEveryone(FeatureFlags.APP_AGE_CHECK))
+    }
+
+    @Test
+    fun `turning FTC off leaves FRC and superadmins alone`() {
+        fun allows(team: Int, program: String, role: com.obsidianscout.auth.UserRole = com.obsidianscout.auth.UserRole.ADMIN) =
+            com.obsidianscout.auth.ProgramAccess.allows(team, program, role)
+        assertTrue(allows(16091, "FTC"))
+        assertTrue(FeatureFlags.isOnForSome(FeatureFlags.FTC_PROGRAM))
+
+        FeatureFlags.update(FeatureFlags.FTC_PROGRAM, FeatureFlagUpdateRequest("off"), "root")
+        assertFalse(allows(16091, "FTC"))
+        assertFalse(allows(16091, "ftc"))
+        assertTrue(allows(254, "FRC"))
+        assertTrue(allows(16091, "FTC", com.obsidianscout.auth.UserRole.SUPERADMIN))
+        assertFalse(FeatureFlags.isOnForSome(FeatureFlags.FTC_PROGRAM))
+
+        FeatureFlags.update(FeatureFlags.FTC_PROGRAM, FeatureFlagUpdateRequest("teams", listOf(FlagTeam(16091, "FTC"))), "root")
+        assertTrue(allows(16091, "FTC"))
+        assertFalse(allows(11115, "FTC"))
+        assertTrue(allows(254, "FRC"))
+        assertTrue(FeatureFlags.isOnForSome(FeatureFlags.FTC_PROGRAM))
+    }
+
+    @Test
     fun `evaluate handles off on teams and percent modes`() {
         assertFalse(FeatureFlags.evaluate("off", emptyList(), 100, "team_chat", 254, "FRC"))
         assertTrue(FeatureFlags.evaluate("on", emptyList(), 0, "team_chat", 254, "FRC"))

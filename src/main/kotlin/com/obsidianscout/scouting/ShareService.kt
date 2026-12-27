@@ -43,7 +43,7 @@ data class CreateShareRequest(
     val allowedTeams: String? = null, // e.g. "254,1678,1114"
     val pin: String? = null,
     val redactPrivateNotes: Boolean = true,
-    val redactScoutNames: Boolean = false,
+    val redactScoutNames: Boolean = true,
     val expiresAt: String? = null // ISO-8601 string or null for never
 )
 
@@ -790,6 +790,7 @@ object ShareService {
                 val userNames = if (allUserIds.isNotEmpty()) {
                     Users.selectAll().where { Users.id inList allUserIds }
                         .associate { it[Users.id].value to it[Users.username] }
+                        .let { com.obsidianscout.guest.GuestAccounts.withLabels(it) }
                 } else {
                     emptyMap()
                 }

@@ -1280,6 +1280,27 @@ object AgeReactivationCodes : UUIDTable("age_reactivation_codes") {
     }
 }
 
+/**
+ * Accounts locked because the person may be under 13, and what was done about them ([com.obsidianscout.auth.AgeHoldService]).
+ * The user id is plain text, so the record outlives the account. Never add an age, a name or an address here.
+ */
+object AgeHolds : UUIDTable("age_holds") {
+    val userId = varchar("user_id", 36)
+    val teamNumber = integer("team_number")
+    val program = varchar("program", 8).default("FRC")
+    /** BIRTH_DATE (they entered one under 13) | ADMIN (a team admin said so, and can undo it) | SITE_ADMIN (a superadmin said so) */
+    val origin = varchar("source", 16)
+    /** HELD | RELEASED | DELETED */
+    val status = varchar("status", 16)
+    val createdAt = timestamp("created_at")
+    val resolvedAt = timestamp("resolved_at").nullable()
+    val resolvedBy = varchar("resolved_by", 64).nullable()
+
+    init {
+        index("ix_age_holds_user", false, userId)
+    }
+}
+
 /** Chat messages reported by users ([ChatReportService]). User ids are plain text, so a report outlives the accounts in it. */
 object ChatReports : UUIDTable("chat_reports") {
     val teamNumber = integer("team_number")
@@ -1304,5 +1325,41 @@ object ChatReports : UUIDTable("chat_reports") {
     init {
         index("ix_chat_reports_status_team", false, status, teamNumber, program)
         index("ix_chat_reports_reporter", false, reporterUserId, createdAt)
+    }
+}
+
+/**
+ * Links that let people scout for a team without an account ([com.obsidianscout.guest.GuestLinkService]). Left out of
+ * backups on purpose: restoring an old one must not reopen a leaked link.
+ */
+object GuestLinks : UUIDTable("guest_links") {
+    val token = varchar("token", 64).uniqueIndex("ux_guest_links_token")
+    val teamNumber = integer("team_number")
+    val program = varchar("program", 8).default("FRC")
+    val title = varchar("title", 120)
+    /** SCOUT | ANALYTICS | CUSTOM, never an admin role. */
+    val role = varchar("role", 16).default("SCOUT")
+    /** Comma-separated: match, pit, qual. */
+    val forms = varchar("forms", 32)
+    /** JSON list of the analysis pages a CUSTOM link opens. */
+    val pagesJson = text("pages_json").default("[]")
+    /** JSON object of form name to the ids of fields the admin hid from guests. */
+    val excludedFieldsJson = text("excluded_fields_json").default("{}")
+    val pinHash = varchar("pin_hash", 255).nullable()
+    /** Goes up when the PIN changes, which ends every open guest session of this link. */
+    val credentialVersion = integer("credential_version").default(1)
+    val qrOnly = bool("qr_only").default(false)
+    /** The hidden account this link's entries belong to. */
+    val guestUserId = reference("guest_user_id", Users)
+    val createdByUsername = varchar("created_by_username", 64)
+    val createdAt = timestamp("created_at")
+    val expiresAt = timestamp("expires_at")
+    val revokedAt = timestamp("revoked_at").nullable()
+    val uploadCount = integer("upload_count").default(0)
+    val lastUsedAt = timestamp("last_used_at").nullable()
+
+    init {
+        index("ix_guest_links_team", false, teamNumber, program)
+        index("ix_guest_links_user", false, guestUserId)
     }
 }

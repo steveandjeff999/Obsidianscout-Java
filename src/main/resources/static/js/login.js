@@ -424,7 +424,57 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // The age stays in this browser: it is never put in the request.
+    // Servers can turn FTC off. Picking it then greys out the rest of the form and says why; the server refuses it too.
+    const showFtcOff = (programId, forSignIn) => {
+        const program = document.getElementById(programId);
+        const field = program.closest(".field");
+        const notice = document.createElement("div");
+        notice.className = "ftc-off-notice";
+        notice.setAttribute("role", "status");
+        const text = document.createElement("p");
+        text.textContent = t("login.ftc_off", "FTC scouting isn't offered on this server at this time. You can still use ObsidianScout for FTC by hosting your own copy.");
+        const link = document.createElement("a");
+        link.href = "https://github.com/steveandjeff999/Obsidianscout-Java";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = t("login.ftc_off_self_host", "How to host your own");
+        notice.append(text, link);
+        let allowed = false;
+        const update = () => {
+            const off = program.value === "FTC" && !allowed;
+            notice.classList.toggle("hidden", !off);
+            for (const part of field.parentElement.children) {
+                if (part === field || part === notice) continue;
+                part.inert = off;
+                part.classList.toggle("ftc-off-part", off);
+            }
+        };
+        if (forSignIn) {
+            // Superadmins keep access on any team, so they can turn FTC back on.
+            const superadmin = document.createElement("button");
+            superadmin.type = "button";
+            superadmin.className = "link-button";
+            superadmin.textContent = t("login.ftc_off_superadmin", "Superadmin sign-in");
+            superadmin.addEventListener("click", () => {
+                allowed = true;
+                update();
+                document.getElementById("username").focus();
+            });
+            notice.append(" · ", superadmin);
+        }
+        field.after(notice);
+        program.addEventListener("change", () => {
+            allowed = false;
+            update();
+        });
+        update();
+    };
+    Obsidianscout.request("/api/auth/status", { noCache: true }).then((status) => {
+        if (status?.ftc !== false) return;
+        showFtcOff("login-program", true);
+        showFtcOff("reg-program", false);
+    }).catch(() => {}); // the server still refuses FTC by itself
+
     const ageCheck = import("/js/base/age-check.js");
     ageCheck.catch(() => {}); // reported when the form is sent
     const ageNotice = document.getElementById("register-age-notice");
@@ -437,8 +487,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 ageHelp.append(ageBlockHelp("signup", () => {
                     ageNotice.hidden = true;
                     ageHelp.hidden = true;
-                    document.getElementById("reg-age").value = "";
-                    Obsidianscout.showToast(t('age_block.done', "Reactivated. Choose your age and try again."), "success");
+                    document.getElementById("reg-birth-date").value = "";
+                    Obsidianscout.showToast(t('age_block.done', "Reactivated. Enter your birth date and try again."), "success");
                 }));
             }
         }
@@ -448,18 +498,23 @@ document.addEventListener("DOMContentLoaded", () => {
     // Register
     registerForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const age = parseInt(document.getElementById("reg-age").value, 10);
+        const birthDate = document.getElementById("reg-birth-date").value;
         const termsBox = document.getElementById("reg-terms");
-        if (isNaN(age)) {
-            Obsidianscout.showToast(t('register.age_select', "Select your age"), "error");
+        if (!birthDate) {
+            Obsidianscout.showToast(t('register.birth_date_missing', "Enter your birth date"), "error");
             return;
         }
         let oldEnough;
+        Obsidianscout.setButtonLoading(registerButton, true, t('login.registering', 'Registering...'));
         try {
-            oldEnough = (await ageCheck).passesAgeCheck("signup", age);
+            // Nothing else on the form is sent until this has passed.
+            oldEnough = await (await ageCheck).passesAgeCheck("signup", birthDate, async (date) =>
+                (await Obsidianscout.request("/api/auth/age-check", { method: "POST", json: { birthDate: date } })).passed === true);
         } catch (e) {
-            Obsidianscout.showToast(t('terms.accept_failed', "That didn't save. Check your connection and try again."), "error");
+            Obsidianscout.showToast(e?.status === 400 ? e.message : t('terms.accept_failed', "That didn't save. Check your connection and try again."), "error");
             return;
+        } finally {
+            Obsidianscout.setButtonLoading(registerButton, false);
         }
         if (!oldEnough) {
             showAgeBlock().catch((e) => console.warn("[Register] Could not show the reactivation form:", e));
@@ -523,6 +578,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     password,
                     role,
                     keepMeLoggedIn,
+                    birthDate,
                     acceptedTermsVersion: termsBox.dataset.termsVersion,
                     adminApprovalCode: document.getElementById("reg-admin-code").value.trim() || null
                 }

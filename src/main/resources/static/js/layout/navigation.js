@@ -7,7 +7,7 @@ import { safeGetItem, safeSetItem } from '../base/storage.js';
 import { isAdmin, isSuperAdmin, allowedPagesForRole, PAGE_LIST_ROLES, canUseAdminPage, hasFeature, PAGE_FEATURE_FLAGS } from '../base/auth.js';
 import { wireThemeToggle } from './theme.js';
 import { statboticsOn } from '../base/statbotics.js';
-import { isPublicMode } from '../base/public-mode.js';
+import { isVisitorMode } from '../base/guest-mode.js';
 
 // Last team settings read from the cache. Unrelated writes can briefly drop "cache:/api/settings" until the next
 // fetch refills it; the sidebar keeps using these meanwhile instead of showing every page.
@@ -39,7 +39,7 @@ function setHtml(el, html) {
 
 export function setUserBadge(user) {
     // The public view draws its own sidebar (see public-mode.js); there is no signed-in user to show.
-    if (isPublicMode()) return;
+    if (isVisitorMode()) return;
     if (!user && lastUser) {
         user = lastUser;
     }
@@ -281,7 +281,7 @@ export function updateSectionHeaderVisibility(sidebar) {
  * Adjusts sidebar navigation visibility based on user role.
  */
 export function adjustNavForRole(user) {
-    if (!user || isPublicMode()) return;
+    if (!user || isVisitorMode()) return;
     const role = user.role;
     const superAdminPages = ["cluster-management", "feature-flags", "storage-manager", "error-reports", "load-profiler", "server-insights", "fcm-settings", "migration", "default-configs", "redis-status", "blob-storage"];
 

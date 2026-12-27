@@ -118,7 +118,7 @@ object EventReadinessService {
             val pit = assignments.count { it[ScoutingAssignments.assignmentType].equals("PIT", ignoreCase = true) }
 
             val users = Users.selectAll().where {
-                (Users.teamNumber eq session.teamNumber) and (Users.program eq session.program)
+                (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq session.program)
             }.count().toInt()
 
             listOf(teams, quals.size, qualSlotKeys.size, assignedSlots.size, pit, users)

@@ -142,6 +142,7 @@ object ScoutingService {
         val userNames = if (userIds.isNotEmpty()) {
             com.obsidianscout.db.Users.selectAll().where { com.obsidianscout.db.Users.id inList userIds }
                 .associate { it[com.obsidianscout.db.Users.id].value to it[com.obsidianscout.db.Users.username] }
+                .let { com.obsidianscout.guest.GuestAccounts.withLabels(it) }
         } else {
             emptyMap()
         }
@@ -246,8 +247,14 @@ object ScoutingService {
         config: ScoutingConfig,
         isPrescout: Boolean = false
     ): ScoutingEntryRecord {
+        val prepared = com.obsidianscout.guest.GuestEntrySanitizer.prepare(session, request, config, com.obsidianscout.guest.GuestForm.MATCH, isPrescout)
+        val fromGuest = prepared.fromGuest
         @Suppress("NAME_SHADOWING")
-        val request = ChoiceAnswers.sanitize(config, request)
+        val session = prepared.session
+        @Suppress("NAME_SHADOWING")
+        val config = prepared.config
+        @Suppress("NAME_SHADOWING")
+        val request = ChoiceAnswers.sanitize(config, prepared.request)
         val nonInputTypes = setOf("label", "divider", "section", "header", "text", "static_text", "info")
         val missing = config.fields.filter { field ->
             if (!field.required || field.type.lowercase() in nonInputTypes) return@filter false
@@ -290,7 +297,8 @@ object ScoutingService {
 
         // Runs for duplicates too: a re-sent entry (offline sync, cache, QR scan) must still clear the assignment.
         val completeAssignments = {
-            try {
+            // A guest did it, not the person it was assigned to.
+            if (!fromGuest) try {
                 ScoutingAssignmentService.handleScoutingSubmission(
                     ownerTeam = session.teamNumber,
                     program = session.program,
@@ -371,7 +379,7 @@ object ScoutingService {
         // Recalculate discrepancies for the group
         recalculateDiscrepancies(meta.eventKey, meta.matchKey, meta.targetTeamNumber, isPrescout)
 
-        runCatching {
+        if (!fromGuest) runCatching {
             meta.eventKey?.takeIf { it.isNotBlank() }?.let { ek ->
                 com.obsidianscout.ai.agent.AgentAutomationService.onScoutingSubmitted(
                     session.teamNumber, session.program, ek, meta.matchNumber, meta.targetTeamNumber
@@ -413,7 +421,7 @@ object ScoutingService {
             ) to conflictStr
         }
         if (record.conflictingTeams.isNotEmpty()) {
-            runCatching {
+            if (!fromGuest) runCatching {
                 com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
                     triggerType = "discrepancy_detected",
                     teamNumber = session.teamNumber,

@@ -32,7 +32,8 @@ data class AppConfig(
     val local_ai: LocalAiConfig = LocalAiConfig(),
     val redis: RedisConfig = RedisConfig(),
     val blob_storage: BlobStorageConfig = BlobStorageConfig(),
-    val security: SecurityConfig = SecurityConfig()
+    val security: SecurityConfig = SecurityConfig(),
+    val data_retention: DataRetentionConfig = DataRetentionConfig()
 ) {
     fun effectiveDatabaseConfig(): DatabaseConfig {
         val topType = database_type.trim().lowercase()
@@ -176,6 +177,29 @@ data class BlobStorageConfig(
     val migrate_existing: Boolean = true,
     /** Rows moved per batch; each batch is its own short transaction. */
     val migration_batch_size: Int = 50
+)
+
+/**
+ * How many days personal data is kept (com.obsidianscout.db.DataRetentionService). 0 keeps that kind of data. The privacy
+ * policy (static/privacy.html, section 10) states these limits, so change both together.
+ */
+@Serializable
+data class DataRetentionConfig(
+    val enabled: Boolean = true,
+    val chat_days: Int = 365,
+    /** Counted from when the report was closed, or was made if nobody closed it. */
+    val chat_report_days: Int = 5 * 365,
+    /** Error reports, and server log files since they were last written to. */
+    val error_log_days: Int = 90,
+    /** Who opened a shared link. */
+    val link_visit_days: Int = 90,
+    /** Scouting entries stay, but lose the scout's name. */
+    val scout_name_days: Int = 2 * 365,
+    val inactive_account_days: Int = 2 * 365,
+    /** How long before that the person is warned. */
+    val inactive_warning_days: Int = 30,
+    /** On a server's first run, superadmins are told what will go this long before anything is deleted. */
+    val first_run_notice_days: Int = 7
 )
 
 @Serializable

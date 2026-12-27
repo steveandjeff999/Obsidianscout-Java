@@ -316,7 +316,7 @@ object DoubleScoutService {
             // Only people on this team and program can be given its assignments.
             val allowed = if (requested.isEmpty()) emptySet() else Users.select(Users.id).where {
                 (Users.id inList requested) and (Users.program.lowerCase() eq program.lowercase()) and
-                    (Users.teamNumber eq owner)
+                    (Users.teamNumber eq owner) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.map { it[Users.id].value }.toSet()
             if (requested.isNotEmpty() && allowed.size < requested.size) {
                 throw ApiException(HttpStatusCode.BadRequest, "Some of the chosen scouts aren't on your team.")

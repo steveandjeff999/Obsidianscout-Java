@@ -5,6 +5,7 @@
  */
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
+import { isGuestMode } from '../base/guest-mode.js';
 import { downloadJson } from './data-compression.js';
 import { showToast } from '../components/toast.js';
 
@@ -75,6 +76,8 @@ export function recordDeviceHistory({
     serverSynced = false,
     syncedAt = null
 }) {
+    // Guests have no history page, and shared devices shouldn't keep what they entered.
+    if (isGuestMode()) return null;
     try {
         const history = getDeviceHistory({ pruneExpired: true });
         const now = new Date().toISOString();

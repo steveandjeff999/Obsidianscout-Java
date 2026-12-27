@@ -52,6 +52,12 @@ data class UserSession(
     /** Synthetic read-only session for a public data request (/api/public/...). Never stored in a cookie. */
     val publicView: Boolean = false,
     /**
+     * The guest link in use (/api/guest/...). [publicView] is set too, so everything closed to visitors is closed to
+     * guests; this only settles what they may save. Exists for one request and is never stored.
+     */
+    @kotlinx.serialization.Transient
+    val guest: com.obsidianscout.guest.GuestContext? = null,
+    /**
      * Set only on the per-request session [requireAdminOrPage] hands a CUSTOM user who was given an admin page:
      * that user's own pages. Such a session acts as a team admin for the one request and is never stored.
      */
@@ -115,6 +121,35 @@ private val sessionUserColumns = listOf(
 )
 
 suspend fun ApplicationCall.requireSession(): UserSession {
+    val session = checkSession()
+    // The session itself is kept, so people are signed in again if the program is turned back on.
+    if (!session.publicView && !ProgramAccess.allows(session.teamNumber, session.program, session.role)) {
+        throw ApiException(HttpStatusCode.Unauthorized, ProgramAccess.MESSAGE, ProgramAccess.ERROR_CODE)
+    }
+    requireTermsForWrites(session)
+    return session
+}
+
+/**
+ * Until someone has accepted the terms, which includes the age check, a browser may not store anything for them. Reading
+ * is left alone: pages load behind the terms dialog. Apps have to as well unless the app_age_check flag is off, for older ones
+ * that can't ask for a birth date.
+ */
+private fun ApplicationCall.requireTermsForWrites(session: UserSession) {
+    if (session.publicView || request.httpMethod == HttpMethod.Get || request.httpMethod == HttpMethod.Head) return
+    val path = request.path()
+    // Accepting, signing out, contacting us and deleting your own account have to work without it.
+    if (path.startsWith("/api/auth/") || path.startsWith("/api/contact") || path == "/api/user") return
+    val browser = request.headers["X-Mobile-App"] == null && (request.headers["Origin"] != null || request.headers["Sec-Fetch-Site"] != null)
+    if (if (browser) com.obsidianscout.scouting.LegalService.hasAcceptedCached(session.userId) else com.obsidianscout.scouting.LegalService.appMayWrite(session)) return
+    // Pages save things by themselves behind the dialog; that isn't someone probing for access.
+    attributes.put(com.obsidianscout.security.SecurityMonitor.Recorded, true)
+    throw ApiException(HttpStatusCode.Forbidden, "Please accept the current Terms of Service and Privacy Policy first. Reload the page to see them.", "TERMS_REQUIRED")
+}
+
+private suspend fun ApplicationCall.checkSession(): UserSession {
+    // Guest links likewise, as the link's hidden account; a signed-in browser is still only a guest there.
+    attributes.getOrNull(com.obsidianscout.guest.GuestContext.AttributeKey)?.let { return it.session() }
     // Public data requests run as the owner team, whoever (if anyone) is signed in.
     attributes.getOrNull(com.obsidianscout.publicdata.PublicViewContext.AttributeKey)?.let { publicView ->
         return UserSession(

@@ -114,19 +114,26 @@ private val SIDEBAR_REGEX = Regex("""<aside class="sidebar">.*?</aside>""", setO
  * What a page is built from: the app version plus the modification times of the page and base.html when they come
  * from the static/ folder (classpath resources can't change while the server runs).
  */
-private fun pageSourceStamp(fileName: String, version: String): String {
+private fun pageSourceStamp(fileName: String, version: String, ftc: Boolean): String {
     val fsFile = File("static/$fileName")
     val fsBase = File("static/base.html")
-    return "$version|${fsFile.lastModified()}|${fsBase.lastModified()}"
+    return "$version|${fsFile.lastModified()}|${fsBase.lastModified()}|$ftc"
 }
 
+private val FTC_WORDING_REGEX = Regex("<!--ftc:(.*?)-->", RegexOption.DOT_MATCHES_ALL)
+
+/** The home page keeps its FTC wording in `<!--ftc:...-->` comments, so it only shows when this server offers FTC. */
+internal fun applyFtcWording(html: String, ftc: Boolean): String =
+    FTC_WORDING_REGEX.replace(html) { if (ftc) it.groupValues[1] else "" }
+
 /** [views]: names of all pages, when this one should be served for smooth navigation (see [PageViews]). */
-private fun renderPage(fileName: String, version: String, stamp: String, views: Collection<String>?): RenderedPage? {
+private fun renderPage(fileName: String, version: String, stamp: String, views: Collection<String>?, ftc: Boolean): RenderedPage? {
     // Try filesystem first (native binary bundle with static/ folder next to binary)
     val fsFile = File("static/$fileName")
     val fsBase = File("static/base.html")
-    val html = (if (fsFile.exists()) fsFile.readText()
+    val source = (if (fsFile.exists()) fsFile.readText()
         else Thread.currentThread().contextClassLoader.getResource("static/$fileName")?.readText()) ?: return null
+    val html = applyFtcWording(source, ftc)
     val sidebar = if (fsBase.exists()) fsBase.readText().trim()
         else Thread.currentThread().contextClassLoader.getResource("static/base.html")?.readText()?.trim()
     val withSidebar = if (sidebar.isNullOrBlank()) html else html.replace(SIDEBAR_REGEX, sidebar)
@@ -175,10 +182,13 @@ internal suspend fun ApplicationCall.respondStaticHtml(
     val version = AppConfigLoader.load().current_version
     val page = measureSuspend("load-html", "Load HTML (cached)") {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val stamp = pageSourceStamp(fileName, version)
+            // Only the home page has FTC wording; the others don't need to look the flag up.
+            val ftc = fileName == "index.html" &&
+                com.obsidianscout.config.FeatureFlags.isOnForSome(com.obsidianscout.config.FeatureFlags.FTC_PROGRAM)
+            val stamp = pageSourceStamp(fileName, version, ftc)
             val key = if (views == null) fileName else "$fileName|view"
             renderedPages[key]?.takeIf { it.sourceStamp == stamp }
-                ?: renderPage(fileName, version, stamp, views)?.also { renderedPages[key] = it }
+                ?: renderPage(fileName, version, stamp, views, ftc)?.also { renderedPages[key] = it }
         }
     }
     if (page == null) {
@@ -233,6 +243,9 @@ internal val PUBLIC_DATA_PAGES = setOf(
     "graphs", "analytics", "compare", "custom-analytics", "rankings", "projected-rankings",
     "predictor", "event-predictor", "team", "match-data", "pit-data", "qual-data", "all-data"
 ) + com.obsidianscout.publicdata.PUBLIC_NOTES_PAGES
+
+/** Pages every guest link opens: the forms, and the entries still on the device. */
+private val GUEST_FORM_PAGES = setOf("scout", "pit-scout", "qual-scout", "cache-manager")
 
 /** Pages anyone can open without signing in, with their sitemap priority. Everything else needs a login. */
 private val SITEMAP_PAGES = listOf(
@@ -293,6 +306,7 @@ fun Route.staticWebRoutes() {
                 append("User-agent: *\n")
                 append("Disallow: /api/\n")
                 append("Disallow: /shared/\n")
+                append("Disallow: /guest\n")
                 append("\n")
                 append("Sitemap: $baseUrl/sitemap.xml\n")
             }
@@ -313,10 +327,20 @@ fun Route.staticWebRoutes() {
             val notesPageBlocked = page in com.obsidianscout.publicdata.PUBLIC_NOTES_PAGES && team != null &&
                 com.obsidianscout.publicdata.PublicDataService.publicSettings(team, program)?.dataPublicIncludeNotes != true
             if (team == null || page !in PUBLIC_DATA_PAGES || notesPageBlocked) {
-                call.respondStaticHtml("404.html", HttpStatusCode.NotFound)
+                call.respond(HttpStatusCode.NotFound)
             } else {
                 call.respondStaticHtml("$page.html")
             }
+        }
+
+        // Guest links: the same pages, run for someone without an account. The pages hold no data; their API calls go
+        // through /api/guest/..., which checks the link. The link itself comes after a #, so it is never sent here.
+        get("/guest") { call.respondStaticHtml("guest.html") }
+        get("/guest/{page}") {
+            val page = call.parameters["page"].orEmpty()
+            if (page in GUEST_FORM_PAGES || page in com.obsidianscout.guest.GuestPages.ALL) call.respondStaticHtml("$page.html")
+            // The 404 page comes from StatusPages; sending it here too would compress it twice and break it.
+            else call.respond(HttpStatusCode.NotFound)
         }
 
         val pages = mapOf(

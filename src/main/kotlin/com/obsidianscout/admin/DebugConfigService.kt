@@ -491,7 +491,7 @@ object DebugConfigService {
     }
 
     private fun usersOf(team: Int, program: String): List<String> = readTransaction {
-        Users.select(Users.id).where { (Users.teamNumber eq team) and (Users.program eq program) }.map { it[Users.id].value.toString() }
+        Users.select(Users.id).where { (Users.teamNumber eq team) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq program) }.map { it[Users.id].value.toString() }
     }
 
     private fun isDebugTeam(team: Int, program: String): Boolean =

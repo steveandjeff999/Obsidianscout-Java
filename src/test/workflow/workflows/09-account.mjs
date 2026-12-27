@@ -7,7 +7,7 @@ async function newMember(world, name, role = 'SCOUT') {
   await admin.open('/dashboard');
   const account = world.account(name, role);
   account.email = `${account.username}@example.com`;
-  await admin.ok('POST', '/api/admin/users', { username: account.username, teamNumber: account.teamNumber, program: account.program, password: account.password, role, email: account.email });
+  await admin.ok('POST', '/api/admin/users', { username: account.username, teamNumber: account.teamNumber, program: account.program, password: account.password, role, email: account.email, ageConfirmed: true });
   return account;
 }
 

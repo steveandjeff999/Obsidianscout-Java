@@ -208,6 +208,10 @@
                 }
                 if (num(s.bgOpacity, 0.9, 0, 1) === 0) node.classList.add("cf-zone");
                 if (!field && el.fieldId) node.classList.add("cf-broken");
+                if (field && field.guestBlocked) {
+                    node.disabled = true;
+                    node.title = localize(field.placeholder);
+                }
                 break;
             }
             case "field": {

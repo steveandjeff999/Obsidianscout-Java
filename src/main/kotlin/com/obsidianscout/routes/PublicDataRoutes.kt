@@ -160,7 +160,8 @@ private fun Route.installPublicDataGate() {
         if (contentType != null && !contentType.match(ContentType.Application.Json)) return@intercept
         val parsed = runCatching { JsonSupport.json.parseToJsonElement(text) }.getOrNull() ?: return@intercept
         val freeTextIds = if (context.includeNotes) emptySet() else PublicDataService.freeTextFieldIds(context.teamNumber, context.program)
-        val sanitized = PublicDataService.sanitize(parsed, context.includeNotes, freeTextIds).toString()
+        val freeTextWidgetIds = if (context.includeNotes) emptySet() else PublicDataService.freeTextWidgetIds(context.teamNumber, context.program)
+        val sanitized = PublicDataService.sanitize(parsed, context.includeNotes, freeTextIds, freeTextWidgetIds).toString()
         proceedWith(TextContent(sanitized, ContentType.Application.Json.withCharset(Charsets.UTF_8), message.status))
     }
 }

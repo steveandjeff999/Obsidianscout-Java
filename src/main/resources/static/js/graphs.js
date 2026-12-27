@@ -52,6 +52,7 @@ async function loadGraphsPageData() {
         ]);
 
         mainContentWrapper.innerHTML = originalMainContentHTML;
+        if (Obsidianscout.translateRebuiltPage) Obsidianscout.translateRebuiltPage();
         await initGraphsPage({ config, entries, events, settings });
     } catch (error) {
         console.error("Failed to load graphs data:", error);

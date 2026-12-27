@@ -16,6 +16,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     Obsidianscout.wireLogout();
     Obsidianscout.wireThemeToggle();
 
+    // Guests only have the entries still on this device: nothing is kept about the ones they already sent.
+    const isGuest = Obsidianscout.isGuestMode();
+    if (isGuest) {
+        const retitle = (from, key, fallback) => {
+            const el = document.querySelector(`[data-i18n="${from}"]`);
+            if (!el) return;
+            el.dataset.i18n = key;
+            el.textContent = t(key, fallback);
+        };
+        retitle("cache-manager.data_cache_manager", "guest.page.local", "Local data");
+        retitle("cache-manager.view_upload_exportimport_or_de", "guest.local_intro", "Entries you saved on this device that haven't reached the team yet. Upload them, or show their QR codes to a team member.");
+        document.querySelectorAll("#filter-type option[value^='prescout']").forEach((option) => option.remove());
+    }
+
     // Cache config mapping
     const cacheConfigs = Obsidianscout.CACHE_CONFIGS;
 
@@ -886,6 +900,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const SERVER_LISTS = { match: "/api/scouting", pit: "/api/pit-scouting", qual: "/api/qual-scouting" };
     const SERVER_CHECK_MIN_GAP_MS = 20000;
     const SERVER_CHECK_INTERVAL_MS = 60000;
+    // A guest's link may not read the team's entries, and what a guest sent leaves this page by itself.
+    const canCheckServer = !isGuest;
     let serverCheckInFlight = null;
     let lastServerCheck = null; // { at, ok, found }
     const pendingOnServer = new Set(); // identityKey() of pending cache entries the server already has
@@ -1027,6 +1043,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     /** Runs a server check unless one ran moments ago (a failed one is always retried). */
     function runServerCheck({ force = false } = {}) {
+        if (!canCheckServer) return Promise.resolve(null);
         if (serverCheckInFlight) return serverCheckInFlight;
         if (!isOnlineNow()) {
             renderServerCheckStatus(false);
@@ -1194,7 +1211,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updatePendingStats();
     updateHistoryStats();
-    if (activeTab === "pending") loadAndRenderPendingEntries();
+    if (isGuest) switchTab("pending");
+    else if (activeTab === "pending") loadAndRenderPendingEntries();
     else loadAndRenderHistoryEntries();
     renderShellStatus();
     runServerCheck();

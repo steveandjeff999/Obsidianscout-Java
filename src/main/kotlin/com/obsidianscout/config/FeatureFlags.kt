@@ -6,6 +6,7 @@ import com.obsidianscout.db.Users
 import com.obsidianscout.db.readTransaction
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -97,6 +98,9 @@ object FeatureFlags {
     const val STATBOTICS = "statbotics"
     const val AGENT_PROPOSALS = "agent_proposals"
     const val SOFT_NAVIGATION = "soft_navigation"
+    const val FTC_PROGRAM = "ftc_program"
+    const val GUEST_LINKS = "guest_links"
+    const val APP_AGE_CHECK = "app_age_check"
 
     val STATES = setOf("off", "teams", "percent", "on")
     private const val CACHE_MS = 30_000L
@@ -139,6 +143,21 @@ object FeatureFlags {
             SOFT_NAVIGATION,
             "Smooth navigation: links swap only the page content and keep the sidebar and connections running, instead of loading a whole new page. A change reaches a browser on its next full page load.",
             "on", "ui"
+        ),
+        KnownFlag(
+            FTC_PROGRAM,
+            "FTC teams can use this server. Off: nobody can sign up, sign in or stay signed in on an FTC team, and FTC public data pages are hidden. Superadmins keep access and nothing is deleted. Choose teams to keep only those FTC teams. FRC is never affected. Links and feeds a team already shared keep working.",
+            "on", "admin"
+        ),
+        KnownFlag(
+            GUEST_LINKS,
+            "Team admins can create guest links: anyone with the link scouts for that team without an account, using buttons, numbers and choices only (no text, photos or names). Off: existing links stop working at once and nobody can create new ones.",
+            "on", "scouting"
+        ),
+        KnownFlag(
+            APP_AGE_CHECK,
+            "The app can't save anything until the person has accepted the current terms with a birth date, as on the website. App versions that can't ask for a birth date can't save anything while it is on. Turn it off if teams still need them.",
+            "on", "admin"
         )
     )
 
@@ -199,6 +218,12 @@ object FeatureFlags {
         return (rows()[key]?.state ?: known.defaultState) == "on"
     }
 
+    /** Whether [key] is on for at least some teams. */
+    fun isOnForSome(key: String): Boolean {
+        val known = KNOWN.firstOrNull { it.key == key } ?: return false
+        return (rows()[key]?.state ?: known.defaultState) != "off"
+    }
+
     /** Whether Statbotics (and every EPA number from it) is on for this team. */
     fun statboticsOn(teamNumber: Int, program: String): Boolean = isOn(STATBOTICS, teamNumber, program)
 
@@ -228,7 +253,7 @@ object FeatureFlags {
         runCatching {
             readTransaction {
                 Users.select(Users.teamNumber, Users.program)
-                    .where { Users.teamNumber greater 0 }
+                    .where { (Users.teamNumber greater 0) and com.obsidianscout.guest.GuestAccounts.peopleOnly() }
                     .forEach { row ->
                         val teamNumber = row[Users.teamNumber]
                         val program = if (row[Users.program].equals("FTC", ignoreCase = true)) "FTC" else "FRC"

@@ -26,6 +26,9 @@ const isSignInNeededForUpload = offlineSync.isSignInNeededForUpload || (() => fa
  */
 export function shouldKeepOnDevice(error) {
     if (!error) return false;
+    if (error.keepOnDevice) return true;
+    // New terms came out while this page was open: the entry uploads once they are accepted.
+    if (error.data && error.data.errorCode === "TERMS_REQUIRED") return true;
     if (isNetworkError(error)) return true;
     const status = error.status;
     if (!status) return error.name === "AbortError";
@@ -108,7 +111,7 @@ export async function saveScoutingEntries(options) {
         });
         // Nothing durable to store into (some strict private windows): it only lives as long as this page.
         const volatile = typeof offlineSync.storageMode === "function" && offlineSync.storageMode() === "memory";
-        receipt("local", { signInNeeded, volatile });
+        receipt("local", { signInNeeded, volatile, guestCode: reason && reason.code });
         try { updateConnectionStatus(); } catch (e) { /* ignore */ }
         return { where: "local", error: reason || null, items };
     };

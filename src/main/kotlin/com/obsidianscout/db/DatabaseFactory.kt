@@ -98,7 +98,9 @@ object DatabaseFactory {
         AgentAutomationRuns,
         ChatReports,
         AdminApprovalCodes,
-        AgeReactivationCodes
+        AgeReactivationCodes,
+        AgeHolds,
+        GuestLinks
     )
     private val uuidMigratedTables = listOf(
         "users", "scouting_configs", "pit_scouting_configs",

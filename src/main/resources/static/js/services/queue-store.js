@@ -12,7 +12,12 @@
  * older page writes one.
  */
 
-const DB_NAME = "obsidianscout_queue_db";
+import { getGuestContext, guestQueueDbName, guestStorageScope } from '../base/guest-mode.js';
+
+// A guest link has a queue of its own: its entries can't go up with an account's sign-in, nor the other way round.
+const guest = getGuestContext();
+const SCOPE = guestStorageScope();
+const DB_NAME = guest ? guestQueueDbName(guest.linkId) : "obsidianscout_queue_db";
 const DB_VERSION = 1;
 const PENDING = "pending";
 const FAILED = "failed";
@@ -48,10 +53,11 @@ let persistRequested = false;
 // ── localStorage helpers (fallback mode and legacy migration) ───────────────
 
 function lsGet(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
+    try { return localStorage.getItem(SCOPE + key); } catch (e) { return null; }
 }
 
 function lsSet(key, value) {
+    key = SCOPE + key;
     try {
         localStorage.setItem(key, value);
         return true;
@@ -73,7 +79,7 @@ function lsSet(key, value) {
 }
 
 function lsRemove(key) {
-    try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(SCOPE + key); } catch (e) { /* ignore */ }
 }
 
 function lsKeys() {
@@ -81,7 +87,7 @@ function lsKeys() {
     try {
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            if (k) out.push(k);
+            if (k && k.startsWith(SCOPE)) out.push(k.slice(SCOPE.length));
         }
     } catch (e) { /* ignore */ }
     return out;
@@ -351,7 +357,7 @@ function wireCrossTab() {
     // Only IndexedDB needs telling: localStorage writes already reach other tabs as `storage` events.
     if (mode === "indexeddb" && typeof BroadcastChannel !== "undefined") {
         try {
-            channel = new BroadcastChannel("obsidianscout-queue");
+            channel = new BroadcastChannel(SCOPE + "obsidianscout-queue");
             channel.onmessage = () => { refreshFromDisk(); };
             if (typeof channel.unref === "function") channel.unref();
         } catch (e) {

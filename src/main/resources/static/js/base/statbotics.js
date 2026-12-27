@@ -7,12 +7,12 @@
  * the flag is on for everyone, from /api/auth/status.
  */
 import { getCachedData } from './http.js';
-import { isPublicMode } from './public-mode.js';
+import { isVisitorMode } from './guest-mode.js';
 
 let anonymousOn = null;
 
 function fromMe() {
-    if (isPublicMode()) return null;
+    if (isVisitorMode()) return null;
     try {
         const me = getCachedData("/api/auth/me");
         if (me && Array.isArray(me.features)) return me.features.includes("statbotics");

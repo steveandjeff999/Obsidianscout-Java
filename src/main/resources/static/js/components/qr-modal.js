@@ -4,6 +4,7 @@
  */
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
+import { markForQr } from '../base/guest-mode.js';
 import { showToast } from './toast.js';
 import { t } from '../base/i18n.js';
 import { compressAndChunkData } from '../services/data-compression.js';
@@ -67,6 +68,7 @@ export async function showQrModal(payload, typeLabel, teamNum, matchKey) {
         return;
     }
 
+    payload = markForQr(payload);
     let backdrop = document.getElementById("qr-modal-backdrop");
     if (!backdrop) {
         backdrop = document.createElement("div");

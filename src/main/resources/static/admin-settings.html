@@ -78,6 +78,8 @@
 
                     <button class="tab" data-tab="permissions" id="tab-permissions" type="button" data-i18n="settings.permissions">Permissions</button>
 
+                    <button class="tab hidden" data-tab="guest-links" id="tab-guest-links" type="button" data-i18n="guest_links.tab">Guest links</button>
+
                     <button class="tab" data-tab="integrations" id="tab-integrations" type="button" data-i18n="slack.tab">Integrations</button>
                 </div>
 
@@ -635,6 +637,10 @@
                     <div id="team-agent-ai-root" class="card soft mt-20"></div>
                 </div>
 
+                <div data-panel="guest-links" class="hidden">
+                    <div id="guest-links-root" class="card soft mt-20"></div>
+                </div>
+
                 <div data-panel="permissions" data-action-scope class="hidden">
 
                     <p class="notice" data-i18n="config.configure_role_page_access">Configure which pages each user role (Scout and Analytics) can access and see in the sidebar.</p>
@@ -836,6 +842,7 @@
 <script defer src="/js/components/canvas-form.js"></script>
 <script defer src="/js/components/canvas-form-editor.js"></script>
 <script defer src="/js/admin-settings.js"></script>
+<script defer src="/js/guest-links.js"></script>
 <script defer src="/js/season-rollover.js"></script>
 <script defer src="/js/event-readiness.js"></script>
 

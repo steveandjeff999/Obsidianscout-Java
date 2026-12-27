@@ -1,9 +1,9 @@
 /**
- * Age check for signing up and accepting the terms. The age itself is never stored or sent. When it is too low, only the
- * time the block ends is kept in this browser, so picking another age straight away doesn't get around it.
+ * Age check for signing up and accepting the terms. The server checks the birth date and doesn't keep it, and nothing
+ * here stores it either. When it is refused, only the time the block ends is kept in this browser, so entering another
+ * date straight away doesn't get around it.
  */
 
-export const MIN_AGE = 13;
 export const BLOCK_MS = 24 * 60 * 60 * 1000;
 const PREFIX = "obsidianscout:age_blocked_until:";
 
@@ -25,14 +25,15 @@ export function clearAgeBlock(scope, storage = globalThis.localStorage) {
     } catch (e) { /* nothing was remembered */ }
 }
 
-/** Checks a picked age. True when the person may continue; otherwise the block is remembered. */
-export function passesAgeCheck(scope, age, now = Date.now(), storage = globalThis.localStorage) {
+/**
+ * Checks a birth date (yyyy-mm-dd) with [ask], which sends it to the server and gives back whether it passed. True when
+ * the person may continue; otherwise the block is remembered. Throws, without a block, when [ask] does.
+ */
+export async function passesAgeCheck(scope, birthDate, ask, now = Date.now(), storage = globalThis.localStorage) {
     if (isAgeBlocked(scope, now, storage)) return false;
-    if (Number.isInteger(age) && age >= MIN_AGE) return true;
-    if (Number.isInteger(age)) {
-        try {
-            storage.setItem(PREFIX + scope, String(now + BLOCK_MS));
-        } catch (e) { /* private mode: this attempt is still refused */ }
-    }
+    if (await ask(birthDate)) return true;
+    try {
+        storage.setItem(PREFIX + scope, String(now + BLOCK_MS));
+    } catch (e) { /* private mode: this attempt is still refused */ }
     return false;
 }

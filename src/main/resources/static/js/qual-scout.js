@@ -45,6 +45,7 @@ async function loadQualScoutPageData(me) {
 
         // Restore original HTML
         mainContentWrapper.innerHTML = originalMainContentHTML;
+        if (Obsidianscout.translateRebuiltPage) Obsidianscout.translateRebuiltPage();
 
         // Re-query elements
         const form = document.getElementById("scouting-form");
@@ -978,7 +979,12 @@ async function loadQualScoutPageData(me) {
                 const result = await Obsidianscout.saveScoutingEntry({
                     kind: "qual-scouting", entry: payload, mode, itemExtras, scoutName, entryId: loadedEntryId
                 });
-                if (result.where === "server") {
+                if (result.where === "server" && me.guest) {
+                    // Guests have no saved entry to go back to: clear the form for the next robot.
+                    Obsidianscout.clearDraft("qual-scout");
+                    clearFormFields(fields, form);
+                    await handleSelectionChange();
+                } else if (result.where === "server") {
                     rememberSavedEntries([payload], [result.response], [loadedEntryId]);
                     if (result.response && result.response.id) loadedEntryId = result.response.id;
                     Obsidianscout.clearDraft("qual-scout");
@@ -1046,7 +1052,7 @@ async function loadQualScoutPageData(me) {
                 endpoint: "/api/qual-scouting/batch",
                 body: (items) => ({ entries: items.map(item => item.data) })
             });
-            if (result.where === "server") {
+            if (result.where === "server" && !me.guest) {
                 const responses = Array.isArray(result.response) ? result.response : [];
                 rememberSavedEntries(entriesToSave, responses);
                 responses.forEach((saved) => {
@@ -1440,7 +1446,7 @@ function buildField(field) {
         case "label":
         case "info": {
             const staticDisplay = document.createElement("div");
-            staticDisplay.className = "static-text-display";
+            staticDisplay.className = `static-text-display${field.guestBlocked ? " guest-blocked" : ""}`;
             staticDisplay.textContent = (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(field.label) : (field.label || "");
             if (field.placeholder) {
                 const sub = document.createElement("div");

@@ -271,7 +271,7 @@ object SlackIntegrationService {
     // ---- Team members and links ----
 
     fun teamMembers(team: Int, program: String): List<SlackTeamMember> = readTransaction {
-        Users.selectAll().where { (Users.teamNumber eq team) and (Users.program eq program) }.map {
+        Users.selectAll().where { (Users.teamNumber eq team) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq program) }.map {
             SlackTeamMember(it[Users.id].value.toString(), it[Users.username], it[Users.role], it[Users.email].orEmpty())
         }
     }

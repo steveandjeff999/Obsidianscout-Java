@@ -2,6 +2,7 @@ package com.obsidianscout.publicdata
 
 import com.obsidianscout.config.ConfigService
 import com.obsidianscout.config.JsonSupport
+import com.obsidianscout.config.ScoutingField
 import com.obsidianscout.db.ApiEvents
 import com.obsidianscout.db.ApiTeams
 import com.obsidianscout.db.AppSettings
@@ -79,7 +80,7 @@ object PublicDataService {
      * falls back to the global (team 0) defaults, and those must never make every team without a row public.
      */
     fun publicSettings(teamNumber: Int, program: String): ApiSettings? {
-        if (teamNumber <= 0) return null
+        if (teamNumber <= 0 || !com.obsidianscout.auth.ProgramAccess.isServed(teamNumber, program)) return null
         val json = runCatching {
             readTransaction {
                 AppSettings.select(AppSettings.settingsJson)
@@ -144,7 +145,7 @@ object PublicDataService {
                 val parsed = runCatching {
                     JsonSupport.json.decodeFromString(ApiSettings.serializer(), row[AppSettings.settingsJson])
                 }.getOrNull() ?: return@mapNotNull null
-                if (!parsed.dataPublic) null
+                if (!parsed.dataPublic || !com.obsidianscout.auth.ProgramAccess.isServed(row[AppSettings.teamNumber], row[AppSettings.program])) null
                 else Triple(row[AppSettings.teamNumber], row[AppSettings.program], parsed.dataPublicIncludeNotes)
             }
         if (publicTeams.isEmpty()) return@readTransaction PublicDirectoryResponse(emptyList())
@@ -217,20 +218,34 @@ object PublicDataService {
     /** Keys that hold credentials. Configs can still carry legacy API keys, so these are always stripped. */
     private val SECRET_KEYS = setOf("tba_key", "first_key", "first_username", "match13_key", "apikeys", "tbakey", "firstkey", "match13key", "firstusername")
 
-    /** Field ids of free-text answers in the team's three configs: textarea fields, and text fields named as notes. */
+    /**
+     * Keys that hold free-text answers from the team's three configs (textarea fields, and text fields named as notes):
+     * the field ids, and the same ids with the form in front (`match_story`) as the custom analytics dataset has them.
+     */
     fun freeTextFieldIds(teamNumber: Int, program: String): Set<String> {
-        val configs = listOfNotNull(
-            runCatching { ConfigService.getConfig(teamNumber, program) }.getOrNull(),
-            runCatching { ConfigService.getPitConfig(teamNumber, program) }.getOrNull(),
-            runCatching { ConfigService.getQualitativeConfig(teamNumber, program) }.getOrNull()
+        val configs = listOf(
+            "match_" to runCatching { ConfigService.getConfig(teamNumber, program) }.getOrNull(),
+            "pit_" to runCatching { ConfigService.getPitConfig(teamNumber, program) }.getOrNull(),
+            "qual_" to runCatching { ConfigService.getQualitativeConfig(teamNumber, program) }.getOrNull()
         )
-        return configs.flatMap { it.fields }
-            .filter { f ->
-                val type = f.type.lowercase()
-                type == "textarea" || (type == "text" && looksLikeNotes(f.id + " " + f.label))
-            }
-            .map { it.id }
-            .toSet()
+        return configs.flatMap { (prefix, config) ->
+            config?.fields.orEmpty().filter { isFreeTextField(it) }.flatMap { listOf(it.id, prefix + it.id) }
+        }.toSet()
+    }
+
+    /** Ids of the match config's charts that count a free-text field's answers, so their labels are the typed text. */
+    fun freeTextWidgetIds(teamNumber: Int, program: String): Set<String> {
+        val config = runCatching { ConfigService.getConfig(teamNumber, program) }.getOrNull() ?: return emptySet()
+        val fields = config.fields.associateBy { it.id }
+        return config.analytics.filter { widget ->
+            val fieldId = widget.fieldId ?: return@filter false
+            fields[fieldId]?.let { isFreeTextField(it) } ?: looksLikeNotes(fieldId)
+        }.map { it.id }.toSet()
+    }
+
+    private fun isFreeTextField(field: ScoutingField): Boolean {
+        val type = field.type.lowercase()
+        return type == "textarea" || (type == "text" && looksLikeNotes(field.id + " " + field.label))
     }
 
     private fun looksLikeNotes(name: String): Boolean {
@@ -244,7 +259,7 @@ object PublicDataService {
         return p.isString && p.content.isNotBlank() && p.doubleOrNull == null && p.booleanOrNull == null
     }
 
-    fun sanitize(element: JsonElement, includeNotes: Boolean, freeTextIds: Set<String>): JsonElement = when (element) {
+    fun sanitize(element: JsonElement, includeNotes: Boolean, freeTextIds: Set<String>, freeTextWidgetIds: Set<String> = emptySet()): JsonElement = when (element) {
         is JsonObject -> JsonObject(element.mapNotNull { (key, value) ->
             val lower = key.lowercase()
             when {
@@ -252,19 +267,26 @@ object PublicDataService {
                 lower in NAME_KEYS && value is JsonPrimitive && value.isString -> key to JsonPrimitive("Scout")
                 // Game pieces can be called "notes" (2024), so only redact typed text, never counts.
                 !includeNotes && isFreeText(value) && (key in freeTextIds || looksLikeNotes(lower)) -> key to JsonPrimitive("")
+                !includeNotes && key == "series" && value is JsonArray && (element["id"] as? JsonPrimitive)?.content in freeTextWidgetIds -> key to withoutTypedLabels(value)
                 // Entries often carry their answers as an embedded JSON string; sanitize inside it too.
-                lower == "datajson" && value is JsonPrimitive && value.isString -> key to sanitizeJsonString(value.content, includeNotes, freeTextIds)
-                else -> key to sanitize(value, includeNotes, freeTextIds)
+                lower == "datajson" && value is JsonPrimitive && value.isString -> key to sanitizeJsonString(value.content, includeNotes, freeTextIds, freeTextWidgetIds)
+                else -> key to sanitize(value, includeNotes, freeTextIds, freeTextWidgetIds)
             }
         }.toMap())
-        is JsonArray -> JsonArray(element.map { sanitize(it, includeNotes, freeTextIds) })
+        is JsonArray -> JsonArray(element.map { sanitize(it, includeNotes, freeTextIds, freeTextWidgetIds) })
         else -> element
     }
 
-    private fun sanitizeJsonString(text: String, includeNotes: Boolean, freeTextIds: Set<String>): JsonPrimitive {
+    private fun sanitizeJsonString(text: String, includeNotes: Boolean, freeTextIds: Set<String>, freeTextWidgetIds: Set<String>): JsonPrimitive {
         val parsed = runCatching { JsonSupport.json.parseToJsonElement(text) }.getOrNull() ?: return JsonPrimitive(text)
-        return JsonPrimitive(sanitize(parsed, includeNotes, freeTextIds).toString())
+        return JsonPrimitive(sanitize(parsed, includeNotes, freeTextIds, freeTextWidgetIds).toString())
     }
+
+    /** A chart's points with typed labels blanked; the counts stay. */
+    private fun withoutTypedLabels(series: JsonArray): JsonArray = JsonArray(series.map { point ->
+        val label = (point as? JsonObject)?.get("label")
+        if (label != null && isFreeText(label)) JsonObject(point + ("label" to JsonPrimitive(""))) else point
+    })
 
     /** User id of the synthetic read-only session public requests run as. Matches no real user. */
     val PUBLIC_USER_ID: String = UUID(0L, 0L).toString()

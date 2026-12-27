@@ -222,6 +222,30 @@ fun Route.adminRoutes() {
                         )
                     )
                 }
+                // Accounts that may belong to someone under 13: any admin can lock one and undo a team admin's lock, a superadmin decides.
+                post("/users/{id}/under-13") {
+                    val session = call.requireAdminOrPage("users")
+                    com.obsidianscout.auth.AgeHoldService.holdByAdmin(session, call.parameters["id"].orEmpty())
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                delete("/users/{id}/under-13") {
+                    val session = call.requireAdminOrPage("users")
+                    com.obsidianscout.auth.AgeHoldService.releaseByAdmin(session, call.parameters["id"].orEmpty())
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                get("/age-holds") {
+                    call.respond(com.obsidianscout.auth.AgeHoldService.list(call.requireSuperAdmin()))
+                }
+                post("/age-holds/{id}/release") {
+                    com.obsidianscout.auth.AgeHoldService.release(call.requireSuperAdmin(), call.parameters["id"].orEmpty())
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                post("/age-holds/{id}/delete") {
+                    val session = call.requireSuperAdmin()
+                    val request = call.receive<com.obsidianscout.auth.DeleteHeldAccountRequest>()
+                    com.obsidianscout.auth.AgeHoldService.deleteAccount(session, call.parameters["id"].orEmpty(), request.deleteEntries)
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 post("/reactivation-codes") {
                     call.respond(com.obsidianscout.auth.AgeReactivationService.create(call.requireSuperAdmin()))
                 }
@@ -232,6 +256,9 @@ fun Route.adminRoutes() {
                 post("/users") {
                     val session = call.requireAdminOrPage("users")
                     val request = call.receive<CreateUserRequest>()
+                    if (request.ageConfirmed != true) {
+                        throw com.obsidianscout.auth.ApiException(HttpStatusCode.BadRequest, "Confirm that this person is 13 or older. If you don't see the box, reload the page or update the app.", "AGE_NOT_CONFIRMED")
+                    }
                     val targetTeam = if (session.role == UserRole.SUPERADMIN) request.teamNumber else session.teamNumber
                     val targetProgram = if (session.role == UserRole.SUPERADMIN) request.program else session.program
                     val user = AuthService.createUser(

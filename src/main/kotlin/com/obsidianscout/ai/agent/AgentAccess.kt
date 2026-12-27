@@ -107,7 +107,7 @@ object AgentAccess {
 
     /** Team members (id, name, role) for user pickers and reviewer notifications. */
     fun teamMembers(teamNumber: Int, program: String): List<UserSession> = readTransaction {
-        Users.selectAll().where { Users.teamNumber eq teamNumber }.toList()
+        Users.selectAll().where { (Users.teamNumber eq teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() }.toList()
     }.filter { it[Users.program].equals(program, ignoreCase = true) }.mapNotNull { row ->
         val role = runCatching { UserRole.valueOf(row[Users.role].trim().uppercase()) }.getOrNull() ?: return@mapNotNull null
         UserSession(

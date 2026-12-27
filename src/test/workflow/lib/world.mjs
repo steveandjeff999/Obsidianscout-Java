@@ -92,9 +92,14 @@ export class World {
     // A second Escape closes the dialog for a moment before it opens itself again.
     await actor.page.waitForTimeout(300);
     assert.ok(await actor.$('#terms-gate').isVisible(), 'the terms cannot be skipped');
-    await actor.select('#terms-gate-age', '16');
+    await actor.fill('#terms-gate-birth-date', '2010-05-17');
     await actor.$('#terms-gate-agree').check();
-    await actor.during('POST', '/api/auth/terms/accept', () => actor.click('#terms-gate-accept'));
+    // The date is read back first, and can still be changed.
+    await actor.click('#terms-gate-accept');
+    await actor.click('dialog[data-kind=confirm] .btn.secondary');
+    await actor.$('dialog[data-kind=confirm]').waitFor({ state: 'detached' });
+    await actor.click('#terms-gate-accept');
+    await actor.during('POST', '/api/auth/terms/accept', () => actor.click('dialog[data-kind=confirm] [data-dialog-accept]'));
     await actor.$('#terms-gate').waitFor({ state: 'detached' });
     await actor.open('/dashboard');
     assert.equal((await actor.ok('GET', '/api/auth/me')).termsAccepted, true);

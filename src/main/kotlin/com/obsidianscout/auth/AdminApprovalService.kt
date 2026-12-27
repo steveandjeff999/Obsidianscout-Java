@@ -53,6 +53,7 @@ object AdminApprovalService {
             throw ApiException(HttpStatusCode.Forbidden, "This account can't make approval codes. Please contact us.")
         }
         if (team <= 0) throw ApiException(HttpStatusCode.BadRequest, "A valid team number is required")
+        ProgramAccess.require(team, program, request.role)
 
         val settings = com.obsidianscout.integrations.SettingsService.getSettings(team, program)
         val roles = com.obsidianscout.integrations.normalizeSelfRegisterRoles(settings.selfRegisterRoles)

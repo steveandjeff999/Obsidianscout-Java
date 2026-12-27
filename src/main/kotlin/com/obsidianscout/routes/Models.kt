@@ -35,11 +35,17 @@ data class RegisterRequest(
     /** The version of the terms and privacy policy the user agreed to ([com.obsidianscout.scouting.LegalService]). */
     val acceptedTermsVersion: String? = null,
     /** Needed to sign up, with any role, to a team that already has an admin. */
-    val adminApprovalCode: String? = null
+    val adminApprovalCode: String? = null,
+    /** yyyy-MM-dd. Checked and dropped, never stored ([com.obsidianscout.auth.BirthDateCheck]). */
+    val birthDate: String? = null
 )
 
 @Serializable
-data class AcceptTermsRequest(val version: String)
+data class AcceptTermsRequest(
+    val version: String,
+    /** yyyy-MM-dd. Checked and dropped, never stored ([com.obsidianscout.auth.BirthDateCheck]). */
+    val birthDate: String? = null
+)
 
 @Serializable
 data class TermsStatusResponse(val version: String, val accepted: Boolean)
@@ -133,7 +139,9 @@ data class VersionResponse(
 data class LoginStatusResponse(
     val loggedIn: Boolean,
     /** Whether Statbotics (EPA) is on: for the signed-in team, else whether it is on for everyone. */
-    val statbotics: Boolean = false
+    val statbotics: Boolean = false,
+    /** Whether FTC teams can sign up here; false greys out the sign-in and sign-up forms when FTC is picked ([com.obsidianscout.auth.ProgramAccess]). */
+    val ftc: Boolean = true
 )
 
 @Serializable
@@ -172,7 +180,9 @@ data class CreateUserRequest(
     val role: UserRole = UserRole.SCOUT,
     val email: String? = null,
     /** Pages for a CUSTOM user; ignored for other roles. */
-    val customPages: List<String>? = null
+    val customPages: List<String>? = null,
+    /** The admin confirms the person is 13 or older. Anything but true is refused. */
+    val ageConfirmed: Boolean? = null
 )
 
 @Serializable

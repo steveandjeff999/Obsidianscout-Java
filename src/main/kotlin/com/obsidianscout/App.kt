@@ -503,6 +503,7 @@ fun Application.module(appConfig: AppConfig) {
                         "/api/auth/login",
                         "/api/auth/register",
                         "/api/auth/reactivate",
+                        "/api/auth/age-check",
                         "/api/auth/forgot-password",
                         "/api/auth/reset-password",
                         "/api/auth/first-time-setup",
@@ -883,6 +884,7 @@ fun Application.module(appConfig: AppConfig) {
                 com.obsidianscout.ai.agent.AgentAutomationScheduler.start()
                 com.obsidianscout.widgets.WidgetPushService.start()
                 com.obsidianscout.auth.SessionCleanupScheduler.start()
+                com.obsidianscout.db.DataRetentionService.start()
                 com.obsidianscout.auth.LoginRateLimiter.startCleanupJob()
                 com.obsidianscout.security.SecurityService.start()
                 com.obsidianscout.auth.BugReportRateLimiter.startCleanupJob()
@@ -921,6 +923,7 @@ fun Application.module(appConfig: AppConfig) {
 
     monitor.subscribe(ApplicationStopped) {
         com.obsidianscout.auth.SessionCleanupScheduler.stop()
+        com.obsidianscout.db.DataRetentionService.stop()
         com.obsidianscout.cache.RedisClusterCoordinator.stop()
         com.obsidianscout.slack.SlackSocketSupervisor.stop()
         com.obsidianscout.slack.SlackNotificationRelay.stop()

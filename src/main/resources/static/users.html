@@ -139,6 +139,10 @@
                         </div>
                         <div class="custom-pages-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px;"></div>
                     </div>
+                    <div class="field checkbox-field" style="grid-column: 1 / -1;">
+                        <input id="user-age-confirmed" type="checkbox" required />
+                        <label for="user-age-confirmed" data-i18n="users.age_confirm">I confirm this person is 13 or older</label>
+                    </div>
                     <button class="btn dark" type="submit" data-i18n="users.create_user">Create user</button>
                 </form>
 
@@ -158,15 +162,39 @@
                     <p id="admin-code-result" role="status" hidden><span id="admin-code-for"></span> <strong id="admin-code-value" style="font-family: monospace; font-size: 18px; user-select: all;"></strong></p>
                 </div>
 
+                <div class="card soft mt-20" data-guest-links-box hidden><div id="guest-links-root"></div></div>
+
                 <div id="age-code-section" class="mt-20" hidden>
                     <h3 data-i18n="users.age_code_title">Reactivate someone blocked by the age check</h3>
-                    <p class="notice" data-i18n="users.age_code_note">Anyone who picks an age under 13 is blocked on that device for 24 hours. If they picked it by mistake, send them a code to enter there. Each code works once, for 24 hours. Only give one to someone you've confirmed is 13 or older.</p>
+                    <p class="notice" data-i18n="users.age_code_note">Anyone whose birth date makes them under 13 is blocked on that device for 24 hours. If they entered it by mistake, send them a code to enter there. Each code works once, for 24 hours. Only give one to someone you've confirmed is 13 or older.</p>
                     <button id="age-code-create" class="btn ghost" type="button" data-i18n="users.age_code_create">Create reactivation code</button>
                     <p id="age-code-result" role="status" hidden><span data-i18n="users.age_code_label">Reactivation code:</span> <strong id="age-code-value" style="font-family: monospace; font-size: 18px; user-select: all;"></strong></p>
                 </div>
 
+                <div id="age-holds-section" class="mt-20" hidden>
+                    <h3 data-i18n="users.holds_title">Accounts locked by the age rule</h3>
+                    <p class="notice" data-i18n="users.holds_note">These people may be under 13 and can't sign in. Release an account only if you've confirmed the person is 13 or older. Otherwise delete it: that also removes their chat messages, comments and logs. Older backups keep a copy until they expire.</p>
+                    <label class="row gap-8 align-center mb-12"><input id="age-holds-entries" type="checkbox" checked /> <span data-i18n="users.holds_entries">Also delete the scouting entries they submitted</span></label>
+                    <div class="table-scroll">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th data-i18n="index.username">Username</th>
+                                    <th data-i18n="all-data.team">Team</th>
+                                    <th data-i18n="users.holds_why">Why</th>
+                                    <th data-i18n="users.holds_when">Locked</th>
+                                    <th data-i18n="users.holds_status">Status</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="age-holds-rows"></tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div class="mt-20">
                     <h3 data-i18n="users.current_users">Current users</h3>
+                    <p class="notice" data-i18n="users.under13_note">ObsidianScout is only for people aged 13 and over. If you find out someone is younger, press "Under 13" next to their name. That locks the account right away, and the site admins delete it. If it was a mistake, a team admin can press "Release", unless a site admin locked it or the person entered a birth date under 13.</p>
 
                     <!-- Search and filter bar -->
                     <div class="row gap-12 wrap align-center mb-16" style="width: 100%; margin-bottom: 16px;">
@@ -299,5 +327,6 @@
     <script type="module" src="/js/common.js"></script>
     <script defer src="/js/components/user-export.js"></script>
     <script defer src="/js/users.js"></script>
+    <script defer src="/js/guest-links.js"></script>
 </body>
 </html>

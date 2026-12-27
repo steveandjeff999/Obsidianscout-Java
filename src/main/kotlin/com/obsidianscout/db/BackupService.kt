@@ -28,7 +28,9 @@ data class UserBackupDto(
     val email: String? = null,
     val profilePicture: String? = null,
     val notificationPreference: String = "all",
-    val program: String = "FRC"
+    val program: String = "FRC",
+    /** Only used to recognise an account that was deleted under the age rule. Missing in older backups. */
+    val id: String? = null
 )
 
 @Serializable
@@ -404,7 +406,8 @@ object BackupService {
                         email = row[Users.email],
                         profilePicture = row[Users.profilePicture],
                         notificationPreference = row[Users.notificationPreference],
-                        program = row[Users.program]
+                        program = row[Users.program],
+                        id = row[Users.id].value.toString()
                     )
                 }
             } else if (type == "entire") {
@@ -418,7 +421,8 @@ object BackupService {
                         email = row[Users.email],
                         profilePicture = row[Users.profilePicture],
                         notificationPreference = row[Users.notificationPreference],
-                        program = row[Users.program]
+                        program = row[Users.program],
+                        id = row[Users.id].value.toString()
                     )
                 }
             } else emptyList()
@@ -870,6 +874,8 @@ object BackupService {
             }
 
             if (backup.type == "entire") {
+                fun idOf(u: UserBackupDto) = u.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                val deletedByAgeRule = com.obsidianscout.auth.AgeHoldService.deletedIds(backup.users.mapNotNull { idOf(it) }).toMutableSet()
                 for (u in backup.users) {
                     val assignedTeam = getTargetTeam(u.teamNumber)
                     val assignedProgram = programFor(u.program)
@@ -878,7 +884,10 @@ object BackupService {
                     if (existingId != null) {
                         usersSkipped++
                     } else {
+                        // Under its old id the lock still applies to it. Everyone else gets a new one.
+                        val lockedId = idOf(u)?.takeIf { deletedByAgeRule.remove(it) }
                         val newId = Users.insertAndGetId {
+                            if (lockedId != null) it[id] = EntityID(lockedId, Users)
                             it[username] = u.username
                             it[teamNumber] = assignedTeam
                             it[program] = assignedProgram
@@ -1591,7 +1600,7 @@ object BackupService {
 
         if (scope == "global" || type == "entire") {
             // Include users
-            val userHeaders = listOf("username", "team_number", "password_hash", "role", "created_at", "email", "profile_picture", "notification_preference", "program")
+            val userHeaders = listOf("username", "team_number", "password_hash", "role", "created_at", "email", "profile_picture", "notification_preference", "program", "user_id")
             val userRows = backup.users.map { u ->
                 listOf(
                     u.username,
@@ -1602,7 +1611,8 @@ object BackupService {
                     u.email ?: "",
                     u.profilePicture ?: "",
                     u.notificationPreference,
-                    u.program
+                    u.program,
+                    u.id ?: ""
                 )
             }
             files["users.csv"] = CSVHelper.toCSV(userHeaders, userRows)
@@ -1796,7 +1806,8 @@ object BackupService {
                     email = r["email"]?.takeIf { it.isNotBlank() },
                     profilePicture = r["profile_picture"]?.takeIf { it.isNotBlank() },
                     notificationPreference = r["notification_preference"] ?: "all",
-                    program = r["program"]?.takeIf { it.isNotBlank() } ?: "FRC"
+                    program = r["program"]?.takeIf { it.isNotBlank() } ?: "FRC",
+                    id = r["user_id"]?.takeIf { it.isNotBlank() }
                 )
             }
         } ?: emptyList()

@@ -8,6 +8,7 @@ import { safeGetItem, safeSetItem, safeRemoveItem } from './storage.js';
 import { request, getCachedData } from './http.js';
 import { clearAllHttpCaches } from './idb-cache.js';
 import { isPublicMode, makePublicUser } from './public-mode.js';
+import { isGuestMode, isVisitorMode, makeGuestUser } from './guest-mode.js';
 import { refreshStatboticsVisibility } from './statbotics.js';
 
 const STATUS_TTL_MS = 5000;
@@ -53,7 +54,7 @@ export function allowedPagesForRole(role, settings) {
 }
 
 export async function checkLoginStatus() {
-    if (isPublicMode()) return true;
+    if (isVisitorMode()) return true;
     // Server already known to be unreachable: don't hold the page for a check that can only time out. The cached
     // sign-in stands until the server answers again.
     try {
@@ -116,6 +117,7 @@ export async function checkLoginStatus() {
 
 export async function getMe(options = {}) {
     if (isPublicMode()) return makePublicUser();
+    if (isGuestMode()) return makeGuestUser();
     try {
         const result = await request("/api/auth/me", options);
         const user = result ? (result.user || result) : null;
@@ -205,6 +207,8 @@ export function softNavigationFlag() {
 export async function requireAuth() {
     // Public data views need no sign-in: pages run as a read-only stand-in for the owner team.
     if (isPublicMode()) return makePublicUser();
+    // Nor do guests: the link they opened decides what they can do.
+    if (isGuestMode()) return makeGuestUser();
 
     // Fetch user profile and team settings in parallel instead of serially checking /status -> /me -> /settings.
     const [me, settingsResponse] = await Promise.all([
@@ -263,7 +267,7 @@ export async function requireAuth() {
         }
     }
     if (getCachedData("/api/auth/me")?.termsAccepted === false) {
-        import("/js/components/terms-gate.js").then((gate) => gate.showTermsGate(me && me.userId))
+        import("/js/components/terms-gate.js").then((gate) => gate.showTermsGate())
             .catch((e) => console.warn("[Terms] Could not show the terms:", e));
     }
 

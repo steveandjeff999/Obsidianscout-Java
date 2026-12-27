@@ -9,6 +9,12 @@
     <title>ObsidianScout | Sign In</title>
     <link rel="stylesheet" href="/css/app.css" />
     <link rel="manifest" href="/manifest.json" />
+    <style>
+        .ftc-off-notice { border-left: 4px solid var(--warning, #f59e0b); background: rgba(245, 158, 11, 0.1); border-radius: var(--radius); padding: 12px 14px; font-size: 13.5px; line-height: 1.5; }
+        .ftc-off-notice p { margin: 0 0 6px; }
+        .ftc-off-notice a, .ftc-off-notice .link-button { color: var(--primary); font: inherit; font-weight: 600; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+        .ftc-off-part { opacity: 0.4; }
+    </style>
 </head>
 <body data-page="login">
     <script src="/js/boot-theme.js"></script>
@@ -123,24 +129,12 @@
                             <label for="reg-keepMeLoggedIn" data-i18n="index.keep_me_logged_in">Keep me signed in</label>
                         </div>
                         <div class="field">
-                            <label for="reg-age" data-i18n="register.age">Your age</label>
-                            <select id="reg-age" required aria-describedby="reg-age-note">
-                                <option value="" data-i18n="register.age_select">Select your age</option>
-                                <option value="9" data-i18n="register.age_youngest">9 or younger</option>
-                                <option value="10">10</option>
-                                <option value="11">11</option>
-                                <option value="12">12</option>
-                                <option value="13">13</option>
-                                <option value="14">14</option>
-                                <option value="15">15</option>
-                                <option value="16">16</option>
-                                <option value="17">17</option>
-                                <option value="18" data-i18n="register.age_adult">18 or older</option>
-                            </select>
-                            <p id="reg-age-note" class="notice mt-6" style="font-size: 12.5px;" data-i18n="register.age_note">Your age stays on this device. It is not sent to or stored on our servers, and is only used to follow children's privacy laws.</p>
+                            <label for="reg-birth-date" data-i18n="register.birth_date">Birth date</label>
+                            <input id="reg-birth-date" type="date" autocomplete="off" required aria-describedby="reg-birth-date-note" />
+                            <p id="reg-birth-date-note" class="notice mt-6" style="font-size: 12.5px;" data-i18n="register.birth_date_note">Your birth date is sent to our server to check your age, then discarded. We don't store it, and it's only used to follow privacy laws.</p>
                         </div>
                         <div class="field checkbox-field">
-                            <input id="reg-terms" type="checkbox" data-terms-version="2026-12-26.1" required />
+                            <input id="reg-terms" type="checkbox" data-terms-version="2026-12-26.5" required />
                             <label for="reg-terms" data-i18n="register.agree">I agree to the Terms of Service and Privacy Policy</label>
                         </div>
                         <p class="notice" style="font-size: 12.5px;">

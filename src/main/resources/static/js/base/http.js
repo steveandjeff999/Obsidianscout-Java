@@ -16,7 +16,8 @@ import {
 import { isLowBandwidth, recordTransfer, recordStall } from './net-quality.js';
 import { schedule, priorityFor } from './request-scheduler.js';
 import { serveFromEntryStore, noteEntryWrite, clearEntryStore } from '../services/entry-store.js';
-import { isPublicMode, publicRequest } from './public-mode.js';
+import { publicRequest } from './public-mode.js';
+import { isGuestMode, isVisitorMode, guestRequest } from './guest-mode.js';
 import { isQuietRefresh } from '../utilities/quiet-refresh.js';
 import { signInUrlForHere } from './access.js';
 
@@ -439,7 +440,7 @@ export function getActiveEventKey() {
 
 export function getCachedData(path) {
     // Saved responses are the signed-in user's own team; never show them on another team's public view.
-    if (isPublicMode()) return null;
+    if (isVisitorMode()) return null;
     try {
         const cached = getHttpCacheSync(path);
         if (cached && cached.text !== null) {
@@ -514,10 +515,11 @@ export async function request(path, options = {}) {
 
 async function requestInner(path, options = {}) {
     // Public data views read another team's data through /api/public/...: no session, caches or offline stores.
-    if (isPublicMode()) {
+    // Guests use /api/guest/... the same way, with their own copies for being offline.
+    if (isVisitorMode()) {
         if (options.button) setButtonLoading(options.button, true, options.loadingText);
         try {
-            return await publicRequest(path, options);
+            return await (isGuestMode() ? guestRequest(path, options) : publicRequest(path, options));
         } finally {
             if (options.button) setButtonLoading(options.button, false);
         }

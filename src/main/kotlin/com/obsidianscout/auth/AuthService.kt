@@ -79,7 +79,9 @@ data class UserRecord(
     val nonScoutingToolsEnabled: Boolean = false,
     val lastLogin: String? = null,
     /** For a CUSTOM user, the pages an admin picked (from the team settings); empty for other roles. */
-    val customPages: List<String> = emptyList()
+    val customPages: List<String> = emptyList(),
+    /** Only in the Users page list: TEAM (locked as under 13, a team admin can undo it) or SITE (only a superadmin can). */
+    val ageLock: String? = null
 )
 
 @Serializable
@@ -184,6 +186,7 @@ object AuthService {
             verifyPassword(password, hash)
         }
         if (verified) {
+            ProgramAccess.require(record.teamNumber, record.program, record.role)
             val userUuid = runCatching { UUID.fromString(record.id) }.getOrNull()
             val now = Instant.now()
             if (userUuid != null && !com.obsidianscout.db.orchestration.CockroachOrchestrator.isQuorumLost) {
@@ -233,12 +236,13 @@ object AuthService {
         if (role !in selfRegisterRoles) {
             throw ApiException(HttpStatusCode.BadRequest, "Role must be admin, analytics, or scout")
         }
+        ProgramAccess.require(teamNumber, program, role)
         // Hash the password BEFORE opening a transaction so the slow CPU work
         // does not hold a HikariCP connection.
         val hash = hashPassword(password)
         return transaction {
             val teamHasUsers = Users
-                .selectAll().where { (Users.teamNumber eq teamNumber) and (Users.program eq program) }
+                .selectAll().where { (Users.teamNumber eq teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq program) }
                 .limit(1)
                 .any()
             if (teamHasUsers) {
@@ -329,10 +333,10 @@ object AuthService {
         sortBy: String? = null,
         sortDir: String? = null
     ): List<UserRecord> {
-        return withCustomPages(readTransaction {
+        val users = withCustomPages(readTransaction {
             val query = when (callerSession.role) {
                 UserRole.SUPERADMIN -> {
-                    val q = Users.selectAll().where { Users.username neq "Deleted User" }
+                    val q = Users.selectAll().where { (Users.username neq "Deleted User") and com.obsidianscout.guest.GuestAccounts.peopleOnly() }
                     if (teamFilter != null) {
                         q.andWhere { Users.teamNumber eq teamFilter }
                     }
@@ -343,7 +347,7 @@ object AuthService {
                 }
                 UserRole.ADMIN -> {
                     val q = Users.selectAll().where { 
-                        (Users.teamNumber eq callerSession.teamNumber) and 
+                        (Users.teamNumber eq callerSession.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and 
                         (Users.program.lowerCase() eq callerSession.program.lowercase().trim()) and 
                         (Users.username neq "Deleted User") 
                     }
@@ -391,6 +395,8 @@ object AuthService {
                 .limit(limit).offset(offset.toLong())
                 .map { rowToUser(it) }
         })
+        val locks = AgeHoldService.locks(users.map { it.id })
+        return if (locks.isEmpty()) users else users.map { it.copy(ageLock = locks[it.id]) }
     }
 
     /**
@@ -449,6 +455,7 @@ object AuthService {
         if (callerSession.role != UserRole.SUPERADMIN && (teamNumber != callerSession.teamNumber || program != callerSession.program)) {
             throw ApiException(HttpStatusCode.Forbidden, "Admins can only create users on their own team and program")
         }
+        ProgramAccess.require(teamNumber, program, role)
 
         callerSession.actingCustomPages?.let { callerPages ->
             if (role == UserRole.ADMIN || role == UserRole.SUPERADMIN) {
@@ -575,6 +582,7 @@ object AuthService {
         }
         validateEmail(newEmail)
         if (newProfilePicture != null && !clearProfilePicture) validateProfilePicture(newProfilePicture)
+        com.obsidianscout.guest.GuestAccounts.requirePerson(targetUuid)
         val newHash = newPasswordHash
         // The picture goes to the blob store first (it must not happen inside the transaction); the row keeps a reference.
         val storedPicture: String? = if (newProfilePicture != null && !clearProfilePicture) {
@@ -756,11 +764,30 @@ object AuthService {
         return withCustomPages(listOf(result)).first()
     }
 
-    fun deleteUser(callerSession: UserSession, targetUserId: String) {
+    const val DELETED_USERNAME = "Deleted User"
+
+    /** The team's placeholder account, which takes over what deleted people leave to the team. Call inside a transaction. */
+    internal fun deletedUserId(team: Int, userProgram: String): org.jetbrains.exposed.v1.core.dao.id.EntityID<UUID> =
+        Users.selectAll().where { (Users.username eq DELETED_USERNAME) and (Users.teamNumber eq team) and (Users.program eq userProgram) }
+            .limit(1)
+            .firstOrNull()
+            ?.let { it[Users.id] }
+            ?: Users.insertAndGetId {
+                it[username] = DELETED_USERNAME
+                it[teamNumber] = team
+                it[program] = userProgram
+                it[passwordHash] = "DELETED_USER_PLACEHOLDER"
+                it[role] = UserRole.SCOUT.name
+                it[createdAt] = Instant.now()
+            }
+
+    /** [ageHold] is for [AgeHoldService], the only way to delete an account it holds: the normal way keeps too much. */
+    fun deleteUser(callerSession: UserSession, targetUserId: String, ageHold: Boolean = false) {
         val targetUuid = runCatching { UUID.fromString(targetUserId) }.getOrElse {
             throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID format")
         }
 
+        com.obsidianscout.guest.GuestAccounts.requirePerson(targetUuid)
         val (targetRole, targetTeam, targetProgram) = readTransaction {
             val targetRow = Users.selectAll().where { Users.id eq targetUuid }
                 .firstOrNull()
@@ -789,6 +816,10 @@ object AuthService {
             }
         }
 
+        if (!ageHold && runCatching { AgeHoldService.isHeld(targetUuid.toString()) }.getOrDefault(false)) {
+            throw ApiException(HttpStatusCode.Conflict, "This account is locked by the age rule. A site admin has to release or delete it.")
+        }
+
         // Prevent deleting the last superadmin
         if (targetRole == UserRole.SUPERADMIN) {
             val superAdminCount = readTransaction {
@@ -801,21 +832,7 @@ object AuthService {
 
         // Perform updates and deletion in a transaction
         val freedAssignments = transaction {
-            // Ensure the team-specific "Deleted User" placeholder exists
-            val deletedUserEntityId = Users.selectAll().where {
-                (Users.username eq "Deleted User") and (Users.teamNumber eq targetTeam) and (Users.program eq targetProgram)
-            }
-                .limit(1)
-                .firstOrNull()
-                ?.let { it[Users.id] }
-                ?: Users.insertAndGetId {
-                    it[username] = "Deleted User"
-                    it[teamNumber] = targetTeam
-                    it[program] = targetProgram
-                    it[passwordHash] = "DELETED_USER_PLACEHOLDER"
-                    it[role] = UserRole.SCOUT.name
-                    it[createdAt] = Instant.now()
-                }
+            val deletedUserEntityId = deletedUserId(targetTeam, targetProgram)
 
             // Transfer scouting entries to the placeholder user
             ScoutingEntries.update({ ScoutingEntries.submittedByUserId eq targetUuid }) {
@@ -900,6 +917,8 @@ object AuthService {
         expiresAt: Instant? = null,
         deviceId: String? = null
     ): UUID {
+        AgeHoldService.requireNotHeld(userId)
+        com.obsidianscout.guest.GuestAccounts.requirePerson(userId)
         val device = customDeviceName?.takeIf { it.isNotBlank() } ?: parseDeviceName(userAgent, clientType)
         val now = Instant.now()
         val generatedId = UUID.randomUUID()
@@ -1270,6 +1289,9 @@ object AuthService {
         }
         if (trimmed.contains("..") || trimmed.any { it in FORBIDDEN_USERNAME_CHARS || it.isISOControl() }) {
             throw ApiException(HttpStatusCode.BadRequest, "Username cannot contain '..' or any of: / \\ : * ? \" < > | `")
+        }
+        if (com.obsidianscout.guest.GuestAccounts.isGuestUsername(trimmed)) {
+            throw ApiException(HttpStatusCode.BadRequest, "Usernames can't start with '${com.obsidianscout.guest.GuestAccounts.PREFIX}'")
         }
     }
 

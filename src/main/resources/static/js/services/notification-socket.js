@@ -10,7 +10,7 @@
 
 import { getActiveEventKey, request } from '../base/http.js';
 import { checkLoginStatus } from '../base/auth.js';
-import { isPublicMode } from '../base/public-mode.js';
+import { isVisitorMode } from '../base/guest-mode.js';
 import { showSlackBanner } from '../components/slack-banner.js';
 
 const LOCK_NAME = "obsidianscout-notification-socket";
@@ -218,7 +218,7 @@ export async function initNotificationSocket() {
     if (started || typeof WebSocket === "undefined") return;
     const page = document.body && document.body.dataset.page;
     if (["login", "reset-password", "landing", "docs", "contact"].includes(page)) return;
-    if (isPublicMode() || location.pathname.startsWith("/shared/") || location.pathname.startsWith("/public")) return;
+    if (isVisitorMode() || location.pathname.startsWith("/shared/") || location.pathname.startsWith("/public")) return;
     if (!(await checkLoginStatus().catch(() => false)) || started) return;
     started = true;
 

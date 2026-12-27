@@ -122,6 +122,8 @@ test("a save is kept on the device for network trouble, timeouts, 5xx and an exp
     assert.equal(save.shouldKeepOnDevice(err(429)), true);
     assert.equal(save.shouldKeepOnDevice(err(400)), false);
     assert.equal(save.shouldKeepOnDevice(err(403)), false);
+    // New terms only have to be accepted; the entry itself is fine.
+    assert.equal(save.shouldKeepOnDevice(Object.assign(err(403), { data: { errorCode: "TERMS_REQUIRED" } })), true);
 });
 
 // ── The shared save path ─────────────────────────────────────────────────────

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/images/obsidian/obsidian-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/images/obsidian/obsidian-512.png" />
+    <link rel="apple-touch-icon" href="/assets/images/obsidian/obsidian-192.png" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>ObsidianScout | Guest link</title>
+    <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body data-page="guest">
+    <script src="/js/boot-theme.js"></script>
+    <div class="guest-start">
+        <a class="guest-start-brand" href="/">
+            <img src="/assets/images/obsidian/obsidian-192.png" alt="" />
+            <span>ObsidianScout</span>
+        </a>
+        <main class="card">
+            <h1 data-i18n="guest.start_title">Open a guest link</h1>
+            <p id="guest-message" class="notice" role="status" aria-live="polite"></p>
+
+            <form id="guest-pin-form" class="hidden" novalidate>
+                <div class="field">
+                    <label for="guest-pin" data-i18n="guest.pin_label">PIN from the team</label>
+                    <input id="guest-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" />
+                </div>
+                <button class="btn" type="submit" data-i18n="guest.open">Open</button>
+            </form>
+
+            <div id="guest-known" class="hidden">
+                <h2 data-i18n="guest.known_title">Opened on this device</h2>
+                <ul id="guest-known-list" class="guest-unsent"></ul>
+            </div>
+
+            <form id="guest-paste-form" class="hidden" novalidate>
+                <div class="field">
+                    <label for="guest-paste" data-i18n="guest.paste_label">Paste the link your team gave you</label>
+                    <input id="guest-paste" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                </div>
+                <button class="btn" type="submit" data-i18n="guest.open">Open</button>
+            </form>
+            <p class="form-note" data-i18n="guest.privacy_note">Don't enter anyone's name or other personal details while scouting.</p>
+            <div class="sidebar-footer guest-start-language"></div>
+        </main>
+    </div>
+    <script type="module" src="/js/guest.js"></script>
+</body>
+</html>

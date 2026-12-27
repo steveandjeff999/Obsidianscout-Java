@@ -612,7 +612,13 @@
             }
         }
 
+        /** Guests have no account to keep profiles in, and mustn't touch the one signed in on this browser. */
+        isGuestPage() {
+            return /^\/guest(\/|$)/.test(window.location.pathname);
+        }
+
         async syncWithServer(forceRefresh = false) {
+            if (this.isGuestPage()) return;
             try {
                 const res = await fetch('/api/gamepad/profiles', {
                     headers: { 'Accept': 'application/json' }
@@ -670,6 +676,7 @@
         }
 
         async saveProfileToServer(profile) {
+            if (this.isGuestPage()) return false;
             try {
                 const res = await fetch('/api/gamepad/profiles', {
                     method: 'POST',
@@ -690,6 +697,7 @@
             }
             this.saveToLocalStorage();
             this.notifyStateChanged();
+            if (this.isGuestPage()) return;
 
             try {
                 await fetch(`/api/gamepad/profiles/${encodeURIComponent(profileId)}`, {

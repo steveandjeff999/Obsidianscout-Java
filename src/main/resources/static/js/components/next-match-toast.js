@@ -9,7 +9,7 @@
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
 import { request } from '../base/http.js';
-import { isPublicMode } from '../base/public-mode.js';
+import { isVisitorMode } from '../base/guest-mode.js';
 import { resolveEventKey } from '../utilities/helpers.js';
 
 export const NEXT_MATCH_TOAST_KEY = "obsidianscout:next_match_toast";
@@ -73,7 +73,7 @@ function getCurrentPage() {
 }
 
 function isExcludedPage() {
-    if (isPublicMode()) return true;
+    if (isVisitorMode()) return true;
     const page = getCurrentPage();
     if (EXCLUDED_PAGES.has(page)) return true;
     if (/^(pit-|qual-|prescout)?scout\b/.test(page)) return true;

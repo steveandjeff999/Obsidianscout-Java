@@ -6,6 +6,8 @@
 
 import { faIcon } from '../utilities/fa-icons.js';
 import { triggerHaptic } from '../utilities/haptics.js';
+import { getGuestContext } from '../base/guest-mode.js';
+import { t } from '../base/i18n.js';
 
 const HOST_ID = "save-receipt-host";
 const SHOW_MS = { server: 6000, local: 9000, rejected: 0, "not-saved": 0 };
@@ -86,9 +88,10 @@ export function hideSaveReceipt() {
  * nothing was saved; the form still holds it), "not-saved" (couldn't be stored at all).
  * entries: the saved payloads, used to name them. detail: optional extra text. signInNeeded: adds a sign-in link.
  */
-export function showSaveReceipt({ where, kindLabel = "", entries = [], detail = "", message = "", signInNeeded = false, volatile = false } = {}) {
+export function showSaveReceipt({ where, kindLabel = "", entries = [], detail = "", message = "", signInNeeded = false, volatile = false, guestCode = null } = {}) {
     if (typeof document === "undefined" || !document.body) return;
     const host = ensureHost();
+    const guest = getGuestContext();
     const what = [kindLabel, describeAll(entries) || detail].filter(Boolean).join(" · ");
 
     let tone, icon, title, body;
@@ -96,12 +99,16 @@ export function showSaveReceipt({ where, kindLabel = "", entries = [], detail = 
         tone = "success";
         icon = "circle-check";
         title = "Uploaded to the server";
-        body = `<a href="/my-stats">See my stats</a>`;
+        body = guest ? "" : `<a href="/my-stats">See my stats</a>`;
     } else if (where === "local") {
         tone = "warning";
         icon = "mobile-screen-button";
         title = "Saved on this device only";
-        body = signInNeeded
+        if (guest && (guestCode === "GUEST_SESSION_ENDED" || signInNeeded)) {
+            body = `${escapeHtml(t("guest.receipt_pin", "The guest link has to be opened again before it can upload."))} <a href="/guest?open=${encodeURIComponent(guest.linkId)}">${escapeHtml(t("guest.open_again", "Open it again"))}</a>`;
+        } else if (guest && guestCode && guestCode.startsWith("GUEST_")) {
+            body = escapeHtml(t("guest.receipt_qr", "It can't upload with this guest link. A team member can scan its QR code from the top of the page."));
+        } else body = signInNeeded
             ? `Your sign-in has expired, so it can't upload yet. <a href="${escapeHtml(signInUrl())}">Sign in again</a> and it uploads automatically.`
             : "It uploads automatically when the server is reachable. You can keep scouting.";
         if (volatile) {

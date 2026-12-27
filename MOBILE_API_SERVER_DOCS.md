@@ -76,9 +76,15 @@ Tokens are signed using `HS256` (HMAC with SHA-256) using the server's session s
       "confirm_password": "securepassword",
       "team_number": 862,
       "email": "scouter1@example.com",
-      "approval_code": "ABCD-EFGH-JKMN"
+      "approval_code": "ABCD-EFGH-JKMN",
+      "birth_date": "2009-05-17"
     }
     ```
+*   `birth_date` (`yyyy-MM-dd`) is required. It is checked and not stored. Someone too young gets `400` with `error_code` `AGE_REFUSED`.
+*   While the `app_age_check` feature flag is on (the default), everything except `GET` and `/api/mobile/auth/*` gets `403` with `TERMS_REQUIRED` until the user has accepted the current terms with a `birthDate` (`POST /api/auth/terms/accept`).
+*   `POST /api/mobile/admin/users` needs `"age_confirmed": true`, and `POST /api/admin/users` needs `"ageConfirmed": true`. Otherwise the response is `400` with `AGE_NOT_CONFIRMED`.
+*   An account locked by the age rule can't sign in: `403` with `errorCode` `AGE_HELD`. Tokens it already had get `401`.
+*   When the server has FTC turned off, FTC sign-ups get `400` with `error_code` `PROGRAM_OFF`, FTC sign-ins get `400`, and tokens already issued to FTC teams get `401`.
 *   `approval_code` is needed when the team already has an admin. An admin creates it for the Scout role on the Users page. Without a valid code the response is `400` with `error_code` `ADMIN_APPROVAL_NEEDED`.
 
 ### Verify Token
@@ -435,7 +441,8 @@ These endpoints require admin or superadmin privileges. Team-scoped admins may o
 *   **List Users**: `GET /api/mobile/admin/users`
     *   *Query Parameters*: `search` (optional search filter), `include_inactive` (optional boolean flag)
 *   **Create User**: `POST /api/mobile/admin/users`
-    *   *Body*: `{ "username": "new_user", "password": "password", "email": "user@example.com", "team_number": 862, "roles": ["scout"] }`
+    *   *Body*: `{ "username": "new_user", "password": "password", "email": "user@example.com", "team_number": 862, "roles": ["scout"], "age_confirmed": true }`
+    *   Ask the admin to confirm that the person is 13 or older and send it as `age_confirmed`. `false` gets `400` with `error_code` `AGE_NOT_CONFIRMED`. Leaving it out is still accepted for released apps.
 *   **Get User Details**: `GET /api/mobile/admin/users/{user_id}`
 *   **Edit User Details**: `PUT /api/mobile/admin/users/{user_id}`
     *   *Body (all optional)*: `{ "username": "new_username", "password": "newpassword", "email": "new_email@example.com", "team_number": 862, "roles": ["scout"] }`
@@ -457,7 +464,21 @@ These use the website's session sign-in, not the mobile JWT. The format is descr
 
 ---
 
-## 10. Status Codes & Error Formats
+## 10. Guest Links
+
+Shared by the website and the app, so these are not under `/api/mobile`. Everything answers 404 while the `guest_links` flag is off. See [docs/GUEST_LINKS.md](docs/GUEST_LINKS.md).
+
+*   **`POST /api/guest/open`** `{ token, pin? }`: the token is the part after `#` in `https://<host>/guest#<token>`. Answers `{ requiresPin: true }` when a PIN is missing, otherwise `{ requiresPin: false, session, info }`. `session` is only filled in for the app (`X-Mobile-App: true`) and works for up to 12 hours; the website gets a cookie.
+*   **All other guest requests**: `Authorization: Guest <session>`. `X-Guest-Link: <link id>` is optional and refuses a session of another link.
+*   **`GET /api/guest/{info,config,pit-config,qual-config,settings,events,teams,matches}`**: what the forms need. Every form field has `guestAllowed`.
+*   **`POST /api/guest/{scouting,pit-scouting,qual-scouting,qual-scouting/batch,sync/outbox}`**: answers `{ status: "saved", clientId }` and never the saved entry.
+*   **Error codes** in `errorCode`: `GUEST_LINK_GONE` (403), `GUEST_SESSION_ENDED` (401, open it again), `GUEST_WRONG_PIN` (403), `GUEST_QR_ONLY` (403), `GUEST_LINK_FULL` (403), `GUEST_EVENT_CHANGED` (409). Keep the entry on the device for all of them.
+*   **QR codes** made by guests carry `guest: true` and `guestLinkId`. Upload them with both values.
+*   **Admins**: `GET|POST /api/guest-links`, `GET /api/guest-links/fields`, `PUT /api/guest-links/{id}`, `POST /api/guest-links/{id}/revoke`, `DELETE /api/guest-links/{id}/entries`.
+
+---
+
+## 11. Status Codes & Error Formats
 
 In case of a mobile API failure, a standardized error payload is returned with the appropriate HTTP status:
 

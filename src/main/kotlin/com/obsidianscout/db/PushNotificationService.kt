@@ -88,9 +88,9 @@ object PushNotificationService {
                 val fcmTargetUserUuids = readTransaction {
                     val q = Users.selectAll()
                     val filtered = if (senderUuid != null) {
-                        q.where { (Users.teamNumber eq message.teamNumber) and (Users.program eq message.program) and (Users.id neq senderUuid) }
+                        q.where { (Users.teamNumber eq message.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq message.program) and (Users.id neq senderUuid) }
                     } else {
-                        q.where { (Users.teamNumber eq message.teamNumber) and (Users.program eq message.program) }
+                        q.where { (Users.teamNumber eq message.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq message.program) }
                     }
                     filtered.map { row ->
                         val username = row[Users.username]

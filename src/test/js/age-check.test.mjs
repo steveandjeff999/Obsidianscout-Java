@@ -7,40 +7,46 @@ function memoryStorage() {
   return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
 }
 
-test('13 and over passes and leaves nothing behind', () => {
+const DATE = '2010-05-17';
+const yes = async () => true;
+const no = async () => false;
+
+test('a date the server accepts passes and leaves nothing behind', async () => {
   const storage = memoryStorage();
-  assert.equal(passesAgeCheck('signup', 13, 1000, storage), true);
+  const asked = [];
+  assert.equal(await passesAgeCheck('signup', DATE, async (date) => { asked.push(date); return true; }, 1000, storage), true);
+  assert.deepEqual(asked, [DATE]);
   assert.equal(storage.values.size, 0);
 });
 
-test('picking an older age after a refused one stays refused for a day', () => {
+test('after a refused date, another one stays refused for a day without being sent', async () => {
   const storage = memoryStorage();
-  assert.equal(passesAgeCheck('signup', 12, 1000, storage), false);
-  assert.equal(passesAgeCheck('signup', 18, 2000, storage), false);
-  assert.equal(passesAgeCheck('signup', 18, 1000 + BLOCK_MS, storage), true);
+  assert.equal(await passesAgeCheck('signup', DATE, no, 1000, storage), false);
+  assert.equal(await passesAgeCheck('signup', DATE, () => assert.fail('asked again'), 2000, storage), false);
+  assert.equal(await passesAgeCheck('signup', DATE, yes, 1000 + BLOCK_MS, storage), true);
 });
 
-test('the age is never stored, and other accounts on the device are not blocked', () => {
+test('the date is never stored, and other accounts on the device are not blocked', async () => {
   const storage = memoryStorage();
-  passesAgeCheck('user-a', 12, 1000, storage);
+  await passesAgeCheck('user-a', DATE, no, 1000, storage);
   assert.deepEqual([...storage.values.values()], [String(1000 + BLOCK_MS)]);
   assert.equal(isAgeBlocked('user-a', 2000, storage), true);
   assert.equal(isAgeBlocked('user-b', 2000, storage), false);
 });
 
-test('no answer is refused without a block, and a changed clock cannot block for longer than a day', () => {
+test('a check that could not be made does not block, and a changed clock cannot block for longer than a day', async () => {
   const storage = memoryStorage();
-  assert.equal(passesAgeCheck('signup', NaN, 1000, storage), false);
+  await assert.rejects(passesAgeCheck('signup', DATE, async () => { throw new Error('offline'); }, 1000, storage), /offline/);
   assert.equal(storage.values.size, 0);
-  passesAgeCheck('signup', 12, 10 * BLOCK_MS, storage);
+  await passesAgeCheck('signup', DATE, no, 10 * BLOCK_MS, storage);
   assert.equal(isAgeBlocked('signup', 1000, storage), false);
 });
 
-test('a reactivation code lifts the block for that scope only', () => {
+test('a reactivation code lifts the block for that scope only', async () => {
   const storage = memoryStorage();
-  passesAgeCheck('signup', 12, 1000, storage);
-  passesAgeCheck('user-a', 12, 1000, storage);
+  await passesAgeCheck('signup', DATE, no, 1000, storage);
+  await passesAgeCheck('user-a', DATE, no, 1000, storage);
   clearAgeBlock('signup', storage);
-  assert.equal(passesAgeCheck('signup', 15, 2000, storage), true);
+  assert.equal(await passesAgeCheck('signup', DATE, yes, 2000, storage), true);
   assert.equal(isAgeBlocked('user-a', 2000, storage), true);
 });

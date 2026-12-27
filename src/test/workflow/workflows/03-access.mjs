@@ -131,7 +131,7 @@ export default function accessWorkflows(world, step) {
     await admin.refused([403, 404], 'DELETE', `/api/admin/users/${partnerId}`);
     // Asking for another team is not an error, but the account must land on the admin's own team.
     const planted = await admin.ok('POST', '/api/admin/users', {
-      username: 'wf_planted', teamNumber: world.partnerTeam, program: world.program, password: world.newPassword(), role: 'SCOUT',
+      username: 'wf_planted', teamNumber: world.partnerTeam, program: world.program, password: world.newPassword(), role: 'SCOUT', ageConfirmed: true,
     });
     assert.equal(planted.teamNumber, world.team);
     await admin.ok('DELETE', `/api/admin/users/${planted.id}`);

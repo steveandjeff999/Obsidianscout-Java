@@ -222,7 +222,9 @@ object ServerAnalyticsService {
             else -> parsePlatformFromUserAgent(call.request.userAgent() ?: "")
         }
         val version = headers["X-App-Version"]?.trim()?.takeIf { VERSION_FORMAT.matches(it) } ?: "Web/Unknown"
-        val deviceId = headers["X-Device-Id"]?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_DEVICE_ID_LENGTH)
+        // Guests may be children: their visits are counted together, never by device or address.
+        val isGuest = call.request.path().startsWith("/api/guest/")
+        val deviceId = if (isGuest) "guest" else headers["X-Device-Id"]?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_DEVICE_ID_LENGTH)
             ?: "web-$ip" // Web and anonymous requests are told apart by address
 
         recordTraffic(deviceId, platform, version, durationMicros, status)

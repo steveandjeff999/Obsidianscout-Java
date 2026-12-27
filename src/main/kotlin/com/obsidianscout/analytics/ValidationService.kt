@@ -96,7 +96,7 @@ object ValidationService {
             val config = ConfigService.getConfig(session.teamNumber, session.program)
 
             // Fetch scouter usernames map
-            val usersMap = Users.selectAll().associate { it[Users.id].value to it[Users.username] }
+            val usersMap = com.obsidianscout.guest.GuestAccounts.withLabels(Users.selectAll().associate { it[Users.id].value to it[Users.username] })
 
             // Fetch scouting entries
             val entriesQuery = ScoutingEntries.selectAll()

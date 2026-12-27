@@ -27,7 +27,7 @@ data class OutboxBatchItem(
 data class OutboxBatchRequest(val items: List<OutboxBatchItem> = emptyList())
 
 @Serializable
-data class OutboxBatchResult(val id: String, val status: Int, val error: String? = null)
+data class OutboxBatchResult(val id: String, val status: Int, val error: String? = null, val errorCode: String? = null)
 
 @Serializable
 data class OutboxBatchResponse(val results: List<OutboxBatchResult>)
@@ -62,7 +62,9 @@ object OutboxBatch {
     fun process(
         session: UserSession,
         request: OutboxBatchRequest,
-        loadConfig: (String) -> ScoutingConfig = sessionConfigs(session)
+        loadConfig: (String) -> ScoutingConfig = sessionConfigs(session),
+        /** Runs before each item and may refuse it by throwing; what it returns runs once the item is saved. */
+        admit: (OutboxBatchItem) -> (() -> Unit) = { {} }
     ): OutboxBatchResponse {
         if (request.items.size > MAX_ITEMS) {
             throw ApiException(HttpStatusCode.PayloadTooLarge, "At most $MAX_ITEMS items per batch")
@@ -74,10 +76,12 @@ object OutboxBatch {
         val results = request.items.map { item ->
             if (stopped) return@map retryAfterFailure.copy(id = item.id)
             val result = try {
+                val saved = admit(item)
                 apply(session, item, ::config)
+                saved()
                 OutboxBatchResult(item.id, HttpStatusCode.OK.value)
             } catch (e: ApiException) {
-                OutboxBatchResult(item.id, e.status.value, e.message)
+                OutboxBatchResult(item.id, e.status.value, e.message, e.errorCode)
             } catch (e: IllegalArgumentException) {
                 // Malformed payload (bad JSON shape): the device can never upload it as-is.
                 OutboxBatchResult(item.id, HttpStatusCode.BadRequest.value, e.message ?: "Invalid payload")

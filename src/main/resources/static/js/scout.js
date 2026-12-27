@@ -53,6 +53,7 @@ async function loadScoutPageData(me) {
 
         // Restore original HTML
         mainContentWrapper.innerHTML = originalMainContentHTML;
+        if (Obsidianscout.translateRebuiltPage) Obsidianscout.translateRebuiltPage();
 
         // Re-query elements
         const form = document.getElementById("scouting-form");
@@ -245,7 +246,7 @@ async function loadScoutPageData(me) {
 
         if (window.GamepadService) {
             window.GamepadService.setPhase(firstVisibleTab ? firstVisibleTab.dataset.tab : "auto");
-            if (config && config.fields && (!window.GamepadService.activeProfile || window.GamepadService.activeProfile.id === 'default_xbox')) {
+            if (config && config.fields && (!window.GamepadService.activeProfile || window.GamepadService.activeProfile.id === 'default_xbox') && !me.guest) {
                 const smartProfile = window.GamepadService.autoGenerateForConfig(config);
                 window.GamepadService.saveProfile(smartProfile);
             }
@@ -464,7 +465,7 @@ async function loadScoutPageData(me) {
             if (log.length) payload.voiceLog = log;
         };
         const voiceBtn = document.getElementById("scout-voice");
-        if (voiceBtn && window.VoiceScout && window.VoiceScout.isEnabled()) {
+        if (voiceBtn && !me.guest && window.VoiceScout && window.VoiceScout.isEnabled()) {
             voiceBtn.classList.remove("hidden");
             voiceSession = window.VoiceScout.mount({
                 button: voiceBtn,
@@ -531,7 +532,7 @@ async function loadScoutPageData(me) {
 
         // Match predictions game: the scout's red / blue call for the selected match (hidden while it's off).
         const predictionHost = document.getElementById("match-prediction-host");
-        const predictionPicker = (predictionHost && window.MatchPredictionPicker)
+        const predictionPicker = (predictionHost && window.MatchPredictionPicker && !me.guest)
             ? window.MatchPredictionPicker.mount(predictionHost, { eventKey })
             : null;
 
@@ -790,7 +791,13 @@ async function loadScoutPageData(me) {
             });
 
             if ((result.where === "server" || result.where === "local") && voiceSession) voiceSession.reset();
-            if (result.where === "server") {
+            if (result.where === "server" && me.guest) {
+                // Guests have no saved entry to go back to: clear the form for the next robot.
+                Obsidianscout.clearDraft("match-scout");
+                clearFormFields(fields, form);
+                updatePointsPreview(fields, form, pointsPreview);
+                await handleSelectionChange();
+            } else if (result.where === "server") {
                 const response = result.response;
                 // The server answers with the saved entry itself (older builds wrapped it in `entry`).
                 const newEntry = (response && response.id) ? response : (response && response.entry) ? response.entry : {
@@ -1203,7 +1210,7 @@ function buildField(field) {
         case "label":
         case "info": {
             const staticDisplay = document.createElement("div");
-            staticDisplay.className = "static-text-display";
+            staticDisplay.className = `static-text-display${field.guestBlocked ? " guest-blocked" : ""}`;
             staticDisplay.textContent = (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(field.label) : (field.label || "");
             if (field.placeholder) {
                 const sub = document.createElement("div");

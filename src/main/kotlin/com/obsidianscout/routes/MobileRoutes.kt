@@ -36,12 +36,15 @@ import com.obsidianscout.scouting.PitScoutingService
 import com.obsidianscout.scouting.QualitativeScoutingService
 import com.obsidianscout.scouting.AllianceService
 import com.obsidianscout.analytics.ValidationService
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.ContentType
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
@@ -171,6 +174,18 @@ object JwtHelper {
 }
 
 suspend fun ApplicationCall.requireMobileSession(secret: String): UserSession {
+    val session = checkMobileSession(secret)
+    if (!com.obsidianscout.auth.ProgramAccess.allows(session.teamNumber, session.program, session.role)) {
+        throw MobileApiException(HttpStatusCode.Unauthorized, com.obsidianscout.auth.ProgramAccess.MESSAGE, com.obsidianscout.auth.ProgramAccess.ERROR_CODE)
+    }
+    val writes = request.httpMethod != HttpMethod.Get && request.httpMethod != HttpMethod.Head && !request.path().startsWith("/api/mobile/auth/")
+    if (writes && !com.obsidianscout.scouting.LegalService.appMayWrite(session)) {
+        throw MobileApiException(HttpStatusCode.Forbidden, "Please accept the current Terms of Service and Privacy Policy first. If this app doesn't ask, update it or use the website.", "TERMS_REQUIRED")
+    }
+    return session
+}
+
+private suspend fun ApplicationCall.checkMobileSession(secret: String): UserSession {
     val authHeader = request.headers["Authorization"]
         ?: throw MobileApiException(HttpStatusCode.Unauthorized, "Authentication token is missing", "AUTH_REQUIRED")
     if (!authHeader.startsWith("Bearer ")) {
@@ -308,7 +323,9 @@ data class MobileRegisterRequest(
     @SerialName("team_number") val teamNumber: Int,
     val program: String = "FRC",
     val email: String? = null,
-    @SerialName("approval_code") val approvalCode: String? = null
+    @SerialName("approval_code") val approvalCode: String? = null,
+    /** yyyy-MM-dd. Checked and dropped, never stored ([com.obsidianscout.auth.BirthDateCheck]). */
+    @SerialName("birth_date") val birthDate: String? = null
 )
 
 @Serializable
@@ -932,7 +949,9 @@ data class MobileAdminCreateUserRequest(
     val email: String? = null,
     @SerialName("team_number") val teamNumber: Int? = null,
     val program: String? = null,
-    val roles: List<String> = emptyList()
+    val roles: List<String> = emptyList(),
+    /** The admin confirms the person is 13 or older. Anything but true is refused. */
+    @SerialName("age_confirmed") val ageConfirmed: Boolean? = null
 )
 
 @Serializable
@@ -1201,6 +1220,7 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
 
                 // Perform register
                 val user = try {
+                    com.obsidianscout.auth.BirthDateCheck.requireOldEnough(req.birthDate)
                     withRegistrationRateLimit(ipAddress, req.username) {
                         AuthService.register(
                             username = req.username,
@@ -3347,6 +3367,9 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
             post("/admin/users") {
                 val session = call.requireMobileAdmin(secret)
                 val req = call.receive<MobileAdminCreateUserRequest>()
+                if (req.ageConfirmed != true) {
+                    throw MobileApiException(HttpStatusCode.BadRequest, "Confirm that this person is 13 or older. If this app doesn't ask, update it or add them on the website.", "AGE_NOT_CONFIRMED")
+                }
                 val role = try { UserRole.valueOf(req.roles.firstOrNull()?.uppercase() ?: "SCOUT") } catch (_: Exception) { UserRole.SCOUT }
                 val targetTeam = if (session.role == UserRole.SUPERADMIN) (req.teamNumber ?: session.teamNumber) else session.teamNumber
                 val targetProgram = if (session.role == UserRole.SUPERADMIN) (req.program ?: session.program) else session.program

@@ -46,6 +46,7 @@ async function loadPitScoutPageData(me) {
 
         // Restore original HTML
         mainContentWrapper.innerHTML = originalMainContentHTML;
+        if (Obsidianscout.translateRebuiltPage) Obsidianscout.translateRebuiltPage();
 
         // Re-query elements
         const form = document.getElementById("pit-scouting-form");
@@ -344,7 +345,12 @@ async function loadPitScoutPageData(me) {
                 entryId: loadedEntryId
             });
 
-            if (result.where === "server") {
+            if (result.where === "server" && me.guest) {
+                // Guests have no saved entry to go back to: clear the form for the next robot.
+                Obsidianscout.clearDraft("pit-scout");
+                clearFormFields(fields, form);
+                await handleSelectionChange();
+            } else if (result.where === "server") {
                 const response = result.response;
                 // The server answers with the saved entry itself (older builds wrapped it in `entry`).
                 const newEntry = (response && response.id) ? response : (response && response.entry) ? response.entry : {
@@ -626,7 +632,7 @@ function buildField(field) {
         case "label":
         case "info": {
             const staticDisplay = document.createElement("div");
-            staticDisplay.className = "static-text-display";
+            staticDisplay.className = `static-text-display${field.guestBlocked ? " guest-blocked" : ""}`;
             staticDisplay.textContent = (window.Obsidianscout && typeof Obsidianscout.localize === 'function') ? Obsidianscout.localize(field.label) : (field.label || "");
             if (field.placeholder) {
                 const sub = document.createElement("div");

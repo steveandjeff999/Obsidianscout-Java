@@ -277,7 +277,7 @@ object ScoutingAssignmentService {
             // Verify target user belongs to the same team and program
             val userRow = Users.selectAll().where {
                 (Users.id eq targetUserUuid) and (Users.program.lowerCase() eq session.program.lowercase().trim()) and
-                (Users.teamNumber eq session.teamNumber)
+                (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.firstOrNull() ?: throw ApiException(HttpStatusCode.BadRequest, "Assigned user not found on team.")
 
             val effectiveOwnerTeam = session.teamNumber
@@ -343,7 +343,7 @@ object ScoutingAssignmentService {
             val userIds = request.assignments.mapNotNull { runCatching { UUID.fromString(it.assignedUserId) }.getOrNull() }.distinct()
             val validUsers = Users.selectAll().where {
                 (Users.id inList userIds) and (Users.program.lowerCase() eq session.program.lowercase().trim()) and
-                (Users.teamNumber eq session.teamNumber)
+                (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.associateBy { it[Users.id].value }
 
             val validItems = mutableListOf<ValidatedBulkItem>()
@@ -426,7 +426,7 @@ object ScoutingAssignmentService {
         val teamUserIds = if (requestedIds.isEmpty()) emptySet() else readTransaction {
             Users.selectAll().where {
                 (Users.id inList requestedIds) and (Users.program eq prog) and
-                (Users.teamNumber eq session.teamNumber)
+                (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.map { it[Users.id].value.toString() }.toSet()
         }
 
@@ -543,7 +543,7 @@ object ScoutingAssignmentService {
             // Seats whose scout has left the team stay open
             val requested = shiftScouterIds(shift).mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
             val onTeam = Users.selectAll().where {
-                (Users.id inList requested) and (Users.program eq prog) and (Users.teamNumber eq teamNumber)
+                (Users.id inList requested) and (Users.program eq prog) and (Users.teamNumber eq teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.map { it[Users.id].value }.toSet()
             fun seat(ids: List<String>, i: Int): UUID? =
                 ids.getOrNull(i)?.trim()?.let { runCatching { UUID.fromString(it) }.getOrNull() }?.takeIf { it in onTeam }
@@ -642,7 +642,7 @@ object ScoutingAssignmentService {
         return transaction {
             val requested = shifts.flatMap { shiftScouterIds(it) }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
             val onTeam = Users.selectAll().where {
-                (Users.id inList requested) and (Users.program eq prog) and (Users.teamNumber eq teamNumber)
+                (Users.id inList requested) and (Users.program eq prog) and (Users.teamNumber eq teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.map { it[Users.id].value }.toSet()
 
             val byMatch = ScoutingAssignments.selectAll().where {
@@ -825,7 +825,7 @@ object ScoutingAssignmentService {
         val validIds = if (requestedIds.isEmpty()) emptySet() else readTransaction {
             Users.selectAll().where {
                 (Users.id inList requestedIds) and (Users.program eq prog) and
-                (Users.teamNumber eq session.teamNumber)
+                (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.map { it[Users.id].value.toString() }.toSet()
         }
         if (picked.any { it.lowercase() !in validIds }) {
@@ -925,7 +925,7 @@ object ScoutingAssignmentService {
             val userRows = Users.selectAll().where {
                 (Users.id inList rawUserIds) and
                 (Users.program eq prog) and
-                (Users.teamNumber eq session.teamNumber)
+                (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
             }.toList()
 
             if (userRows.isEmpty()) {
@@ -1396,7 +1396,7 @@ object ScoutingAssignmentService {
                 val userUuid = runCatching { UUID.fromString(request.assignedUserId) }.getOrNull()
                     ?: throw ApiException(HttpStatusCode.BadRequest, "Invalid user ID.")
                 val userExists = Users.selectAll().where {
-                    (Users.id eq userUuid) and (Users.program eq prog) and (Users.teamNumber eq session.teamNumber)
+                    (Users.id eq userUuid) and (Users.program eq prog) and (Users.teamNumber eq session.teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly()
                 }.count() > 0
                 if (!userExists) throw ApiException(HttpStatusCode.BadRequest, "Assigned user not found.")
                 userUuid

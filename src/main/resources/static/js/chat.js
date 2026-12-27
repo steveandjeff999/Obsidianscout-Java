@@ -728,6 +728,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         ["harassment", "Bullying or harassment"],
         ["inappropriate", "Inappropriate content"],
         ["safety", "Someone may be unsafe"],
+        ["underage", "Someone may be under 13"],
         ["spam", "Spam"],
         ["other", "Something else"]
     ];

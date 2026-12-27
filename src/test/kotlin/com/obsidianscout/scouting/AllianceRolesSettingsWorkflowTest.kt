@@ -179,6 +179,8 @@ class AllianceRolesSettingsWorkflowTest {
         SettingsService.ensureDefaultSettings()
         AllianceService.clearLocalEffectiveSettingsCache()
         FeatureFlags.clearCache()
+        // The requests here are sent like an older app's.
+        FeatureFlags.update(FeatureFlags.APP_AGE_CHECK, com.obsidianscout.config.FeatureFlagUpdateRequest("off"), "test")
 
         val appConfig = AppConfig(server = ServerConfig(port = 0, cookieSecure = false))
 
@@ -605,31 +607,127 @@ class AllianceRolesSettingsWorkflowTest {
 
         // e) registrationLocked = true & selfRegisterRoles
         assertEquals(200, aAdmin.put("/api/settings", """{"year":2026,"eventCode":"mndu","eventKey":"$eventKey","program":"FRC","registrationLocked":true}""").status)
-        val regLocked = aScout.req("POST", "/api/auth/register", """{"username":"newguy","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"SCOUT"}""")
+        val regLocked = aScout.req("POST", "/api/auth/register", """{"username":"newguy","birthDate":"2008-05-17","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"SCOUT"}""")
         assertTrue(regLocked.status in listOf(400, 403), "Locked registration should reject new user, got ${regLocked.status}")
         assertEquals(200, aAdmin.put("/api/settings", """{"year":2026,"eventCode":"mndu","eventKey":"$eventKey","program":"FRC","registrationLocked":false,"selfRegisterRoles":["SCOUT"]}""").status)
-        val regAdminDisallowed = aScout.req("POST", "/api/auth/register", """{"username":"sneakyadmin","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"ADMIN"}""")
+        val regAdminDisallowed = aScout.req("POST", "/api/auth/register", """{"username":"sneakyadmin","birthDate":"2008-05-17","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"ADMIN"}""")
         assertTrue(regAdminDisallowed.status in listOf(400, 403), "Disallowed selfRegisterRole ADMIN should be rejected, got ${regAdminDisallowed.status}")
 
         // A browser can't sign up without agreeing to the terms in force; the app, which sends neither header, is asked later.
         val joinCode = aAdmin.post("/api/admin/admin-approval-codes", """{"role":"SCOUT"}""").jsonObj()["code"]!!.jsonPrimitive.content
-        fun browserSignUp(terms: String?): Int = HttpClient.newHttpClient().send(
+        fun browserSignUp(terms: String?, born: String = "2008-05-17"): Int = HttpClient.newHttpClient().send(
             HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:$port/api/auth/register"))
                 .header("Content-Type", "application/json").header("Sec-Fetch-Site", "same-origin")
-                .POST(HttpRequest.BodyPublishers.ofString("""{"username":"webscout","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"SCOUT","adminApprovalCode":"$joinCode","acceptedTermsVersion":${terms?.let { "\"$it\"" }}}""")).build(),
+                .POST(HttpRequest.BodyPublishers.ofString("""{"username":"webscout","birthDate":"$born","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"SCOUT","adminApprovalCode":"$joinCode","acceptedTermsVersion":${terms?.let { "\"$it\"" }}}""")).build(),
             HttpResponse.BodyHandlers.ofString()
         ).statusCode()
         assertEquals(400, browserSignUp(null))
         assertEquals(400, browserSignUp("2020-01-01"))
+        // The birth date is checked by the server too, also for clients that skip the check before it.
+        val tooYoung = java.time.LocalDate.now().minusYears(12).toString()
+        assertEquals(400, browserSignUp(LegalService.CURRENT_VERSION, tooYoung))
+        assertEquals(400, browserSignUp(LegalService.CURRENT_VERSION, ""))
+        assertEquals("""{"passed":false}""", aScout.post("/api/auth/age-check", """{"birthDate":"$tooYoung"}""").body)
+        assertEquals("""{"passed":true}""", aScout.post("/api/auth/age-check", """{"birthDate":"2008-05-17"}""").body)
+        val noDate = aScout.post("/api/auth/register", """{"username":"olda","teamNumber":$teamA,"password":"Password123!","adminApprovalCode":"$joinCode"}""")
+        assertEquals(400, noDate.status, noDate.body)
+        assertTrue("birth date" in noDate.body, noDate.body)
+        val youngApp = aScout.post("/api/mobile/auth/register", """{"username":"kid","team_number":$teamA,"password":"Password123!","birth_date":"$tooYoung"}""")
+        assertTrue(youngApp.status == 400 && "AGE_REFUSED" in youngApp.body, youngApp.body)
+
+        // An account an admin made: a browser needs the admin's word on the age, and can't save anything before the terms.
+        fun ActorClient.browserPost(path: String, body: String): HttpRes = http.send(
+            HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:$port$path")).header("Content-Type", "application/json")
+                .header("Sec-Fetch-Site", "same-origin").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+            HttpResponse.BodyHandlers.ofString()
+        ).let { HttpRes(it.statusCode(), it.body()) }
+        val madeAccount = """"username":"madeforme","teamNumber":$teamA,"password":"Password123!","program":"FRC""""
+        val unconfirmed = aAdmin.browserPost("/api/admin/users", """{$madeAccount,"role":"SCOUT"}""")
+        assertTrue(unconfirmed.status in listOf(400, 403), unconfirmed.body)
+        val madeUser = aAdmin.post("/api/admin/users", """{$madeAccount,"role":"SCOUT","ageConfirmed":true}""")
+        assertEquals(200, madeUser.status, madeUser.body)
+        assertEquals(400, aAdmin.post("/api/admin/users", """{$madeAccount,"role":"SCOUT","ageConfirmed":false}""").status)
+        val made = ActorClient("madeforme", teamA, "FRC", UserRole.SCOUT)
+        assertEquals(200, made.post("/api/auth/login", "{$madeAccount}").status)
+        val tooEarly = made.browserPost("/api/user/device-status", """{"batteryPct":12,"charging":false,"freeStorageMb":200}""")
+        assertTrue(tooEarly.status == 403 && "TERMS_REQUIRED" in tooEarly.body, tooEarly.body)
+        assertEquals(200, made.get("/api/auth/me").status)
+        // A birth date under 13 locks it: signed out, and no way back in until a superadmin releases it.
+        val refusedAge = made.browserPost("/api/auth/terms/accept", """{"version":"${LegalService.CURRENT_VERSION}","birthDate":"$tooYoung"}""")
+        assertTrue(refusedAge.status == 400 && "AGE_REFUSED" in refusedAge.body, refusedAge.body)
+        assertEquals(401, made.get("/api/auth/me").status)
+        val lockedOut = made.post("/api/auth/login", "{$madeAccount}")
+        assertTrue(lockedOut.status == 403 && "AGE_HELD" in lockedOut.body, lockedOut.body)
+        val lockedApp = made.post("/api/mobile/auth/login", """{"username":"madeforme","team_number":$teamA,"password":"Password123!"}""")
+        assertTrue(lockedApp.status == 403 && "AGE_HELD" in lockedApp.body, lockedApp.body)
+        assertEquals(403, aAdmin.get("/api/admin/age-holds").status)
+        val holdId = superAdmin.get("/api/admin/age-holds").jsonArr().single().jsonObject["id"]!!.jsonPrimitive.content
+        assertEquals(204, superAdmin.post("/api/admin/age-holds/$holdId/release").status)
+        assertEquals(200, made.post("/api/auth/login", "{$madeAccount}").status)
+        assertEquals(200, made.browserPost("/api/auth/terms/accept", """{"version":"${LegalService.CURRENT_VERSION}","birthDate":"2008-05-17"}""").status)
+        assertEquals(200, made.browserPost("/api/user/device-status", """{"batteryPct":12,"charging":false,"freeStorageMb":200}""").status)
+        // An admin can lock it as well, and the superadmin deletes it.
+        val madeId = madeUser.jsonObj()["id"]!!.jsonPrimitive.content
+        assertEquals(403, aScout.post("/api/admin/users/$madeId/under-13").status)
+        assertEquals(204, superAdmin.post("/api/admin/users/$madeId/under-13").status)
+        assertEquals(403, aAdmin.delete("/api/admin/users/$madeId/under-13").status)
+        assertEquals(204, superAdmin.delete("/api/admin/users/$madeId/under-13").status)
+        assertEquals(204, aAdmin.post("/api/admin/users/$madeId/under-13").status)
+        assertEquals(403, aScout.delete("/api/admin/users/$madeId/under-13").status)
+        assertEquals(204, aAdmin.delete("/api/admin/users/$madeId/under-13").status)
+        assertEquals(200, made.post("/api/auth/login", "{$madeAccount}").status)
+        assertEquals(204, aAdmin.post("/api/admin/users/$madeId/under-13").status)
+        assertEquals(401, made.get("/api/auth/me").status)
+        val secondHold = superAdmin.get("/api/admin/age-holds").jsonArr().first { it.jsonObject["status"]!!.jsonPrimitive.content == "HELD" }.jsonObject["id"]!!.jsonPrimitive.content
+        assertEquals(204, superAdmin.post("/api/admin/age-holds/$secondHold/delete", """{"deleteEntries":true}""").status)
+        assertFalse("madeforme" in aAdmin.get("/api/admin/users?limit=50").body)
+        // The refused attempts didn't use up the code.
         assertEquals(200, browserSignUp(LegalService.CURRENT_VERSION))
+
+        // The app (no browser headers) may save without the age check until the app_age_check flag is on.
+        val deviceStatus = """{"batteryPct":12,"charging":false,"freeStorageMb":200}"""
+        assertEquals(400, aAdmin.post("/api/admin/users", """{"username":"noword","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"SCOUT"}""").status)
+        assertEquals(200, aScout.post("/api/auth/terms/accept", """{"version":"${LegalService.CURRENT_VERSION}"}""").status)
+        assertTrue("\"termsAccepted\":true" in aScout.get("/api/auth/me").body)
+        assertEquals(403, aScout.browserPost("/api/user/device-status", deviceStatus).status)
+        assertEquals(200, aScout.post("/api/user/device-status", deviceStatus).status)
+        com.obsidianscout.config.FeatureFlags.update("app_age_check", com.obsidianscout.config.FeatureFlagUpdateRequest("on"), "test")
+        try {
+            val old = aScout.post("/api/user/device-status", deviceStatus)
+            assertTrue(old.status == 403 && "TERMS_REQUIRED" in old.body, old.body)
+            assertTrue("\"termsAccepted\":false" in aScout.get("/api/auth/me").body)
+            assertEquals(400, aScout.post("/api/auth/terms/accept", """{"version":"${LegalService.CURRENT_VERSION}"}""").status)
+            assertEquals(200, aScout.post("/api/auth/terms/accept", """{"version":"${LegalService.CURRENT_VERSION}","birthDate":"2008-05-17"}""").status)
+            assertEquals(200, aScout.post("/api/user/device-status", deviceStatus).status)
+        } finally {
+            com.obsidianscout.config.FeatureFlags.update("app_age_check", com.obsidianscout.config.FeatureFlagUpdateRequest("off"), "test")
+        }
+
+        // FTC on, then off: the open session, signing in and signing up all stop; FRC carries on.
+        val ftcTeam = 19999
+        val ftcAccount = """"username":"ftcadmin","teamNumber":$ftcTeam,"password":"Password123!","program":"FTC""""
+        assertEquals(200, superAdmin.post("/api/admin/users", """{$ftcAccount,"role":"ADMIN","ageConfirmed":true}""").status)
+        val ftcUser = ActorClient("ftcadmin", 19999, "FTC", UserRole.ADMIN)
+        assertEquals(200, ftcUser.post("/api/auth/login", "{$ftcAccount}").status)
+        assertEquals(200, ftcUser.get("/api/auth/me").status)
+        assertEquals(200, superAdmin.put("/api/admin/feature-flags/ftc_program", """{"state":"off"}""").status)
+        assertEquals(401, ftcUser.get("/api/auth/me").status)
+        val ftcLogin = ActorClient("ftcadmin", 19999, "FTC", UserRole.ADMIN).post("/api/auth/login", "{$ftcAccount}")
+        assertTrue(ftcLogin.status == 400 && "PROGRAM_OFF" in ftcLogin.body, ftcLogin.body)
+        val ftcSignUp = ActorClient("ftcadmin", 19999, "FTC", UserRole.ADMIN).post("/api/auth/register", """{"username":"new","teamNumber":18888,"password":"Password123!","program":"FTC","birthDate":"2008-05-17"}""")
+        assertTrue(ftcSignUp.status == 400 && "PROGRAM_OFF" in ftcSignUp.body, ftcSignUp.body)
+        assertTrue("\"ftc\":false" in ActorClient("ftcadmin", 19999, "FTC", UserRole.ADMIN).get("/api/auth/status").body)
+        assertEquals(200, aAdmin.get("/api/auth/me").status)
+        assertEquals(200, superAdmin.put("/api/admin/feature-flags/ftc_program", """{"state":"on"}""").status)
+        assertEquals(200, ftcUser.get("/api/auth/me").status, "the same session works again")
 
         // The sign-up forms add a contact link when a team already has an admin; other errors carry no code.
         assertEquals(200, aAdmin.put("/api/settings", """{"year":2026,"eventCode":"mndu","eventKey":"$eventKey","program":"FRC","registrationLocked":false,"selfRegisterRoles":["SCOUT","ADMIN"]}""").status)
-        val secondAdmin = aAdmin.post("/api/auth/register", """{"username":"another","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"ADMIN"}""")
+        val secondAdmin = aAdmin.post("/api/auth/register", """{"username":"another","birthDate":"2008-05-17","teamNumber":$teamA,"password":"Password123!","program":"FRC","role":"ADMIN"}""")
         assertEquals(400, secondAdmin.status, secondAdmin.body)
         assertEquals("ADMIN_APPROVAL_NEEDED", secondAdmin.jsonObj()["errorCode"]!!.jsonPrimitive.content)
         assertTrue("contact us" in secondAdmin.body, secondAdmin.body)
-        val appScout = aAdmin.post("/api/mobile/auth/register", """{"username":"appscout","team_number":$teamA,"password":"Password123!"}""")
+        val appScout = aAdmin.post("/api/mobile/auth/register", """{"username":"appscout","birth_date":"2008-05-17","team_number":$teamA,"password":"Password123!"}""")
         assertEquals(400, appScout.status, appScout.body)
         assertTrue("ADMIN_APPROVAL_NEEDED" in appScout.body, appScout.body)
         assertFalse("errorCode" in aAdmin.post("/api/auth/reactivate", """{"code":"nope"}""").body)

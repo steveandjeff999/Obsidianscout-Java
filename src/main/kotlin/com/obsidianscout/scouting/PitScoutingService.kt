@@ -127,6 +127,7 @@ object PitScoutingService {
         val userNames = if (userIds.isNotEmpty()) {
             Users.selectAll().where { Users.id inList userIds }
                 .associate { it[Users.id].value to it[Users.username] }
+                .let { com.obsidianscout.guest.GuestAccounts.withLabels(it) }
         } else {
             emptyMap()
         }
@@ -226,8 +227,14 @@ object PitScoutingService {
         config: ScoutingConfig,
         isPrescout: Boolean = false
     ): PitScoutingEntryRecord {
+        val prepared = com.obsidianscout.guest.GuestEntrySanitizer.prepare(session, request, config, com.obsidianscout.guest.GuestForm.PIT, isPrescout)
+        val fromGuest = prepared.fromGuest
         @Suppress("NAME_SHADOWING")
-        val request = ChoiceAnswers.sanitize(config, request)
+        val session = prepared.session
+        @Suppress("NAME_SHADOWING")
+        val config = prepared.config
+        @Suppress("NAME_SHADOWING")
+        val request = ChoiceAnswers.sanitize(config, prepared.request)
         val nonInputTypes = setOf("label", "divider", "section", "header", "text", "static_text", "info")
         val missing = config.fields.filter { field ->
             if (!field.required || field.type.lowercase() in nonInputTypes) return@filter false
@@ -269,7 +276,8 @@ object PitScoutingService {
 
         // Runs for duplicates too: a re-sent entry (offline sync, cache, QR scan) must still clear the assignment.
         val completeAssignments = {
-            try {
+            // A guest did it, not the person it was assigned to.
+            if (!fromGuest) try {
                 ScoutingAssignmentService.handleScoutingSubmission(
                     ownerTeam = session.teamNumber,
                     program = session.program,
@@ -355,7 +363,7 @@ object PitScoutingService {
         }.also {
             entriesChanged(session)
             com.obsidianscout.cache.RedisCache.bumpEventVersion(it.eventKey)
-            runCatching {
+            if (!fromGuest) runCatching {
                 com.obsidianscout.ai.agent.AgentAutomationService.emitEvent(
                     triggerType = "pit_submitted",
                     teamNumber = session.teamNumber,

@@ -6,7 +6,7 @@
 
 import { safeGetItem, safeSetItem } from '../base/storage.js';
 import { request } from '../base/http.js';
-import { isPublicMode } from '../base/public-mode.js';
+import { isVisitorMode } from '../base/guest-mode.js';
 import { PAGE_SEARCH_KEYWORDS } from '../layout/navigation.js';
 import { toggleThemeMode, isPosterUi } from '../layout/theme.js';
 import { resolveEventKey } from '../utilities/helpers.js';
@@ -61,7 +61,7 @@ function readRecentPages() {
 }
 
 export function recordRecentPage() {
-    if (isPublicMode()) return;
+    if (isVisitorMode()) return;
     const page = document.body && document.body.dataset ? document.body.dataset.page : "";
     if (!page || page === "login" || page === "index" || page === "404" || page === "500" || page === "503") return;
     const recent = readRecentPages().filter((p) => p !== page);
@@ -612,7 +612,7 @@ function ensureDom() {
 }
 
 export function openCommandPalette(initialQuery = "") {
-    if (isPublicMode()) return;
+    if (isVisitorMode()) return;
     ensureDom();
     isOpen = true;
     selectedIndex = 0;
@@ -642,7 +642,7 @@ export function toggleCommandPalette() {
 }
 
 export function initCommandPalette() {
-    if (initialized || isPublicMode()) return;
+    if (initialized || isVisitorMode()) return;
     initialized = true;
     recordRecentPage();
 

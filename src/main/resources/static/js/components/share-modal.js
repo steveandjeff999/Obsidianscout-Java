@@ -117,7 +117,7 @@ export function initShareModal() {
                         <span class="share-toggle-title" data-i18n="share_modal.redact_scouts">Hide Scout Names</span>
                         <span class="share-toggle-desc" data-i18n="share_modal.redact_scouts_desc">Anonymize scout identities in data rows</span>
                     </div>
-                    <input type="checkbox" id="share-redact-names" style="width: 18px; height: 18px; accent-color: var(--accent, #6366f1);" />
+                    <input type="checkbox" id="share-redact-names" checked style="width: 18px; height: 18px; accent-color: var(--accent, #6366f1);" />
                 </div>
             </div>
 
@@ -409,7 +409,7 @@ async function renderQrCodeToContainer(container, text, size = 180) {
             correctLevel: QRCode.CorrectLevel.M
         });
     } else {
-        container.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(text)}" alt="Share QR Code" />`;
+        container.textContent = t('qr.generate_failed', "Couldn't create the QR code. Copy the link instead.");
     }
 }
 

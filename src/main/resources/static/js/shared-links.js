@@ -274,7 +274,7 @@ async function showQrDialog(url, title) {
             correctLevel: QRCode.CorrectLevel.M
         });
     } else {
-        qrRender.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}" alt="QR Code" />`;
+        qrRender.textContent = t('qr.generate_failed', "Couldn't create the QR code. Copy the link instead.");
     }
 
     overlay.classList.add('active');

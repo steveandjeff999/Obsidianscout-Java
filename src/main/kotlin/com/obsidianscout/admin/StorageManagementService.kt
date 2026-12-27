@@ -1026,6 +1026,9 @@ object StorageManagementService {
             deletedRecords += GamepadProfiles.deleteWhere {
                 (GamepadProfiles.ownerTeamNumber eq teamNumber) and ((GamepadProfiles.program eq progUpper) or (GamepadProfiles.program eq progLower))
             }.toLong()
+            deletedRecords += com.obsidianscout.db.GuestLinks.deleteWhere {
+                (com.obsidianscout.db.GuestLinks.teamNumber eq teamNumber) and ((com.obsidianscout.db.GuestLinks.program eq progUpper) or (com.obsidianscout.db.GuestLinks.program eq progLower))
+            }.toLong()
             deletedRecords += SharedLinks.deleteWhere {
                 (SharedLinks.ownerTeamNumber eq teamNumber) and ((SharedLinks.program eq progUpper) or (SharedLinks.program eq progLower))
             }.toLong()

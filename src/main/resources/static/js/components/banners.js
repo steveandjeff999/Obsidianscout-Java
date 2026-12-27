@@ -3,7 +3,7 @@
  * Fetches, renders, and manages dismissible & expandable system alert banners.
  */
 
-import { isPublicMode } from '../base/public-mode.js';
+import { isVisitorMode } from '../base/guest-mode.js';
 import { request, getCachedData } from '../base/http.js';
 import { ensureDOMPurify, sanitizeBannerHtml } from '../utilities/sanitizer.js';
 import { onInvalidate } from '../services/notification-socket.js';
@@ -131,7 +131,7 @@ function renderBanners(banners, mainContent) {
 
 export async function loadAndRenderBanners() {
     // Team banners belong to signed-in users; a public data view shows none.
-    if (isPublicMode()) return;
+    if (isVisitorMode()) return;
     if (_bannersInFlight) return _bannersInFlight;
 
     let mainContent = null;

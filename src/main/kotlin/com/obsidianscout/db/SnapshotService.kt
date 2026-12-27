@@ -873,6 +873,8 @@ object SnapshotService {
             transaction(db = previousDefaultDb) {
                 // 1. Delete in reverse dependency order (children first)
                 UserSessions.deleteAll()
+                // They point at accounts the restore replaces, and an old backup must not reopen a link.
+                GuestLinks.deleteAll()
                 ChatMessages.deleteAll()
                 UserChatLastRead.deleteAll()
                 SlackUserPreferences.deleteAll()
@@ -1396,6 +1398,7 @@ object SnapshotService {
                 if (keptPreferences.isNotEmpty()) {
                     copyRows(UserPreferences, keptPreferences.filter { it[UserPreferences.userId].value in restoredUsers })
                 }
+                com.obsidianscout.auth.AgeHoldService.signOutLockedAccounts()
             }
 
             // The restore may have replaced the Slack data key and connections; drop what this node cached.

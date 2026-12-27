@@ -208,10 +208,10 @@ class ChatReportServiceTest {
     @Test
     fun acceptingTheTermsIsRecordedPerUserAndOnlyForTheCurrentVersion() {
         assertFalse(LegalService.hasAccepted(scout.userId))
-        assertFalse(LegalService.accept(scout.userId, "2020-01-01"))
+        assertFalse(LegalService.accept(scout.userId, "2020-01-01", true))
         assertFalse(LegalService.hasAccepted(scout.userId))
-        assertTrue(LegalService.accept(scout.userId, LegalService.CURRENT_VERSION))
-        assertTrue(LegalService.accept(scout.userId, LegalService.CURRENT_VERSION))
+        assertTrue(LegalService.accept(scout.userId, LegalService.CURRENT_VERSION, true))
+        assertTrue(LegalService.accept(scout.userId, LegalService.CURRENT_VERSION, true))
         assertEquals(1, LegalService.acceptances(scout.userId).size)
         assertFalse(LegalService.hasAccepted(author.userId))
     }

@@ -69,6 +69,7 @@ fun Application.configureRoutes() {
             widgetRoutes()
             calendarRoutes()
             publicDataRoutes()
+            guestRoutes()
             slackRoutes()
             securityRoutes()
             selectedFeatureRoutes()

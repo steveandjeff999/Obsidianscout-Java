@@ -252,4 +252,45 @@ class SnapshotServiceTest {
             assertNull(assignment[ScoutingAssignments.createdByUserId])
         }
     }
+
+    @Test
+    fun aRestoreDoesNotSignLockedOrDeletedAccountsBackIn() {
+        val ids = listOf("held", "deleted", "released", "mate").associateWith { UUID.randomUUID() }
+        transaction {
+            for ((name, userId) in ids) {
+                Users.insert {
+                    it[id] = EntityID(userId, Users)
+                    it[username] = name
+                    it[teamNumber] = 100
+                    it[passwordHash] = "x"
+                    it[role] = "SCOUT"
+                    it[createdAt] = Instant.now()
+                }
+                FcmDeviceTokens.insert {
+                    it[FcmDeviceTokens.userId] = EntityID(userId, Users)
+                    it[deviceToken] = "token-$name"
+                    it[platform] = "android"
+                    it[updatedAt] = Instant.now()
+                }
+            }
+        }
+        ids.values.forEach { com.obsidianscout.auth.AuthService.createSession(it) }
+        val snapshot = assertNotNull(SnapshotService.getSnapshotFile(SnapshotService.createSnapshot(isAutoBackup = false).fileName))
+        transaction {
+            for (name in listOf("held", "deleted", "released")) AgeHolds.insert {
+                it[userId] = ids.getValue(name).toString()
+                it[teamNumber] = 100
+                it[origin] = "ADMIN"
+                it[status] = name.uppercase()
+                it[createdAt] = Instant.now()
+            }
+        }
+
+        assertTrue(SnapshotService.restoreFromSnapshot(snapshot).success)
+        val signedIn = setOf(ids["released"], ids["mate"])
+        transaction {
+            assertEquals(signedIn, UserSessions.selectAll().map { it[UserSessions.userId].value }.toSet())
+            assertEquals(signedIn, FcmDeviceTokens.selectAll().map { it[FcmDeviceTokens.userId].value }.toSet())
+        }
+    }
 }

@@ -60,7 +60,7 @@ data class ChatReportDto(
  */
 object ChatReportService {
     private val log = LoggerFactory.getLogger("com.obsidianscout.db.ChatReportService")
-    val REASONS = setOf("harassment", "inappropriate", "safety", "spam", "other")
+    val REASONS = setOf("harassment", "inappropriate", "safety", "underage", "spam", "other")
     const val MAX_DETAILS = 1000
     const val MAX_PER_DAY = 30
     const val MAX_CONTENT = 4000
@@ -245,6 +245,7 @@ object ChatReportService {
             "harassment" -> "Bullying or harassment"
             "inappropriate" -> "Inappropriate content"
             "safety" -> "Someone may be unsafe"
+            "underage" -> "Someone may be under 13"
             "spam" -> "Spam"
             else -> "Something else"
         }

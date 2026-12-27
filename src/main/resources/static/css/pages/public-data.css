@@ -224,3 +224,184 @@
         text-align: center;
     }
 }
+
+/* ---- Guest links ---- */
+
+/* Things a guest can't use: spoken and exported answers, predictions, a member's controller setup. */
+.guest-mode #scout-voice,
+.guest-mode #scout-export-json,
+.guest-mode #pit-export-json,
+.guest-mode #scout-gamepad-settings,
+.guest-mode #match-prediction-host,
+.guest-mode[data-page="cache-manager"] .tab-nav,
+.guest-mode[data-page="cache-manager"] #section-history,
+.guest-mode[data-page="cache-manager"] .stat-card[data-type^="prescout"],
+.guest-mode #btn-check-server-pending,
+.guest-mode #btn-export-cache,
+.guest-mode #btn-import-cache,
+.guest-qr-only #btn-sync-all,
+.guest-qr-only #cache-entries-body .btn-mini.sync,
+.guest-qr-only #scout-submit,
+.guest-qr-only #scout-save-offline,
+.guest-qr-only #scout-save-offline-btn,
+.guest-qr-only #pit-submit,
+.guest-qr-only #pit-save-offline {
+    display: none !important;
+}
+
+.banner-container.guest-banner {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.guest-banner-warning {
+    border-color: var(--warning, #d97706);
+}
+
+.guest-banner p {
+    margin: 0;
+}
+
+.guest-banner-row,
+.guest-unsent li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.guest-unsent {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.guest-blocked {
+    opacity: 0.55;
+}
+
+.cf-button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.guest-start {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 24px 16px 60px;
+}
+
+.guest-start form,
+.guest-start #guest-known {
+    display: grid;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.guest-start form.hidden,
+.guest-start #guest-known.hidden {
+    display: none;
+}
+
+.guest-start-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    font-weight: 800;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.guest-start-brand img {
+    width: 32px;
+    height: 32px;
+}
+
+body.guest-mode:not([data-guest-pages~="qual-data"]) .main-content a[href="/qual-data"] {
+    display: none;
+}
+
+.guest-start-language {
+    margin-top: 16px;
+    padding: 0;
+    border: 0;
+}
+
+/* Managing guest links */
+.guest-link-list {
+    display: grid;
+    gap: 10px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.guest-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.guest-link > div:first-child {
+    flex: 1 1 260px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.guest-link-off > div:first-child {
+    opacity: 0.65;
+}
+
+.guest-link-form fieldset {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.guest-link-form fieldset.hidden {
+    display: none;
+}
+
+.guest-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.guest-check input {
+    flex: none;
+    width: auto;
+    margin-top: 3px;
+}
+
+.guest-link-error {
+    margin: 0;
+    color: var(--danger, #dc3545);
+}
+
+.guest-link-qr {
+    display: flex;
+    justify-content: center;
+    margin-top: 16px;
+    padding: 12px;
+    background: #fff;
+    border-radius: var(--radius-sm);
+}

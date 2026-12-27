@@ -235,10 +235,13 @@ object ScouterReportService {
         }
         return readTransaction {
             val users = Users.select(Users.id, Users.username, Users.role)
-                .where { (Users.teamNumber eq teamNumber) and (Users.program eq program) }
+                .where { (Users.teamNumber eq teamNumber) and com.obsidianscout.guest.GuestAccounts.peopleOnly() and (Users.program eq program) }
                 .map { ReportUser(it[Users.id].value.toString(), it[Users.username], it[Users.role]) }
 
-            val entries = loadEntries(teamNumber, program)
+            // Many people share a guest link's account, so it has no place in a report about people.
+            val guestIds = Users.select(Users.id).where { (Users.teamNumber eq teamNumber) and (Users.program eq program) and (Users.username like "${com.obsidianscout.guest.GuestAccounts.PREFIX}%") }
+                .map { it[Users.id].value.toString() }.toSet()
+            val entries = loadEntries(teamNumber, program).filter { it.userId !in guestIds }
             val assignments = ScoutingAssignments
                 .select(ScoutingAssignments.assignedUserId, ScoutingAssignments.eventKey, ScoutingAssignments.status)
                 .where { (ScoutingAssignments.ownerTeamNumber eq teamNumber) and (ScoutingAssignments.program eq program) }

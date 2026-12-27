@@ -79,6 +79,11 @@ export async function setLanguage(lang) {
     window.dispatchEvent(new CustomEvent('obsidianscout:languagechange', { detail: { lang: currentLang } }));
 }
 
+/** For a page that put its original (English) HTML back after the texts were translated. */
+export function translateRebuiltPage() {
+    if (i18nCache[currentLang]) applyTranslations();
+}
+
 export function applyTranslations() {
     if (translationObserver) {
         translationObserver.disconnect();

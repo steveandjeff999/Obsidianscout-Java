@@ -17,10 +17,21 @@ export {
 } from './idb-cache.js';
 
 import { clearAllHttpCaches } from './idb-cache.js';
+import { guestStorageScope } from './guest-mode.js';
+
+/** How this device looks, which stays the same for everyone using it. */
+const SHARED_KEYS = ["obsidian-", "obsidianscout:lang", "obsidianscout:nav_layout", "obsidianscout:enable_page_colors",
+    "obsidianscout:qr_max_chunk_size", "obsidianscout:server_version"];
+
+/** On guest pages everything else is kept under the link, so a guest never reads or changes an account's data. */
+function scoped(key) {
+    const scope = guestStorageScope();
+    return !scope || SHARED_KEYS.some((shared) => String(key).startsWith(shared)) ? key : scope + key;
+}
 
 export function safeGetItem(key) {
     try {
-        return localStorage.getItem(key);
+        return localStorage.getItem(scoped(key));
     } catch (e) {
         console.warn("[Storage] Failed to read from localStorage:", e);
         return null;
@@ -28,6 +39,7 @@ export function safeGetItem(key) {
 }
 
 export function safeSetItem(key, value) {
+    key = scoped(key);
     try {
         localStorage.setItem(key, value);
         return true;
@@ -56,9 +68,9 @@ export function safeSetItem(key, value) {
 
 export function safeRemoveItem(key) {
     try {
-        localStorage.removeItem(key);
+        localStorage.removeItem(scoped(key));
         if (key && key.startsWith("cache:")) {
-            localStorage.removeItem("etag:" + key.substring(6));
+            localStorage.removeItem(scoped("etag:" + key.substring(6)));
         }
     } catch (e) {
         console.warn("[Storage] Failed to remove from localStorage:", e);

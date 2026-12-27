@@ -66,11 +66,11 @@
         "obsidianscout:next_match_toast_dismissed", "obsidianscout:assignments_local_done", "obsidianscout:last_origin",
         "obsidianscout:origin_note_dismissed", "obsidianscout_passkey_prompt_dismissed", "obsidianscout:pending_match_plans",
         "obsidianscout_device_history", "obsidianscout.slack.pending", "obsidianscout.slack.seen", "obsidianscout.slack.lastAt",
-        "obsidianscout:upload_sign_in_needed", "obsidianscout:last_offline_sync_ts", "obsidianscout:page_context",
+        "obsidianscout:guest_links", "obsidianscout:upload_sign_in_needed", "obsidianscout:last_offline_sync_ts", "obsidianscout:page_context",
         "obsidianscout:ai_cache_pruned", BACKUP_KEY
     ];
     const NOT_SETTINGS_PREFIXES = [
-        "cache:", "etag:", "osq:", "osf:", "obsidianscout:draft:", "obsidianscout:warm:", "obsidianscout:team_avatars:",
+        "guest:", "cache:", "etag:", "osq:", "osf:", "obsidianscout:draft:", "obsidianscout:warm:", "obsidianscout:team_avatars:",
         "obsidianscout:match_plan:", "obsidianscout:checklist-drafts:", "obsidianscout:battery-drafts:",
         "obsidian-alliance-selection-", "obsidian-pick-lists-", "obsidianscout_cache_backup_", "obsidianscout_device_history_backup_"
     ];

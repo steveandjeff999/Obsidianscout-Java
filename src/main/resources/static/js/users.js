@@ -248,6 +248,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
+    if (Obsidianscout.isSuperAdmin(me.role)) wireAgeHolds(() => loadUsers(me, openModal));
+
     // For ADMIN, pre-fill team number and program and lock them
     const teamInput = document.getElementById("user-team");
     const programSelect = document.getElementById("user-program");
@@ -464,7 +466,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         try {
             await Obsidianscout.request("/api/admin/users", {
                 method: "POST",
-                json: { username, email, teamNumber, password, role, program, customPages: role === "CUSTOM" ? createPagesPicker.getPages() : undefined },
+                json: { username, email, teamNumber, password, role, program, customPages: role === "CUSTOM" ? createPagesPicker.getPages() : undefined, ageConfirmed: document.getElementById("user-age-confirmed").checked },
                 button: submitBtn
             });
             Obsidianscout.showToast("User created", "success");
@@ -556,6 +558,43 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
 
+            const underageBtn = e.target.closest('[data-action="under-13"]');
+            if (underageBtn) {
+                const user = currentUsers.find(u => u.id === underageBtn.getAttribute("data-id"));
+                if (!user) return;
+                const sure = await window.Obsidianscout.confirmDialog(t("users.under13_confirm", "Lock {name}'s account because they are under 13? They are signed out right away, and the site admins are told so they can delete it.").replace("{name}", user.username), { danger: true });
+                if (!sure) return;
+                underageBtn.disabled = true;
+                try {
+                    await Obsidianscout.request(`/api/admin/users/${encodeURIComponent(user.id)}/under-13`, { method: "POST", json: {} });
+                    Obsidianscout.showToast(t("users.under13_done", "Account locked. The site admins have been told."), "success");
+                    await Promise.all([loadUsers(me, openModal), Obsidianscout.isSuperAdmin(me.role) ? loadAgeHolds() : null]);
+                } catch (error) {
+                    Obsidianscout.showToast(error.message || t("users.holds_failed", "That didn't work. Try again."), "error");
+                } finally {
+                    underageBtn.disabled = false;
+                }
+                return;
+            }
+
+            const unlockBtn = e.target.closest('[data-action="under-13-unlock"]');
+            if (unlockBtn) {
+                const user = currentUsers.find(u => u.id === unlockBtn.getAttribute("data-id"));
+                if (!user) return;
+                if (!await window.Obsidianscout.confirmDialog(t("users.holds_release_confirm", "Release {name}? Only do this if you've confirmed they are 13 or older.").replace("{name}", user.username))) return;
+                unlockBtn.disabled = true;
+                try {
+                    await Obsidianscout.request(`/api/admin/users/${encodeURIComponent(user.id)}/under-13`, { method: "DELETE" });
+                    Obsidianscout.showToast(t("users.holds_released_done", "Account released"), "success");
+                    await Promise.all([loadUsers(me, openModal), Obsidianscout.isSuperAdmin(me.role) ? loadAgeHolds() : null]);
+                } catch (error) {
+                    Obsidianscout.showToast(error.message || t("users.holds_failed", "That didn't work. Try again."), "error");
+                } finally {
+                    unlockBtn.disabled = false;
+                }
+                return;
+            }
+
             const deleteBtn = e.target.closest('[data-action="delete"]');
             if (deleteBtn) {
                 const userId = deleteBtn.getAttribute("data-id");
@@ -619,6 +658,80 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadUsers(me, openModal);
 });
 
+/** Accounts that may belong to someone under 13, and what was done about earlier ones. Superadmins only. */
+async function loadAgeHolds() {
+    const section = document.getElementById("age-holds-section");
+    let holds;
+    try {
+        holds = await Obsidianscout.request("/api/admin/age-holds", { noCache: true });
+    } catch (error) {
+        console.warn("[Users] Could not load locked accounts:", error);
+        return;
+    }
+    section.hidden = holds.length === 0;
+    const statuses = {
+        HELD: t("users.holds_held", "Locked"),
+        RELEASED: t("users.holds_released", "Released"),
+        DELETED: t("users.holds_deleted", "Deleted")
+    };
+    document.getElementById("age-holds-rows").replaceChildren(...holds.map((hold) => {
+        const row = document.createElement("tr");
+        const done = hold.resolvedAt ? ` (${hold.resolvedBy}, ${new Date(hold.resolvedAt).toLocaleDateString()})` : "";
+        [
+            hold.username || "-",
+            `[${hold.program}] ${hold.teamNumber}`,
+            hold.source === "ADMIN" ? t("users.holds_by_admin", "A team admin said so")
+                : hold.source === "SITE_ADMIN" ? t("users.holds_by_site_admin", "A site admin said so")
+                : t("users.holds_by_date", "Birth date entered"),
+            new Date(hold.createdAt).toLocaleString(),
+            (statuses[hold.status] || hold.status) + done
+        ].forEach((text) => {
+            const cell = document.createElement("td");
+            cell.textContent = text;
+            row.append(cell);
+        });
+        const actions = document.createElement("td");
+        if (hold.status === "HELD") {
+            [["release", "edit-btn", t("users.holds_release", "Release")], ["delete", "delete-btn", t("users.holds_delete", "Delete for good")]].forEach(([action, className, text]) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = className;
+                button.dataset.holdAction = action;
+                button.dataset.id = hold.id;
+                button.dataset.name = hold.username || "-";
+                button.textContent = text;
+                if (action === "delete") button.style.marginInlineStart = "8px";
+                actions.append(button);
+            });
+        }
+        row.append(actions);
+        return row;
+    }));
+}
+
+function wireAgeHolds(reloadUsers) {
+    document.getElementById("age-holds-rows").addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-hold-action]");
+        if (!button || button.disabled) return;
+        const remove = button.dataset.holdAction === "delete";
+        const deleteEntries = document.getElementById("age-holds-entries").checked;
+        const question = !remove ? t("users.holds_release_confirm", "Release {name}? Only do this if you've confirmed they are 13 or older.")
+            : deleteEntries ? t("users.holds_delete_confirm_all", "Delete {name} and everything they submitted, including scouting entries? This can't be undone.")
+            : t("users.holds_delete_confirm", "Delete {name} and their personal data? Their scouting entries stay without a name. Only choose this if their notes and photos contain nothing personal. This can't be undone.");
+        if (!await window.Obsidianscout.confirmDialog(question.replace("{name}", button.dataset.name), { danger: remove })) return;
+        button.disabled = true;
+        try {
+            await Obsidianscout.request(`/api/admin/age-holds/${encodeURIComponent(button.dataset.id)}/${button.dataset.holdAction}`, { method: "POST", json: remove ? { deleteEntries } : {} });
+            Obsidianscout.showToast(remove ? t("users.holds_deleted_done", "Account and personal data deleted") : t("users.holds_released_done", "Account released"), "success");
+            await Promise.all([loadAgeHolds(), reloadUsers()]);
+        } catch (error) {
+            Obsidianscout.showToast(error.message || t("users.holds_failed", "That didn't work. Try again."), "error");
+            button.disabled = false;
+        }
+    });
+    loadAgeHolds();
+}
+
 async function loadUsers(me, openModal, append = false) {
     const tbody = document.querySelector("#user-table tbody");
     if (!tbody) return;
@@ -679,6 +792,14 @@ async function loadUsers(me, openModal, append = false) {
 
             const row = document.createElement("tr");
             const teamDisplay = esc(Obsidianscout.isSuperAdmin(me.role) ? `[${user.program}] ${user.teamNumber}` : user.teamNumber);
+            // A site admin can still press "Under 13" on a team's lock: that takes it over, so the team can't undo it.
+            const canUnlock = user.ageLock === "TEAM" || (user.ageLock && Obsidianscout.isSuperAdmin(me.role));
+            const canLock = !user.ageLock || (user.ageLock === "TEAM" && Obsidianscout.isSuperAdmin(me.role));
+            const ageButtons = !canEdit || user.role === "SUPERADMIN" || user.id === (me.userId || me.id) ? "" : [
+                canLock ? `<button class="delete-btn" data-action="under-13" data-id="${esc(user.id)}" style="margin-left: 8px;">${esc(t("users.under13", "Under 13"))}</button>` : "",
+                canUnlock ? `<button class="edit-btn" data-action="under-13-unlock" data-id="${esc(user.id)}" style="margin-left: 8px;">${esc(t("users.holds_release", "Release"))}</button>` : "",
+                user.ageLock && !canUnlock ? `<span data-age-locked style="margin-left: 8px; color: var(--muted);">${esc(t("users.holds_held", "Locked"))}</span>` : ""
+            ].join("");
             row.innerHTML = `
                 <td>${esc(user.username)}</td>
                 <td>${emailDisplay}</td>
@@ -689,6 +810,7 @@ async function loadUsers(me, openModal, append = false) {
                 <td>
                     ${canEdit ? `<button class="edit-btn" data-action="edit" data-id="${esc(user.id)}">Edit</button>` : ""}
                     ${canEdit ? `<button class="delete-btn" data-action="delete" data-id="${esc(user.id)}" style="margin-left: 8px;">Delete</button>` : ""}
+                    ${ageButtons}
                     ${canEdit && window.UserExport ? `<button class="edit-btn" data-action="export" data-id="${esc(user.id)}" style="margin-left: 8px;" title="${esc(t("export.admin_title", "Download everything the server holds about this user"))}">${esc(t("export.admin_button", "Export data"))}</button>` : ""}
                 </td>
             `;

@@ -13,6 +13,7 @@ Every `.md` file directly in this folder appears in the in-app Docs page (`/docs
 - [Data Validation](DATA_VALIDATION.md): find missing scouting and entries that don't match the official scores.
 - [Custom Analytics](CUSTOM_ANALYTICS.md): build, save and share your own dashboards.
 - [Scouting Alliances](SCOUTING_ALLIANCES.md): pool scouting with partner teams.
+- [Guest Links](GUEST_LINKS.md): let someone scout for your team without an account.
 - [Public Data](PUBLIC_DATA.md): share your team's data read-only with anyone.
 - [Local AI Assistant](LOCAL_AI_ASSISTANT.md): ask questions about your data with an AI that runs on your device (also in Spanish, Turkish and Hebrew).
 - [Event Codes and Keys](EVENT_KEYS.md): how events are identified, including custom events and the mobile API.
@@ -20,6 +21,8 @@ Every `.md` file directly in this folder appears in the in-app Docs page (`/docs
 ## For server operators
 
 - [Blob Storage (SeaweedFS)](BLOB_STORAGE.md): where photos and files are kept, and how to watch it.
+- [When someone may be under 13](UNDER_13.md): what the age rule does by itself, and how to lock and delete an account.
+- [How long data is kept](DATA_RETENTION.md): what is deleted automatically, when, and how to change it.
 - `MOBILE_API_SERVER_DOCS.md` (repository root): the mobile app API under `/api/mobile/*`.
 
 ## Writing docs

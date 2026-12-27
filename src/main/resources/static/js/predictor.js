@@ -47,6 +47,7 @@ async function loadPredictorData() {
         const currentEventKey = Obsidianscout.resolveEventKey(settings);
 
         mainContentWrapper.innerHTML = originalMainContentHTML;
+        if (Obsidianscout.translateRebuiltPage) Obsidianscout.translateRebuiltPage();
 
         const matchSelect = document.getElementById("match-select");
         const workspace = document.getElementById("predictor-workspace");
