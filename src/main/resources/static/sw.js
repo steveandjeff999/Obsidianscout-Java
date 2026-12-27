@@ -1,7 +1,7 @@
 
 
 
-const CACHE_NAME = 'obsidianscout-shell-v0-7-8-9';
+const CACHE_NAME = 'obsidianscout-shell-v0-7-9-0';
 
 
 const NAVIGATION_TIMEOUT_MS = 1500;
