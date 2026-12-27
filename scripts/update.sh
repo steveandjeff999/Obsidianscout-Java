@@ -164,7 +164,7 @@ if [ -f .update_result ]; then
                 cp "$native_bin" .backup/
             fi
         done
-        for script in run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1; do
+        for script in run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1 add-cron-job.sh; do
             if [ -f "$script" ]; then
                 cp "$script" .backup/
             fi
@@ -191,7 +191,7 @@ if [ -f .update_result ]; then
         done
         
         # Copy scripts
-        for script in run.sh run.bat reset-superadmin.sh reset-superadmin.bat update.sh update.bat install-graal.sh install-graal.bat install-graal.ps1; do
+        for script in run.sh run.bat reset-superadmin.sh reset-superadmin.bat update.sh update.bat install-graal.sh install-graal.bat install-graal.ps1 add-cron-job.sh; do
             if [ -f "$SRC_ROOT/$script" ]; then
                 cp "$SRC_ROOT/$script" ./
                 if [ "${script##*.}" = "sh" ]; then

@@ -203,6 +203,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
     from(file("scripts/update.bat")) { into(".") }
     from(file("scripts/configure_ntp.sh")) { into(".") }
     from(file("scripts/configure_ntp.ps1")) { into(".") }
+    from(file("scripts/add-cron-job.sh")) { into(".") }
     from(file("scripts/install-graal.sh")) { into(".") }
     from(file("scripts/install-graal.bat")) { into(".") }
     from(file("scripts/install-graal.ps1")) { into(".") }
@@ -303,7 +304,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
             "        if not exist config mkdir config\r\n" +
             "        copy /y \".backup\\config\\app-config.json\" \"config\\\" >nul\r\n" +
             "    )\r\n" +
-            "    for %%s in (run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1) do (\r\n" +
+            "    for %%s in (run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1 add-cron-job.sh) do (\r\n" +
             "        if exist \".backup\\%%s\" copy /y \".backup\\%%s\" \".\" >nul\r\n" +
             "    )\r\n" +
             "    echo [Updater] Rollback successful. Restored previous working version from .backup.\r\n" +
@@ -325,7 +326,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
             "            if not exist .backup\\config mkdir .backup\\config\r\n" +
             "            copy /y \"config\\app-config.json\" \".backup\\config\\\" >nul\r\n" +
             "        )\r\n" +
-            "        for %%s in (run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1) do (\r\n" +
+            "        for %%s in (run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1 add-cron-job.sh) do (\r\n" +
             "            if exist \"%%s\" copy /y \"%%s\" \".backup\\\" >nul\r\n" +
             "        )\r\n" +
             "        echo [Updater] Applying update from !SRC_ROOT!...\r\n" +
@@ -474,7 +475,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
             "            mkdir -p config\n" +
             "            cp .backup/config/app-config.json config/\n" +
             "        fi\n" +
-            "        for script in run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1; do\n" +
+            "        for script in run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1 add-cron-job.sh; do\n" +
             "            if [ -f \".backup/\$script\" ]; then\n" +
             "                cp \".backup/\$script\" ./\n" +
             "                chmod +x \"./\$script\" 2>/dev/null || true\n" +
@@ -497,7 +498,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
             "            for lib in *.so *.dylib *.dll;\n" +
             "            do if [ -f \"\$lib\" ]; then cp \"\$lib\" .backup/; fi; done\n" +
             "            if [ -f config/app-config.json ]; then cp config/app-config.json .backup/config/; fi\n" +
-            "            for script in run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1; do\n" +
+            "            for script in run.sh run.bat update.sh update.bat reset-superadmin.sh reset-superadmin.bat install-graal.sh install-graal.bat install-graal.ps1 add-cron-job.sh; do\n" +
             "                if [ -f \"\$script\" ]; then cp \"\$script\" .backup/; fi\n" +
             "            done\n" +
             "            echo \"[Updater] Applying update from \$SRC_ROOT...\"\n" +
@@ -825,6 +826,7 @@ val nativeBundleTasks = nativeArchs.map { arch ->
         from(file("scripts/update.bat")) { into(".") }
         from(file("scripts/configure_ntp.sh")) { into(".") }
         from(file("scripts/configure_ntp.ps1")) { into(".") }
+        from(file("scripts/add-cron-job.sh")) { into(".") }
         from(file("scripts/install-graal.sh")) { into(".") }
         from(file("scripts/install-graal.bat")) { into(".") }
         from(file("scripts/install-graal.ps1")) { into(".") }
