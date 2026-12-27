@@ -442,7 +442,7 @@ These endpoints require admin or superadmin privileges. Team-scoped admins may o
     *   *Query Parameters*: `search` (optional search filter), `include_inactive` (optional boolean flag)
 *   **Create User**: `POST /api/mobile/admin/users`
     *   *Body*: `{ "username": "new_user", "password": "password", "email": "user@example.com", "team_number": 862, "roles": ["scout"], "age_confirmed": true }`
-    *   Ask the admin to confirm that the person is 13 or older and send it as `age_confirmed`. `false` gets `400` with `error_code` `AGE_NOT_CONFIRMED`. Leaving it out is still accepted for released apps.
+    *   Ask the admin to confirm that the person is 13 or older and send it as `age_confirmed`. Sending `false` or leaving it out gets `400` with `error_code` `AGE_NOT_CONFIRMED`.
 *   **Get User Details**: `GET /api/mobile/admin/users/{user_id}`
 *   **Edit User Details**: `PUT /api/mobile/admin/users/{user_id}`
     *   *Body (all optional)*: `{ "username": "new_username", "password": "newpassword", "email": "new_email@example.com", "team_number": 862, "roles": ["scout"] }`
