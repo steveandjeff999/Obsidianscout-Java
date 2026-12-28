@@ -59,7 +59,7 @@
         "subject": "mailto:admin@obsidianscout.com"
     },
     "site_url": "https://obsidianscout.com",
-    "current_version": "0.7.9.2",
+    "current_version": "0.7.9.3",
     "gist_update": {
         "enabled": false,
         "gist_url": "https://gist.githubusercontent.com/steveandjeff999/41b76376d064a6893ff2644b04447d9f/raw/Public-Version.json",
