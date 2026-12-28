@@ -101,9 +101,13 @@ data class UserSessionInfo(
 object AuthService {
 
     /**
-     * Ensures a SUPERADMIN exists at startup. If none exists, creates one from the seed config.
+     * Ensures a SUPERADMIN exists at startup. If none exists, creates one with exactly the seed's password. A blank seed
+     * password gets a random one, handed to [savePassword] first so the config shows what it is.
      */
-    fun ensureSeedSuperAdmin(seed: SeedConfig) {
+    fun ensureSeedSuperAdmin(
+        seed: SeedConfig,
+        savePassword: (String) -> Boolean = { com.obsidianscout.config.AppConfigLoader.saveSeedPassword(it) }
+    ) {
         // Never touch an existing account here: this runs on every boot, and overwriting the
         // password would undo any change an operator made. Use --reset-superadmin to recover access.
         val exists = readTransaction {
@@ -113,8 +117,9 @@ object AuthService {
         }
         if (exists) return
 
-        val isDefaultPassword = seed.adminPassword.isBlank() || seed.adminPassword.lowercase() in DEFAULT_SEED_PASSWORDS
-        val password = if (isDefaultPassword) generateInitialPassword() else seed.adminPassword
+        val isGenerated = seed.adminPassword.isBlank()
+        val password = if (isGenerated) generateInitialPassword() else seed.adminPassword
+        val isSaved = isGenerated && savePassword(password)
         // Runs once at startup outside any coroutine, so block for the hash here.
         val hash = runBlocking { hashPassword(password) }
         transaction {
@@ -126,13 +131,23 @@ object AuthService {
                 it[createdAt] = Instant.now()
             }
         }
-        if (isDefaultPassword) {
-            consoleLog.warn("[ObsidianScout] Created superadmin '${seed.adminUsername}' (team ${seed.adminTeamNumber}) with a generated one-time password: $password")
-            consoleLog.warn("[ObsidianScout] Sign in and change it now. This password is not stored anywhere else.")
+        val account = "'${seed.adminUsername}' (team ${seed.adminTeamNumber})"
+        if (isGenerated) {
+            consoleLog.warn("[ObsidianScout] Created superadmin $account with a generated password: $password")
+            consoleLog.warn(
+                if (isSaved) "[ObsidianScout] It is also saved as seed.adminPassword in config/app-config.json. Sign in and change it now."
+                else "[ObsidianScout] Sign in and change it now. This password could not be saved to config/app-config.json."
+            )
+        } else {
+            consoleLog.warn("[ObsidianScout] Created superadmin $account with the password set as seed.adminPassword in config/app-config.json. Sign in and change it now.")
+            if (seed.adminPassword.lowercase() in PUBLIC_SEED_PASSWORDS) {
+                consoleLog.warn("[ObsidianScout] That password is a publicly known default: until it is changed, anyone who can reach this server can sign in as superadmin.")
+            }
         }
     }
 
-    private val DEFAULT_SEED_PASSWORDS = setOf("change-me", "changeme")
+    /** Shipped in older releases, so everyone knows them. */
+    private val PUBLIC_SEED_PASSWORDS = setOf("change-me", "changeme")
 
     private fun generateInitialPassword(): String {
         val bytes = ByteArray(18)

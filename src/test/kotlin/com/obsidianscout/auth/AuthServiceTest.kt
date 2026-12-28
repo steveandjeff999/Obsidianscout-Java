@@ -671,10 +671,22 @@ class AuthServiceTest {
     }
 
     @Test
-    fun testSeedSuperAdminNeverUsesDefaultPassword() = runBlocking<Unit> {
-        val seed = com.obsidianscout.config.SeedConfig(adminUsername = "fresh_superadmin", adminTeamNumber = 0, adminPassword = "change-me")
-        AuthService.ensureSeedSuperAdmin(seed)
-        assertNull(AuthService.login("fresh_superadmin", 0, "change-me"))
+    fun testSeedSuperAdminUsesTheSeedPasswordExactly() = runBlocking<Unit> {
+        val seed = com.obsidianscout.config.SeedConfig(adminUsername = "seeded_superadmin", adminTeamNumber = 0, adminPassword = "changeme")
+        AuthService.ensureSeedSuperAdmin(seed, savePassword = { error("A configured password must not be replaced") })
+        assertNotNull(AuthService.login("seeded_superadmin", 0, "changeme"))
+    }
+
+    @Test
+    fun testBlankSeedPasswordIsGeneratedAndSaved() = runBlocking<Unit> {
+        val saved = mutableListOf<String>()
+        val seed = com.obsidianscout.config.SeedConfig(adminUsername = "fresh_superadmin", adminTeamNumber = 0, adminPassword = "")
+        AuthService.ensureSeedSuperAdmin(seed, savePassword = { saved.add(it) })
+        assertEquals(true, saved.single().length >= 20)
+        assertNotNull(AuthService.login("fresh_superadmin", 0, saved.single()))
+        // The account exists now, so later boots neither generate nor save another one.
+        AuthService.ensureSeedSuperAdmin(seed, savePassword = { saved.add(it) })
+        assertEquals(1, saved.size)
     }
 
     @Test

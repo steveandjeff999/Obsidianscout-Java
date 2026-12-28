@@ -2,13 +2,13 @@
     "server": {
         "host": "0.0.0.0",
         "port": 8080,
-        "sessionSecret": "change-me",
+        "sessionSecret": "",
         "cookieSecure": false,
         "https": {
             "enabled": false,
             "port": 8443,
             "keystorePath": "config/obsidianscout.jks",
-            "keystorePassword": "change-me",
+            "keystorePassword": "",
             "keyAlias": "obsidianscout",
             "additionalSans": []
         },
@@ -51,7 +51,7 @@
     "seed": {
         "adminUsername": "superadmin",
         "adminTeamNumber": 0,
-        "adminPassword": "change-me"
+        "adminPassword": ""
     },
     "vapid": {
         "publicKey": "",

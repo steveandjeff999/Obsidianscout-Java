@@ -206,7 +206,7 @@ data class GistUpdateConfig(
 data class ServerConfig(
     val host: String = "0.0.0.0",
     val port: Int = 8080,
-    val sessionSecret: String = "change-me",
+    val sessionSecret: String = "",
     val cookieSecure: Boolean = false,
     val https: HttpsConfig = HttpsConfig(),
     val logging: Boolean = false,
@@ -226,7 +226,7 @@ data class HttpsConfig(
     val enabled: Boolean = false,
     val port: Int = 8443,
     val keystorePath: String = "config/obsidianscout.jks",
-    val keystorePassword: String = "change-me",
+    val keystorePassword: String = "",
     val keyAlias: String = "obsidianscout",
     val additionalSans: List<String> = emptyList()
 )
@@ -304,7 +304,8 @@ data class CockroachClusterConfig(
 data class SeedConfig(
     val adminUsername: String = "superadmin",
     val adminTeamNumber: Int = 0,
-    val adminPassword: String = "change-me"
+    /** The password the first superadmin is created with. Blank: a random one is generated and saved here. */
+    val adminPassword: String = ""
 )
 
 @Serializable
@@ -317,7 +318,7 @@ data class VapidConfig(
 object AppConfigLoader {
     private val defaultPath = Paths.get("config", "app-config.json")
 
-    /** Values that indicate a secret has never been changed from its shipped placeholder. */
+    /** Placeholders shipped by older releases; like a blank value, they mean the secret has never been set. */
     private val DEFAULT_SECRET_VALUES = setOf("change-me", "changeme")
 
     @Volatile
@@ -484,6 +485,22 @@ object AppConfigLoader {
         }
     }
 
+    /** Writes the generated password of the first superadmin. Returns false if the write failed. */
+    fun saveSeedPassword(password: String, path: Path = defaultPath): Boolean = synchronized(this) {
+        try {
+            val current = load(path, forceReload = true)
+            val updated = current.copy(seed = current.seed.copy(adminPassword = password))
+            com.obsidianscout.utils.SafeFileUtils.atomicWriteString(path, JsonSupport.json.encodeToString(stripSecrets(updated)))
+            if (path == defaultPath) {
+                cachedConfig = updated
+            }
+            true
+        } catch (e: Exception) {
+            consoleLog.error("[ObsidianScout] Warning: Failed to save the generated superadmin password: ${e.message}")
+            false
+        }
+    }
+
     /** Writes [newConfig] as the redis section of app-config.json. Returns the saved config, or null if the write failed. */
     fun saveRedisConfig(newConfig: RedisConfig, path: Path = defaultPath): AppConfig? {
         synchronized(this) {
@@ -513,7 +530,8 @@ object AppConfigLoader {
         val vapidPrivateKey: String = ""
     )
 
-    private const val SECRET_PLACEHOLDER = "change-me"
+    /** What app-config.json holds in place of a secret that is kept in secrets.json. */
+    private const val SECRET_PLACEHOLDER = ""
 
     fun secretsPathFor(path: Path): Path = path.resolveSibling("secrets.json")
 
@@ -620,8 +638,7 @@ object AppConfigLoader {
             Pair(config.vapid.publicKey, config.vapid.privateKey)
         }
 
-        // Admin password is intentionally excluded — it stays as "changeme" and
-        // must be changed manually by the user after deploying.
+        // The admin password is not handled here: AuthService generates one only when it creates the account.
 
         if (!changed) return config
 

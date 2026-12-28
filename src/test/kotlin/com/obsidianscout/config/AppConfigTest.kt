@@ -227,4 +227,26 @@ class AppConfigTest {
             tempDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun testSeedPasswordIsSavedAndSecretsAreLeftBlank() {
+        val tempDir = Files.createTempDirectory("app_config_seed_test")
+        try {
+            val configFile = tempDir.resolve("app-config.json")
+            Files.writeString(configFile, """
+                { "server": { "sessionSecret": "change-me", "https": { "keystorePassword": "changeme" } }, "seed": { "adminPassword": "" } }
+            """.trimIndent())
+            assertTrue(AppConfigLoader.saveSeedPassword("generated-pw", configFile))
+            val saved = Files.readString(configFile)
+            assertTrue(saved.contains("generated-pw"))
+            assertTrue(!saved.contains("change-me") && !saved.contains("changeme"), "Placeholders should be blank now")
+
+            val loaded = AppConfigLoader.load(configFile, forceReload = true)
+            assertEquals("generated-pw", loaded.seed.adminPassword)
+            assertEquals(64, loaded.server.sessionSecret.length)
+            assertTrue(loaded.server.https.keystorePassword.length >= 32)
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
 }

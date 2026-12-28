@@ -1,3 +1,5 @@
+import java.security.SecureRandom
+
 plugins {
     kotlin("jvm") version "2.5.0"
     kotlin("plugin.serialization") version "2.5.0"
@@ -175,6 +177,23 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     archiveClassifier.set("")
     archiveVersion.set("")
     mergeServiceFiles()
+}
+
+/**
+ * Prepares app-config.json for a bundle: no secrets from this machine, SQLite, and a random first superadmin password.
+ * Blank means "no password" or "generate one on first start" for every other secret.
+ */
+fun sanitizeBundleConfig(config: String): String {
+    fun String.withValue(field: String, value: String) =
+        replace(Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""), "\$1\"$value\"")
+    // Letters and digits that can't be mistaken for one another, since people will type this.
+    val alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    val random = SecureRandom()
+    val adminPassword = (1..20).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+    return listOf("sessionSecret", "keystorePassword", "password", "google_sheet_password")
+        .fold(config) { text, field -> text.withValue(field, "") }
+        .withValue("adminPassword", adminPassword)
+        .withValue("type", "sqlite")
 }
 
 val buildBundle = tasks.register<Copy>("buildbundle") {
@@ -569,25 +588,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
         val configFile = File(bundleDir, "config/app-config.json")
         if (configFile.exists()) {
             var text = configFile.readText()
-            val secretFields = listOf(
-                "sessionSecret",
-                "keystorePassword",
-                "adminPassword"
-            )
-            for (field in secretFields) {
-                text = text.replace(
-                    Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""),
-                    "\$1\"changeme\""
-                )
-            }
-            // Blank means "no password" or "generate one" here; a placeholder would be taken for a real password.
-            for (field in listOf("password", "google_sheet_password")) {
-                text = text.replace(Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""), "\$1\"\"")
-            }
-            text = text.replace(
-                Regex("(\"type\"\\s*:\\s*)\"[^\"]*\""),
-                "\$1\"sqlite\""
-            )
+            text = sanitizeBundleConfig(text)
             configFile.writeText(text)
             println("Sanitized secrets in bundle config: ${configFile.absolutePath}")
         }
@@ -1157,25 +1158,7 @@ val nativeBundleTasks = nativeArchs.map { arch ->
                 val verMatch = Regex("\"current_version\"\\s*:\\s*\"([^\"]+)\"").find(text)
                 if (verMatch != null) currentVer = verMatch.groupValues[1]
 
-                val secretFields = listOf(
-                    "sessionSecret",
-                    "keystorePassword",
-                    "adminPassword"
-                )
-                for (field in secretFields) {
-                    text = text.replace(
-                        Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""),
-                        "\$1\"changeme\""
-                    )
-                }
-                // Blank means "no password" or "generate one" here; a placeholder would be taken for a real password.
-                for (field in listOf("password", "google_sheet_password")) {
-                    text = text.replace(Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""), "\$1\"\"")
-                }
-                text = text.replace(
-                    Regex("(\"type\"\\s*:\\s*)\"[^\"]*\""),
-                    "\$1\"sqlite\""
-                )
+                text = sanitizeBundleConfig(text)
                 configFile.writeText(text)
             }
 
