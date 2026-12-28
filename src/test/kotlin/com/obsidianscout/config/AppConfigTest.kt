@@ -155,8 +155,7 @@ class AppConfigTest {
                         "password": "secretpassword",
                         "ssl": true,
                         "url": "jdbc:postgresql://crdb.example.com:26257/obsidianscout_prod?sslmode=require"
-                    },
-                    "url": "jdbc:postgresql://crdb.example.com:26257/obsidianscout_prod?sslmode=require"
+                    }
                 }
             }
         """.trimIndent()
@@ -169,7 +168,7 @@ class AppConfigTest {
         assertEquals("appuser", config.database.cockroach.user)
         assertEquals("secretpassword", config.database.cockroach.password)
         assertTrue(config.database.cockroach.ssl)
-        assertEquals("jdbc:postgresql://crdb.example.com:26257/obsidianscout_prod?sslmode=require", config.database.url)
+        assertEquals("jdbc:postgresql://crdb.example.com:26257/obsidianscout_prod?sslmode=require", config.database.cockroach.url)
     }
 
     @Test
@@ -203,11 +202,8 @@ class AppConfigTest {
 
             val loaded = AppConfigLoader.load(configFile, forceReload = true)
             assertEquals("cockroach", loaded.database.type)
-            assertEquals("cockroach", loaded.effectiveDatabaseConfig().type)
-            // This load rewrote the file (fields were missing). An older release still needs the old field after a downgrade.
-            val saved = Files.readString(configFile)
-            assertTrue(saved.contains("site_url"), "The config should have been rewritten")
-            assertTrue(Regex("\"database_type\"\\s*:\\s*\"cockroach\"").containsMatchIn(saved), "database_type must survive a rewrite")
+            assertEquals("cockroach", loaded.database.type)
+            assertTrue(!Files.readString(configFile).contains("database_type"), "The old field should be gone after conversion")
         } finally {
             tempDir.toFile().deleteRecursively()
         }
@@ -226,7 +222,7 @@ class AppConfigTest {
 
             val loaded = AppConfigLoader.load(configFile, forceReload = true)
             assertEquals("cockroach", loaded.database.type)
-            assertEquals("cockroach", loaded.effectiveDatabaseConfig().type)
+            assertEquals("cockroach", loaded.database.type)
         } finally {
             tempDir.toFile().deleteRecursively()
         }

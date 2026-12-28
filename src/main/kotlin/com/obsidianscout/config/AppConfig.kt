@@ -1,10 +1,10 @@
 package com.obsidianscout.config
 
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,15 +20,6 @@ data class AppConfig(
     val database: DatabaseConfig = DatabaseConfig(),
     val seed: SeedConfig = SeedConfig(),
     val vapid: VapidConfig = VapidConfig(),
-    /** Legacy alias for [database.type]; kept for backward compatibility and omitted from newly generated configs. */
-    @OptIn(ExperimentalSerializationApi::class)
-    @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val database_type: String = "", // Supported options: "sqlite", "postgres", "cockroach"
-    val db_username: String = "",
-    val db_password: String = "",
-    val google_sheet_url: String = "",
-    val google_sheet_password: String = "",
-    val cockroach_port: Int = 26257,
     val site_url: String = DEFAULT_SITE_URL,
     val current_version: String = "0.7.9.1", // The version this server is running — update this on each release
     val gist_update: GistUpdateConfig = GistUpdateConfig(),
@@ -40,17 +31,6 @@ data class AppConfig(
     val security: SecurityConfig = SecurityConfig(),
     val data_retention: DataRetentionConfig = DataRetentionConfig()
 ) {
-    fun effectiveDatabaseConfig(): DatabaseConfig {
-        val topType = database_type.trim().lowercase()
-        return if (database.type.equals("sqlite", ignoreCase = true) &&
-            (topType == "postgres" || topType == "postgresql" || topType == "cockroach")
-        ) {
-            database.copy(type = topType)
-        } else {
-            database
-        }
-    }
-
     fun getEffectiveSiteUrl(): String {
         val trimmed = site_url.trim()
         val base = if (trimmed.isBlank()) DEFAULT_SITE_URL else trimmed
@@ -251,6 +231,7 @@ data class HttpsConfig(
     val additionalSans: List<String> = emptyList()
 )
 
+/** Only the section matching [type] is used, and each section is complete: nothing is shared between them. */
 @Serializable
 data class DatabaseConfig(
     /**
@@ -263,13 +244,7 @@ data class DatabaseConfig(
     val type: String = "sqlite",
     val sqlite: SqliteConfig = SqliteConfig(),
     val postgres: PostgresConfig = PostgresConfig(),
-    val cockroach: CockroachConfig = CockroachConfig(),
-    /**
-     * Optional direct JDBC connection URL (e.g., "jdbc:postgresql://<host>:26257/<database>?sslmode=require"
-     * or "postgresql://<user>:<password>@<host>:26257/<database>?sslmode=verify-full").
-     * When provided, this URL takes precedence over host/port/database settings.
-     */
-    val url: String = ""
+    val cockroach: CockroachConfig = CockroachConfig()
 )
 
 @Serializable
@@ -286,15 +261,17 @@ data class PostgresConfig(
     val user: String = "postgres",
     val password: String = "postgres",
     val ssl: Boolean = false,
-    /** Optional direct JDBC connection string (e.g. "jdbc:postgresql://localhost:5432/obsidianscoutjava?sslmode=disable") */
+    /** Optional connection string; when set, it replaces the host, port, database and ssl above (e.g. "jdbc:postgresql://localhost:5432/obsidianscoutjava?sslmode=disable") */
     val url: String = ""
 )
 
+/** Used to connect to a CockroachDB directly, or, with [cluster] filled in, to run this server as one node of a cluster. */
 @Serializable
 data class CockroachConfig(
     val host: String = "localhost",
     val port: Int = 26257,
     val database: String = "obsidianscoutjava",
+    /** The login, in both modes. A cluster with user "root" and no password runs without encryption or passwords. */
     val user: String = "root",
     val password: String = "",
     val ssl: Boolean = false,
@@ -303,8 +280,24 @@ data class CockroachConfig(
      * it creates a new, empty database. It has no password, so it needs host "localhost", user "root" and no password.
      */
     val auto_start: Boolean = false,
-    /** Optional direct JDBC connection string (e.g. "jdbc:postgresql://remote-host:26257/obsidianscoutjava?sslmode=require") */
-    val url: String = ""
+    /** Optional connection string; when set, it replaces the host, port, database and ssl above (e.g. "jdbc:postgresql://remote-host:26257/obsidianscoutjava?sslmode=require") */
+    val url: String = "",
+    val cluster: CockroachClusterConfig = CockroachClusterConfig()
+) {
+    companion object {
+        /** The app's login on a cluster that has a password but no user name of its own. */
+        const val CLUSTER_APP_USER = "obsidianscout"
+    }
+}
+
+/**
+ * Setting [google_sheet_url] turns cluster mode on: ObsidianScout installs and runs CockroachDB here and finds the other
+ * servers through the sheet. Host, database, ssl, url and auto_start above are then not used.
+ */
+@Serializable
+data class CockroachClusterConfig(
+    val google_sheet_url: String = "",
+    val google_sheet_password: String = ""
 )
 
 @Serializable
@@ -346,7 +339,7 @@ object AppConfigLoader {
             
             val text = com.obsidianscout.utils.SafeFileUtils.safeReadStringWithBackupFallback(path) { str ->
                 try {
-                    JsonSupport.json.decodeFromString<AppConfig>(str)
+                    parse(str)
                     true
                 } catch (e: Exception) {
                     false
@@ -358,7 +351,7 @@ object AppConfigLoader {
                 defaultText
             }
 
-            var config = JsonSupport.json.decodeFromString<AppConfig>(text)
+            var config = parse(text)
 
             // Generated secrets live in a separate, git-ignored secrets.json next to this file.
             // Real values found in app-config.json (older installs, operator edits, other writers)
@@ -367,14 +360,12 @@ object AppConfigLoader {
             val fileHadSecrets = hasRealSecrets(config)
             config = withSecrets(config, mergeSecrets(config, storedSecrets))
 
-            // Fold legacy top-level database_type into database.type. The old field is kept when the file is written:
-            // releases before 0.7.9.1 need it for cluster mode, so dropping it would break a downgrade.
-            if (config.database_type.isNotBlank()) {
-                config = config.copy(database = config.effectiveDatabaseConfig())
-            }
-
             // If the configuration file is missing the new fields, write them back to disk.
             var needsWrite = false
+            if (ConfigUpgrade.isOldFormat(text)) {
+                keepOldFormatCopy(path, text)
+                needsWrite = true
+            }
             if (!text.contains("site_url")) {
                 needsWrite = true
             }
@@ -419,6 +410,36 @@ object AppConfigLoader {
         }
     }
 
+    /** Reads app-config.json text, converting files from older releases. Throws if it isn't a valid config. */
+    fun parse(text: String): AppConfig = JsonSupport.json.decodeFromString<AppConfig>(ConfigUpgrade.upgrade(text))
+
+    /** Where the original of a converted config is kept, for going back to an older release by hand. */
+    fun oldFormatCopyPathFor(path: Path): Path = path.resolveSibling("app-config.old-format.json")
+
+    /** Keeps [text] before it is converted, without the secrets that live in secrets.json. */
+    private fun keepOldFormatCopy(path: Path, text: String) {
+        val copyPath = oldFormatCopyPathFor(path)
+        try {
+            var root = JsonSupport.json.parseToJsonElement(text) as JsonObject
+            fun JsonObject.with(key: String, value: String) =
+                if (key in this) JsonObject(this + (key to JsonPrimitive(value))) else this
+            (root["server"] as? JsonObject)?.let { server ->
+                var cleaned = server.with("sessionSecret", SECRET_PLACEHOLDER)
+                (server["https"] as? JsonObject)?.let { cleaned = JsonObject(cleaned + ("https" to it.with("keystorePassword", SECRET_PLACEHOLDER))) }
+                root = JsonObject(root + ("server" to cleaned))
+            }
+            (root["vapid"] as? JsonObject)?.let {
+                root = JsonObject(root + ("vapid" to it.with("publicKey", "").with("privateKey", "")))
+            }
+            com.obsidianscout.utils.SafeFileUtils.atomicWriteString(
+                copyPath, JsonSupport.json.encodeToString(JsonObject.serializer(), root), createBackup = false
+            )
+            consoleLog.info("[AppConfigLoader] Converted ${path.fileName} to the new layout: each database type now has its own section. The original is in $copyPath.")
+        } catch (e: Exception) {
+            consoleLog.warn("[AppConfigLoader] Could not keep a copy of the old config at $copyPath: ${e.message}")
+        }
+    }
+
     fun updateCache(config: AppConfig) {
         cachedConfig = config
     }
@@ -440,12 +461,16 @@ object AppConfigLoader {
         }
     }
 
-    /** Writes the CockroachDB app login (db_username / db_password). Returns the saved config, or null if the write failed. */
+    /** Writes the CockroachDB login (database.cockroach.user / password); a blank [user] means root. Returns the saved config, or null if the write failed. */
     fun saveDbCredentials(user: String, password: String, path: Path = defaultPath): AppConfig? {
         synchronized(this) {
             return try {
                 val current = load(path, forceReload = true)
-                val updated = current.copy(db_username = user, db_password = password)
+                val updated = current.copy(
+                    database = current.database.copy(
+                        cockroach = current.database.cockroach.copy(user = user.ifBlank { "root" }, password = password)
+                    )
+                )
                 com.obsidianscout.utils.SafeFileUtils.atomicWriteString(path, JsonSupport.json.encodeToString(stripSecrets(updated)))
                 if (path == defaultPath) {
                     cachedConfig = updated
@@ -550,7 +575,7 @@ object AppConfigLoader {
         val backupPath = com.obsidianscout.utils.SafeFileUtils.getBackupPath(path)
         if (!Files.exists(backupPath)) return
         try {
-            val backupConfig = JsonSupport.json.decodeFromString<AppConfig>(Files.readString(backupPath))
+            val backupConfig = parse(Files.readString(backupPath))
             if (hasRealSecrets(backupConfig)) {
                 com.obsidianscout.utils.SafeFileUtils.atomicWriteString(
                     backupPath,

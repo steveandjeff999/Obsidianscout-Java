@@ -43,6 +43,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
     private val isArm = System.getProperty("os.arch").lowercase().let { it.contains("arm") || it.contains("aarch64") }
     private val binaryFile = resolveBinaryFile()
+    private val cluster get() = appConfig.database.cockroach.cluster
     private var replicationJob: Job? = null
     private var healthProbeJob: Job? = null
     private var tailscaleIp: String = "127.0.0.1"
@@ -66,8 +67,8 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         consoleLog.info("[Cockroach] Starting autonomous leaderless database lifecycle...")
 
         // Clean up any orphaned processes from previous runs
-        consoleLog.warn("[Cockroach] Cluster mode is on (CockroachDB with google_sheet_url set): stopping every cockroach process on this machine before starting this node. " +
-            "If you run CockroachDB here yourself, clear google_sheet_url in config/app-config.json to connect to it directly.")
+        consoleLog.warn("[Cockroach] Cluster mode is on (database.cockroach.cluster.google_sheet_url is set): stopping every cockroach process on this machine before starting this node. " +
+            "If you run CockroachDB here yourself, clear that setting in config/app-config.json to connect to it directly.")
         killExistingProcesses()
 
         // 1. Ensure binary is installed and executable
@@ -76,12 +77,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         // 2. Identify local Tailscale IP
         val tailscaleIp = getTailscaleIp()
         this.tailscaleIp = tailscaleIp
-        val rawPort = when {
-            appConfig.cockroach_port != 26257 && appConfig.cockroach_port in 1..65534 -> appConfig.cockroach_port
-            appConfig.database.cockroach.port != 26257 && appConfig.database.cockroach.port in 1..65534 -> appConfig.database.cockroach.port
-            else -> appConfig.cockroach_port.coerceIn(1, 65534)
-        }
-        val port = rawPort
+        val port = appConfig.database.cockroach.port.coerceIn(1, 65534)
         this.port = port
         val (effectiveUser, effectivePassword, isInsecure) = resolveAutonomousAuth(appConfig)
         consoleLog.info("[Cockroach] Bound to local Tailscale gateway IP: $tailscaleIp on port $port")
@@ -98,7 +94,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         val fetchStart = System.currentTimeMillis()
         while (System.currentTimeMillis() - fetchStart < 45_000) {
             try {
-                peers = GoogleSheetsManager.fetchPeers(appConfig.google_sheet_url, appConfig.google_sheet_password)
+                peers = GoogleSheetsManager.fetchPeers(cluster.google_sheet_url, cluster.google_sheet_password)
                 break
             } catch (e: Exception) {
                 consoleLog.error("[Cockroach] Failed to fetch peers from Google Sheet, retrying: ${e.message}")
@@ -761,7 +757,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                         consoleLog.info("[ProcessMonitor] Local CockroachDB process has died (exit=$exitCode). Preserving data directory and restarting...")
                         try {
                             val peers = try {
-                                GoogleSheetsManager.fetchPeers(appConfig.google_sheet_url, appConfig.google_sheet_password)
+                                GoogleSheetsManager.fetchPeers(cluster.google_sheet_url, cluster.google_sheet_password)
                             } catch (e: Exception) {
                                 emptyList<Pair<String, Int>>()
                             }
@@ -1211,7 +1207,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
             if (current == replicas) {
                 return true
             }
-            val dbName = appConfig.database.postgres.database.lowercase()
+            val dbName = appConfig.database.cockroach.database.lowercase()
             ds.connection.use { conn ->
                 conn.createStatement().use { stmt ->
                     consoleLog.info("[Cockroach] Upgrading cluster replication factor (default, system, database) to $replicas (was $current)...")
@@ -1307,7 +1303,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
 
     /** Creates [APP_ROLE], grants it what the app needs, and makes [dbUser] a member. Returns true if every grant succeeded. */
     private fun applyAppRoleGrants(tailscaleIp: String, port: Int, dbUser: String, isInsecure: Boolean): Boolean {
-        val databases = linkedSetOf("obsidianscoutjava", appConfig.database.postgres.database.lowercase())
+        val databases = linkedSetOf("obsidianscoutjava", appConfig.database.cockroach.database.lowercase())
             .filter { it.matches(Regex("[a-z0-9_]+")) }
         var ok = true
         runSqlViaJdbc(tailscaleIp, port, isInsecure) { conn ->
@@ -1656,10 +1652,11 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
             val ck = db.cockroach
             val host = ck.host.trim().lowercase()
             return when {
-                db.url.isNotBlank() || ck.url.isNotBlank() -> "a connection url is set"
+                ck.url.isNotBlank() -> "a connection url is set"
                 host.isNotEmpty() && host != "localhost" && host != "127.0.0.1" -> "host is \"${ck.host}\" (it must be \"localhost\")"
                 ck.user.isNotBlank() && ck.user.trim() != "root" -> "user is \"${ck.user}\" (it must be \"root\")"
-                ck.password.isNotBlank() -> "a password is set (the local database has none; leave it empty)"
+                // Release bundles used to ship this placeholder, so it isn't a password someone chose.
+                ck.password.isNotBlank() && ck.password !in setOf("changeme", "change-me") -> "a password is set (the local database has none; leave it empty)"
                 ck.ssl -> "ssl is true (it must be false)"
                 !ck.database.matches(Regex("[a-z0-9_]+")) -> "database is \"${ck.database}\" (use only lowercase letters, digits and underscores)"
                 else -> null
@@ -1677,7 +1674,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                     "Fix that in $configPath, or set auto_start to false. Trying the configured database instead."
                 return LocalStartPlan(false, message.takeIf { attempt % 10 == 1 })
             }
-            val hasUrl = db.url.isNotBlank() || ck.url.isNotBlank()
+            val hasUrl = ck.url.isNotBlank()
             // The third attempt, then every tenth after it: a database that is only slow to boot shouldn't trigger this.
             if (attempt < 3 || attempt % 10 != 3 || hasUrl || !isLocalHost(ck.host)) return LocalStartPlan(false)
             return LocalStartPlan(false, buildString {
@@ -1714,12 +1711,14 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
             return runCatching { java.net.InetAddress.getByName(h).isLoopbackAddress }.getOrDefault(false)
         }
 
+        /** The login a cluster node uses: user, password, and whether the cluster runs without encryption or passwords. */
         internal fun resolveAutonomousAuth(appConfig: AppConfig): Triple<String, String, Boolean> {
-            val effectiveUserRaw = appConfig.db_username.trim()
-            val effectivePassword = appConfig.db_password
-            val isInsecure = effectiveUserRaw.isBlank() && effectivePassword.isBlank()
-            val effectiveUser = if (!isInsecure && effectiveUserRaw.isBlank()) "obsidianscout" else effectiveUserRaw
-            return Triple(effectiveUser, effectivePassword, isInsecure)
+            val ck = appConfig.database.cockroach
+            val namedUser = ck.user.trim().takeUnless { it == "root" }.orEmpty()
+            val isInsecure = namedUser.isEmpty() && ck.password.isBlank()
+            // root logs in with a certificate, so an app password belongs to the app's own user.
+            val user = if (isInsecure) "" else namedUser.ifEmpty { com.obsidianscout.config.CockroachConfig.CLUSTER_APP_USER }
+            return Triple(user, if (isInsecure) "" else ck.password, isInsecure)
         }
     }
 }

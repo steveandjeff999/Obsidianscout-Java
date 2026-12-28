@@ -42,6 +42,6 @@ if (process.env.WORKFLOW_POSTGRES_URL) {
     about: 'FRC on PostgreSQL, desktop, dark',
     program: 'FRC', language: 'en', theme: 'dark',
     context: { locale: 'en-US', timezoneId: 'America/New_York' },
-    config: { database_type: 'postgres', database: { type: 'postgres', url: process.env.WORKFLOW_POSTGRES_URL } },
+    config: { database: { type: 'postgres', postgres: { url: process.env.WORKFLOW_POSTGRES_URL } } },
   };
 }

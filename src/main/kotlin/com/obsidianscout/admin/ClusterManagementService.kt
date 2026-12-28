@@ -196,7 +196,7 @@ object ClusterManagementService {
         val appConfig = AppConfigLoader.load()
         val localIp = getLocalTailscaleIp()
         val appPort = appConfig.server.port
-        val dbPort = appConfig.cockroach_port
+        val dbPort = appConfig.database.cockroach.port
 
         val nodesList = mutableListOf<ClusterNodeInfo>()
 
@@ -248,7 +248,7 @@ object ClusterManagementService {
 
         // Fetch peer IPs from Google Sheet fallback
         try {
-            val sheetPeers = GoogleSheetsManager.fetchPeers(appConfig.google_sheet_url, appConfig.google_sheet_password)
+            val sheetPeers = appConfig.database.cockroach.cluster.let { GoogleSheetsManager.fetchPeers(it.google_sheet_url, it.google_sheet_password) }
             for ((peerIp, peerPort) in sheetPeers) {
                 if (peerIp != localIp && peerIp.isNotBlank()) {
                     gossipIps.add(peerIp)
@@ -599,7 +599,7 @@ object ClusterManagementService {
                     } catch (e: Exception) {
                         payload.rawJson
                     }
-                    val parsedConfig = runCatching { JsonSupport.json.decodeFromString<AppConfig>(decryptedRaw) }.getOrNull()
+                    val parsedConfig = runCatching { AppConfigLoader.parse(decryptedRaw) }.getOrNull()
                     AppConfigPayload(
                         nodeIp = targetIp,
                         isLocal = false,
@@ -643,9 +643,19 @@ object ClusterManagementService {
             rawJson
         }
 
+        // A server on an older release rewrites the config in its own layout, dropping this one's cluster settings.
+        if (isLocal && isInterNodeCall && com.obsidianscout.config.ConfigUpgrade.isOldFormat(jsonToSave)) {
+            return@withContext ActionResultResponse(
+                success = false,
+                message = "Not saved: this change is in the config layout of an older release, and server $localIp uses the new one. " +
+                    "Make the change from an updated server.",
+                targetIp = localIp
+            )
+        }
+
         // Validate JSON payload
         val parsedConfig = try {
-            JsonSupport.json.decodeFromString<AppConfig>(jsonToSave)
+            AppConfigLoader.parse(jsonToSave)
         } catch (e: Exception) {
             return@withContext ActionResultResponse(
                 success = false,
@@ -680,8 +690,8 @@ object ClusterManagementService {
             val appPort = appConfig.server.port
             val url = "http://$targetIp:$appPort/api/admin/cluster/nodes/local/app-config"
             try {
-                val formattedJson = prettyJson.encodeToString(parsedConfig)
-                val encryptedBody = com.obsidianscout.auth.ClusterCryptoUtils.encrypt(formattedJson, secret)
+                // Sent as edited: the target may still be on a release that only reads the old layout.
+                val encryptedBody = com.obsidianscout.auth.ClusterCryptoUtils.encrypt(jsonToSave, secret)
                 val bodyBytes = encryptedBody.toByteArray(StandardCharsets.UTF_8)
                 val req = buildSignedClusterRequest(url, "PUT", bodyBytes)
                     .timeout(Duration.ofSeconds(5))
@@ -1022,7 +1032,7 @@ object ClusterManagementService {
             while (System.currentTimeMillis() < deadline) {
                 delay(5_000)
                 state = if (isLocal) CloudflaredService.upgradeState
-                else fetchNodeStatusAndVersion(ip, appConfig.server.port, appConfig.cockroach_port).cloudflaredUpgradeState
+                else fetchNodeStatusAndVersion(ip, appConfig.server.port, appConfig.database.cockroach.port).cloudflaredUpgradeState
                 if (state != null && !CloudflaredService.isUpgradeBusy(state)) break
             }
             when {

@@ -111,6 +111,8 @@ data class LocalAiAdminStatus(
 )
 
 object LocalAiModelService {
+    private const val STARTUP_WAIT_MS = 15 * 60_000L
+
 
     private const val TRANSFORMERS_VERSION = "4.3.0"
     private const val ORT_WEB_VERSION = "1.31.0-dev.20260914-8d85527a0"
@@ -518,9 +520,13 @@ object LocalAiModelService {
     /**
      * Startup housekeeping: remove obsolete models, then install the tiers listed in app-config `local_ai.auto_install_tiers`
      * (nothing by default). Uninstalling a tier from Storage Manager is therefore permanent unless it is listed there.
+     *
+     * Downloads are gigabytes, and would compete with first-time database setup for the disk, so they wait for
+     * [waitUntilReady]; but not forever, because the models don't need the database.
      */
-    fun startupMaintenance(): Job = scope.launch {
+    fun startupMaintenance(waitUntilReady: () -> Boolean = { true }): Job = scope.launch {
         try {
+            withTimeoutOrNull(STARTUP_WAIT_MS) { while (!waitUntilReady()) delay(1_000) }
             pruneObsoleteModels()
             ensureRuntime()
             val wanted = autoInstallTiers.mapNotNull { id ->

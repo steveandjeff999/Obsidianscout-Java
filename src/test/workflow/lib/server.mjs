@@ -69,7 +69,6 @@ export class TestServer {
         host: '127.0.0.1', port: this.httpPort, cookieSecure: this.useHttps,
         https: { enabled: this.useHttps, port: this.httpsPort }, mdns: { enabled: false },
       },
-      database_type: 'sqlite',
       database: { type: 'sqlite', sqlite: { file: 'data/workflow.db' } },
       site_url: this.baseUrl,
       seed: { adminUsername: 'superadmin', adminTeamNumber: 0, adminPassword: this.superadmin.password },

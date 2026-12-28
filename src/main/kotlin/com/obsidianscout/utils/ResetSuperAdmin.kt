@@ -50,7 +50,7 @@ fun runResetSuperAdmin(args: Array<String>) {
     }
 
     // Connect to the database
-    val effectiveDb = appConfig.effectiveDatabaseConfig()
+    val effectiveDb = appConfig.database
     println("Connecting to database (${effectiveDb.type})...")
     try {
         DatabaseFactory.init(

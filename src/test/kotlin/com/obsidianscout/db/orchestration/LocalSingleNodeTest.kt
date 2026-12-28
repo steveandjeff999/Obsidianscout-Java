@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 /** When the app may start its own CockroachDB, what it tells the operator otherwise, and cleanup when a start fails. */
 class LocalSingleNodeTest {
 
-    private fun db(ck: CockroachConfig = CockroachConfig(), url: String = "") = DatabaseConfig(type = "cockroach", cockroach = ck, url = url)
+    private fun db(ck: CockroachConfig = CockroachConfig()) = DatabaseConfig(type = "cockroach", cockroach = ck)
     private fun plan(db: DatabaseConfig, attempt: Int = 1, reachable: Boolean = false) =
         CockroachOrchestrator.planLocalStart(db, attempt, reachable, "/srv/config/app-config.json")
 
@@ -43,7 +43,7 @@ class LocalSingleNodeTest {
     fun `the hint is only shown where auto start could help`() {
         assertNull(plan(db(), 3, reachable = true).message)
         assertNull(plan(db(CockroachConfig(host = "192.0.2.123")), 3).message)
-        assertNull(plan(db(url = "jdbc:postgresql://localhost:26257/x"), 3).message)
+        assertNull(plan(db(CockroachConfig(url = "jdbc:postgresql://localhost:26257/x")), 3).message)
         // Following the hint must be enough, so it also names anything that would block the start.
         assertContains(assertNotNull(plan(db(CockroachConfig(password = "secret")), 3).message), "a password is set")
         assertFalse(assertNotNull(plan(db(CockroachConfig(password = "secret")), 3).message).contains("secret"))
@@ -55,6 +55,8 @@ class LocalSingleNodeTest {
         assertTrue(plan(on).startLocal)
         assertFalse(plan(on, reachable = true).startLocal)
         assertTrue(plan(db(CockroachConfig(host = "127.0.0.1", auto_start = true))).startLocal)
+        // Older release bundles shipped this placeholder.
+        assertTrue(plan(db(CockroachConfig(password = "changeme", auto_start = true))).startLocal)
     }
 
     @Test
@@ -66,7 +68,7 @@ class LocalSingleNodeTest {
             db(CockroachConfig(auto_start = true, password = "secret")),
             db(CockroachConfig(auto_start = true, ssl = true)),
             db(CockroachConfig(auto_start = true, database = "Bad-Name")),
-            db(CockroachConfig(auto_start = true), url = "jdbc:postgresql://localhost:26257/x"),
+            db(CockroachConfig(auto_start = true, url = "jdbc:postgresql://localhost:26257/x")),
         )
         for (config in refused) {
             val plan = plan(config)

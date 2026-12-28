@@ -275,7 +275,7 @@ object DatabaseFactory {
 
         ensureJdbcDriverLoaded(if (isCockroachEngine) "cockroach" else config.type)
 
-        val hasExplicitPostgresUrl = config.url.isNotBlank() || config.postgres.url.isNotBlank()
+        val hasExplicitPostgresUrl = config.postgres.url.isNotBlank()
         if ((engineType == "postgres" || engineType == "postgresql") && !isCockroachEngine && !hasExplicitPostgresUrl) {
             ensurePostgresDatabaseExists(config)
         }
@@ -384,8 +384,62 @@ object DatabaseFactory {
                                 stmt.execute("SET statement_timeout = '60s';")
                             } catch (_: Exception) {}
                         }
+                        // Tables this startup creates are deliberately not added: they need no column upgrades.
                         val existingTables = getExistingTables(conn)
                         conn.createStatement().use { stmt ->
+                        // Drop old constraints and create new constraints/indexes
+                        val migrations = listOf(
+                            "ALTER TABLE users DROP CONSTRAINT IF EXISTS ux_users_username_team",
+                            "ALTER TABLE users ADD CONSTRAINT IF NOT EXISTS ux_users_username_team_program UNIQUE (username, team_number, program)",
+                            "ALTER TABLE users ADD COLUMN IF NOT EXISTS bug_report_preference VARCHAR(16) NOT NULL DEFAULT 'ask'",
+                            "ALTER TABLE users ADD COLUMN IF NOT EXISTS local_ai_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+                            "ALTER TABLE users ADD COLUMN IF NOT EXISTS non_scouting_tools_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+                            "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_roles TEXT NOT NULL DEFAULT '[]'",
+                            "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_user_ids TEXT NOT NULL DEFAULT '[]'",
+                            "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE",
+                            
+                            "ALTER TABLE scouting_configs DROP CONSTRAINT IF EXISTS ux_scouting_configs_team",
+                            "ALTER TABLE scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_scouting_configs_team_program UNIQUE (team_number, program)",
+                            
+                            "ALTER TABLE pit_scouting_configs DROP CONSTRAINT IF EXISTS ux_pit_scouting_configs_team",
+                            "ALTER TABLE pit_scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_pit_scouting_configs_team_program UNIQUE (team_number, program)",
+                            
+                            "ALTER TABLE qualitative_scouting_configs DROP CONSTRAINT IF EXISTS ux_qualitative_scouting_configs_team",
+                            "ALTER TABLE qualitative_scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_qualitative_scouting_configs_team_program UNIQUE (team_number, program)",
+                            
+                            "ALTER TABLE app_settings DROP CONSTRAINT IF EXISTS ux_app_settings_team",
+                            "ALTER TABLE app_settings ADD CONSTRAINT IF NOT EXISTS ux_app_settings_team_program UNIQUE (team_number, program)",
+                            
+                            "ALTER TABLE alliance_memberships DROP CONSTRAINT IF EXISTS ux_alliance_memberships_alliance_team",
+                            "ALTER TABLE alliance_memberships ADD CONSTRAINT IF NOT EXISTS ux_alliance_memberships_alliance_team_program UNIQUE (alliance_id, team_number, program)",
+                            
+                            "DROP INDEX IF EXISTS alliance_memberships@idx_alliance_memberships_team_active",
+                            "CREATE INDEX IF NOT EXISTS idx_alliance_memberships_team_active_program ON alliance_memberships (team_number, active, program)",
+
+                            "CREATE INDEX IF NOT EXISTS idx_api_matches_event_key ON api_matches (event_key)",
+                            "CREATE INDEX IF NOT EXISTS idx_api_teams_event_team_number ON api_teams (event_key, team_number)",
+                            "CREATE INDEX IF NOT EXISTS idx_api_teams_event_key ON api_teams (event_key)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_event_program ON scouting_entries (event_key, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_target_team_program ON scouting_entries (target_team_number, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_owner_team_program ON scouting_entries (owner_team_number, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_match_key ON scouting_entries (match_key)",
+                            "CREATE INDEX IF NOT EXISTS idx_pit_scouting_entries_event_program ON pit_scouting_entries (event_key, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_pit_scouting_entries_target_team_program ON pit_scouting_entries (target_team_number, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_pit_scouting_entries_owner_team_program ON pit_scouting_entries (owner_team_number, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_qualitative_scouting_entries_event_program ON qualitative_scouting_entries (event_key, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_qualitative_scouting_entries_match_key ON qualitative_scouting_entries (match_key)",
+                            "CREATE INDEX IF NOT EXISTS idx_qualitative_scouting_entries_owner_team_program ON qualitative_scouting_entries (owner_team_number, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_team_event ON scouting_assignments (owner_team_number, event_key, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_event_program ON scouting_assignments (event_key, program)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_user ON scouting_assignments (assigned_user_id)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_user_event ON scouting_assignments (assigned_user_id, program, owner_team_number, event_key)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_status ON scouting_assignments (status)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_type ON scouting_assignments (assignment_type)",
+                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_match_team ON scouting_assignments (event_key, match_number, target_team_number)",
+                            "ALTER TABLE scouting_assignments ADD COLUMN IF NOT EXISTS scout_group VARCHAR(64)",
+                            "ALTER TABLE scouting_assignments ADD COLUMN IF NOT EXISTS double_scout BOOLEAN NOT NULL DEFAULT FALSE"
+                        )
+
                         // 0. Ensure error reporting table exists first so any subsequent errors can be logged to ReportedErrors
                         val reportedErrorsDdl = listOf(
                             """
@@ -409,6 +463,14 @@ object DatabaseFactory {
                             "CREATE INDEX IF NOT EXISTS idx_reported_errors_created_at ON reported_errors (created_at)",
                             "CREATE INDEX IF NOT EXISTS idx_reported_errors_type_status ON reported_errors (error_type, status)"
                         )
+                        // Fast path: missing tables are created together with their indexes. Whatever it can't create is left to the
+                        // one-statement-at-a-time steps below.
+                        CockroachSchemaSetup.createMissingTables(
+                            conn, primaryDb, tables, existingTables,
+                            extraIndexes = migrations.filter { it.startsWith("CREATE INDEX") },
+                            handWritten = mapOf("reported_errors" to reportedErrorsDdl)
+                        )
+
                         for (sql in reportedErrorsDdl) {
                             try {
                                 stmt.executeUpdate(sql)
@@ -418,9 +480,10 @@ object DatabaseFactory {
                         }
 
                         // 1. Auto-create any new tables in 'tables' list that do not exist yet
+                        val tablesNow = getExistingTables(conn)
                         for (table in tables) {
                             val tableName = table.tableName.lowercase()
-                            if (!existingTables.contains(tableName)) {
+                            if (!tablesNow.contains(tableName)) {
                                 consoleLog.warn("[Database] Table $tableName not found. Auto-creating using Exposed statements...")
                                 val statements = transaction { SchemaUtils.createStatements(table) }
                                 for (sql in statements) {
@@ -455,13 +518,15 @@ object DatabaseFactory {
                         transaction(primaryDb) { primaryDb.dialectMetadata.resetCaches() }
 
                         // 2. Auto-upgrade existing tables: check for missing columns and add them
+                        val columnsByTable = CockroachSchemaSetup.columnsByTable(conn)
                         for (table in tables) {
                             val tableName = table.tableName.lowercase()
                             if (existingTables.contains(tableName)) {
-                                val dbColumns = mutableSetOf<String>()
-                                conn.metaData.getColumns(null, null, tableName, null).use { rs ->
-                                    while (rs.next()) {
-                                        dbColumns.add(rs.getString("COLUMN_NAME").lowercase())
+                                val dbColumns = columnsByTable[tableName] ?: mutableSetOf<String>().also { found ->
+                                    conn.metaData.getColumns(null, null, tableName, null).use { rs ->
+                                        while (rs.next()) {
+                                            found.add(rs.getString("COLUMN_NAME").lowercase())
+                                        }
                                     }
                                 }
                                 for (column in table.columns) {
@@ -571,59 +636,6 @@ object DatabaseFactory {
                             }
                         }
 
-                        // Drop old constraints and create new constraints/indexes
-                        val migrations = listOf(
-                            "ALTER TABLE users DROP CONSTRAINT IF EXISTS ux_users_username_team",
-                            "ALTER TABLE users ADD CONSTRAINT IF NOT EXISTS ux_users_username_team_program UNIQUE (username, team_number, program)",
-                            "ALTER TABLE users ADD COLUMN IF NOT EXISTS bug_report_preference VARCHAR(16) NOT NULL DEFAULT 'ask'",
-                            "ALTER TABLE users ADD COLUMN IF NOT EXISTS local_ai_enabled BOOLEAN NOT NULL DEFAULT FALSE",
-                            "ALTER TABLE users ADD COLUMN IF NOT EXISTS non_scouting_tools_enabled BOOLEAN NOT NULL DEFAULT FALSE",
-                            "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_roles TEXT NOT NULL DEFAULT '[]'",
-                            "ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS allowed_user_ids TEXT NOT NULL DEFAULT '[]'",
-                            "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE",
-                            
-                            "ALTER TABLE scouting_configs DROP CONSTRAINT IF EXISTS ux_scouting_configs_team",
-                            "ALTER TABLE scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_scouting_configs_team_program UNIQUE (team_number, program)",
-                            
-                            "ALTER TABLE pit_scouting_configs DROP CONSTRAINT IF EXISTS ux_pit_scouting_configs_team",
-                            "ALTER TABLE pit_scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_pit_scouting_configs_team_program UNIQUE (team_number, program)",
-                            
-                            "ALTER TABLE qualitative_scouting_configs DROP CONSTRAINT IF EXISTS ux_qualitative_scouting_configs_team",
-                            "ALTER TABLE qualitative_scouting_configs ADD CONSTRAINT IF NOT EXISTS ux_qualitative_scouting_configs_team_program UNIQUE (team_number, program)",
-                            
-                            "ALTER TABLE app_settings DROP CONSTRAINT IF EXISTS ux_app_settings_team",
-                            "ALTER TABLE app_settings ADD CONSTRAINT IF NOT EXISTS ux_app_settings_team_program UNIQUE (team_number, program)",
-                            
-                            "ALTER TABLE alliance_memberships DROP CONSTRAINT IF EXISTS ux_alliance_memberships_alliance_team",
-                            "ALTER TABLE alliance_memberships ADD CONSTRAINT IF NOT EXISTS ux_alliance_memberships_alliance_team_program UNIQUE (alliance_id, team_number, program)",
-                            
-                            "DROP INDEX IF EXISTS alliance_memberships@idx_alliance_memberships_team_active",
-                            "CREATE INDEX IF NOT EXISTS idx_alliance_memberships_team_active_program ON alliance_memberships (team_number, active, program)",
-
-                            "CREATE INDEX IF NOT EXISTS idx_api_matches_event_key ON api_matches (event_key)",
-                            "CREATE INDEX IF NOT EXISTS idx_api_teams_event_team_number ON api_teams (event_key, team_number)",
-                            "CREATE INDEX IF NOT EXISTS idx_api_teams_event_key ON api_teams (event_key)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_event_program ON scouting_entries (event_key, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_target_team_program ON scouting_entries (target_team_number, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_owner_team_program ON scouting_entries (owner_team_number, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_entries_match_key ON scouting_entries (match_key)",
-                            "CREATE INDEX IF NOT EXISTS idx_pit_scouting_entries_event_program ON pit_scouting_entries (event_key, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_pit_scouting_entries_target_team_program ON pit_scouting_entries (target_team_number, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_pit_scouting_entries_owner_team_program ON pit_scouting_entries (owner_team_number, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_qualitative_scouting_entries_event_program ON qualitative_scouting_entries (event_key, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_qualitative_scouting_entries_match_key ON qualitative_scouting_entries (match_key)",
-                            "CREATE INDEX IF NOT EXISTS idx_qualitative_scouting_entries_owner_team_program ON qualitative_scouting_entries (owner_team_number, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_team_event ON scouting_assignments (owner_team_number, event_key, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_event_program ON scouting_assignments (event_key, program)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_user ON scouting_assignments (assigned_user_id)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_user_event ON scouting_assignments (assigned_user_id, program, owner_team_number, event_key)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_status ON scouting_assignments (status)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_type ON scouting_assignments (assignment_type)",
-                            "CREATE INDEX IF NOT EXISTS idx_scouting_assignments_match_team ON scouting_assignments (event_key, match_number, target_team_number)",
-                            "ALTER TABLE scouting_assignments ADD COLUMN IF NOT EXISTS scout_group VARCHAR(64)",
-                            "ALTER TABLE scouting_assignments ADD COLUMN IF NOT EXISTS double_scout BOOLEAN NOT NULL DEFAULT FALSE"
-                        )
-
                         for (sql in migrations) {
                             try {
                                 stmt.executeUpdate(sql)
@@ -648,6 +660,9 @@ object DatabaseFactory {
                                 }
                             }
                         }
+
+                        // Last, so columns added above can be indexed.
+                        CockroachSchemaSetup.repairIndexes(conn, primaryDb, tables, getExistingTables(conn))
                     }
                 } finally {
                     try {
@@ -1578,9 +1593,7 @@ object DatabaseFactory {
 
     private fun getCredentials(config: DatabaseConfig, isCockroachEngine: Boolean = config.type.equals("cockroach", ignoreCase = true)): Pair<String?, String?> {
         return if (isCockroachEngine) {
-            val user = if (config.cockroach.user.isNotBlank()) config.cockroach.user else config.postgres.user
-            // Never fall back to postgres.password when cockroach.password is blank (insecure CockroachDB uses no password).
-            Pair(user, config.cockroach.password)
+            Pair(config.cockroach.user.ifBlank { "root" }, config.cockroach.password)
         } else {
             Pair(config.postgres.user, config.postgres.password)
         }
@@ -1598,12 +1611,7 @@ object DatabaseFactory {
         isCockroachEngine: Boolean = config.type.equals("cockroach", ignoreCase = true)
     ): Triple<String, String?, String?> {
         // 1. Direct custom URL takes priority if provided
-        val explicitUrl = when {
-            config.url.isNotBlank() -> config.url.trim()
-            isCockroachEngine && config.cockroach.url.isNotBlank() -> config.cockroach.url.trim()
-            config.postgres.url.isNotBlank() -> config.postgres.url.trim()
-            else -> ""
-        }
+        val explicitUrl = (if (isCockroachEngine) config.cockroach.url else config.postgres.url).trim()
         if (explicitUrl.isNotBlank()) {
             val withoutJdbc = if (explicitUrl.startsWith("jdbc:", ignoreCase = true)) explicitUrl.substring(5) else explicitUrl
             if (withoutJdbc.startsWith("postgresql://", ignoreCase = true) || withoutJdbc.startsWith("postgres://", ignoreCase = true)) {
@@ -1633,26 +1641,12 @@ object DatabaseFactory {
         }
 
         // 2. Build URL from component fields
-        val host = if (isCockroachEngine && config.cockroach.host.isNotBlank() && config.cockroach.host != "localhost") {
-            config.cockroach.host
-        } else if (isCockroachEngine && config.postgres.host.isNotBlank() && config.postgres.host != "localhost") {
-            config.postgres.host
-        } else if (isCockroachEngine) {
-            config.cockroach.host
-        } else {
-            config.postgres.host
-        }
-
-        val port = if (isCockroachEngine) {
-            if (config.cockroach.port != 26257 && config.cockroach.port != 0) config.cockroach.port
-            else if (config.postgres.port != 5432 && config.postgres.port != 0) config.postgres.port
-            else config.cockroach.port
-        } else {
-            config.postgres.port
-        }
-
-        val database = if (isCockroachEngine && config.cockroach.database.isNotBlank()) config.cockroach.database else config.postgres.database
-        val ssl = if (isCockroachEngine) config.cockroach.ssl || config.postgres.ssl else config.postgres.ssl
+        val ck = config.cockroach
+        val pg = config.postgres
+        val host = if (isCockroachEngine) ck.host.ifBlank { "localhost" } else pg.host
+        val port = if (isCockroachEngine) ck.port.takeIf { it != 0 } ?: 26257 else pg.port
+        val database = if (isCockroachEngine) ck.database.ifBlank { "obsidianscoutjava" } else pg.database
+        val ssl = if (isCockroachEngine) ck.ssl else pg.ssl
 
         val hostPart = if (host.contains(",") || host.contains(":")) host else "$host:$port"
         val base = "jdbc:postgresql://$hostPart/$database"

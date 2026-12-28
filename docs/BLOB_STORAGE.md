@@ -61,7 +61,7 @@ removes them instead. Profile pictures stay, since wiping a team doesn't delete 
 
 | Mode | Master | Volume server |
 | --- | --- | --- |
-| CockroachDB cluster (`database_type: cockroach` + Google Sheet) | One node, chosen by the `seaweedfs-master` cluster lease. If it goes away, another node takes the lease within ~45 s and the volume servers re-register. | Every node, on its Tailscale IP |
+| CockroachDB cluster (`database.type: cockroach` + `database.cockroach.cluster.google_sheet_url`) | One node, chosen by the `seaweedfs-master` cluster lease. If it goes away, another node takes the lease within ~45 s and the volume servers re-register. | Every node, on its Tailscale IP |
 | Single server (SQLite / Postgres) | `127.0.0.1` | `127.0.0.1` |
 
 * Files live in `.seaweedfs/` next to the server binary (`master/`, `volume/`, logs, pid files). Updates replace the

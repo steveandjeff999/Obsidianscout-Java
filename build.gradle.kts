@@ -190,7 +190,7 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
     
     from(file("config")) {
         into("config")
-        exclude("secrets.json*", "*.jks", "*.bak")
+        exclude("secrets.json*", "*.jks", "*.bak", "app-config.old-format.json")
     }
 
     // docs/ lives inside this project; "../docs" pointed outside the repo, and Gradle silently copies nothing for a missing dir.
@@ -572,16 +572,17 @@ val buildBundle = tasks.register<Copy>("buildbundle") {
             val secretFields = listOf(
                 "sessionSecret",
                 "keystorePassword",
-                "adminPassword",
-                "password",
-                "db_password",
-                "google_sheet_password"
+                "adminPassword"
             )
             for (field in secretFields) {
                 text = text.replace(
                     Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""),
                     "\$1\"changeme\""
                 )
+            }
+            // Blank means "no password" or "generate one" here; a placeholder would be taken for a real password.
+            for (field in listOf("password", "google_sheet_password")) {
+                text = text.replace(Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""), "\$1\"\"")
             }
             text = text.replace(
                 Regex("(\"type\"\\s*:\\s*)\"[^\"]*\""),
@@ -812,7 +813,7 @@ val nativeBundleTasks = nativeArchs.map { arch ->
 
         from(file("config")) {
             into("config")
-            exclude("secrets.json*", "*.jks", "*.bak")
+            exclude("secrets.json*", "*.jks", "*.bak", "app-config.old-format.json")
         }
 
         from(file("docs")) {
@@ -1159,16 +1160,17 @@ val nativeBundleTasks = nativeArchs.map { arch ->
                 val secretFields = listOf(
                     "sessionSecret",
                     "keystorePassword",
-                    "adminPassword",
-                    "password",
-                    "db_password",
-                    "google_sheet_password"
+                    "adminPassword"
                 )
                 for (field in secretFields) {
                     text = text.replace(
                         Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""),
                         "\$1\"changeme\""
                     )
+                }
+                // Blank means "no password" or "generate one" here; a placeholder would be taken for a real password.
+                for (field in listOf("password", "google_sheet_password")) {
+                    text = text.replace(Regex("(\"$field\"\\s*:\\s*)\"[^\"]*\""), "\$1\"\"")
                 }
                 text = text.replace(
                     Regex("(\"type\"\\s*:\\s*)\"[^\"]*\""),

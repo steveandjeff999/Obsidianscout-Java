@@ -819,7 +819,7 @@ fun Application.module(appConfig: AppConfig) {
     // Local AI models: delete retired models, then install only the tiers listed in local_ai.auto_install_tiers.
     com.obsidianscout.ai.LocalAiModelService.autoInstallTiers = appConfig.local_ai.auto_install_tiers
     com.obsidianscout.ai.LocalAiModelService.minFreeDiskMb = appConfig.local_ai.min_free_disk_mb
-    com.obsidianscout.ai.LocalAiModelService.startupMaintenance()
+    com.obsidianscout.ai.LocalAiModelService.startupMaintenance(waitUntilReady = { DatabaseFactory.isReady })
 
     // Run database orchestration and initialization in a background coroutine
     launch(Dispatchers.IO) {
@@ -834,9 +834,9 @@ fun Application.module(appConfig: AppConfig) {
                     delay(10000)
                 }
 
-                val effectiveDb = appConfig.effectiveDatabaseConfig()
+                val effectiveDb = appConfig.database
                 val isCockroachType = effectiveDb.type.equals("cockroach", ignoreCase = true)
-                val isAutonomousCockroach = isCockroachType && appConfig.google_sheet_url.isNotBlank()
+                val isAutonomousCockroach = isCockroachType && effectiveDb.cockroach.cluster.google_sheet_url.isNotBlank()
                 if (isAutonomousCockroach) {
                     val orchestrator = cockroachOrchestrator ?: run {
                         val newOrch = CockroachOrchestrator(appConfig)

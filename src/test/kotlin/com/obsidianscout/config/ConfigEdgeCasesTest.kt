@@ -18,19 +18,10 @@ import kotlin.test.assertTrue
 class ConfigEdgeCasesTest {
 
     @Test
-    fun `effectiveDatabaseConfig honors top-level database_type when database type is default sqlite`() {
-        val cfg = AppConfig(database_type = "postgres", database = DatabaseConfig(type = "sqlite"))
-        assertEquals("postgres", cfg.effectiveDatabaseConfig().type)
-
-        val crdb = AppConfig(database_type = "cockroach", database = DatabaseConfig(type = "sqlite"))
-        assertEquals("cockroach", crdb.effectiveDatabaseConfig().type)
-    }
-
-    @Test
     fun `buildPostgresOrCockroachUrlWithCreds extracts userinfo and strips it from JDBC url`() {
         val dbCfg = DatabaseConfig(
             type = "postgres",
-            url = "postgresql://alice:s3cr%40t@db.example.com:5432/scoutdb?sslmode=require"
+            postgres = PostgresConfig(url = "postgresql://alice:s3cr%40t@db.example.com:5432/scoutdb?sslmode=require")
         )
         val (jdbc, user, pass) = DatabaseFactory.buildPostgresOrCockroachUrlWithCreds(dbCfg, isCockroachEngine = false)
         assertEquals("jdbc:postgresql://db.example.com:5432/scoutdb?sslmode=require", jdbc)
@@ -123,21 +114,19 @@ class ConfigEdgeCasesTest {
     }
 
     @Test
-    fun `autonomous Cockroach auth ignores placeholder cockroach password when db credentials are blank`() {
-        val cfg = AppConfig(
-            database_type = "cockroach",
-            db_username = "",
-            db_password = "",
-            database = DatabaseConfig(
-                type = "sqlite",
-                cockroach = CockroachConfig(user = "root", password = "changeme")
-            )
+    fun `cluster login comes from the cockroach section`() {
+        fun auth(user: String, password: String) = com.obsidianscout.db.orchestration.CockroachOrchestrator.resolveAutonomousAuth(
+            AppConfig(database = DatabaseConfig(type = "cockroach", cockroach = CockroachConfig(user = user, password = password)))
         )
-        val (user, pass, isInsecure) = com.obsidianscout.db.orchestration.CockroachOrchestrator.resolveAutonomousAuth(cfg)
-        assertTrue(isInsecure)
-        assertEquals("", user)
-        assertEquals("", pass)
+        assertEquals(Triple("", "", true), auth("root", ""))
+        assertEquals(Triple("", "", true), auth("", ""))
+        assertEquals(Triple("obsidianscout", "pw", false), auth("root", "pw"))
+        assertEquals(Triple("scout", "pw", false), auth("scout", "pw"))
+        assertEquals(Triple("scout", "", false), auth("scout", ""))
+    }
 
+    @Test
+    fun `cockroach connection uses only its own section`() {
         val returnedDb = DatabaseConfig(
             type = "cockroach",
             cockroach = CockroachConfig(
@@ -147,7 +136,8 @@ class ConfigEdgeCasesTest {
                 user = "root",
                 password = "",
                 ssl = false
-            )
+            ),
+            postgres = PostgresConfig(host = "other.example.com", port = 6000, database = "other", ssl = true, url = "jdbc:postgresql://other/x")
         )
         val (jdbc, _, _) = DatabaseFactory.buildPostgresOrCockroachUrlWithCreds(returnedDb, isCockroachEngine = true)
         assertTrue(jdbc.startsWith("jdbc:postgresql://100.64.0.1:26257/obsidianscoutjava?sslmode=disable"))

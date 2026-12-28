@@ -143,7 +143,7 @@ object QuorumFallbackStore {
     )
 
     private fun isPrimarySqlitePath(candidatePath: String, appConfig: AppConfig = AppConfigLoader.load()): Boolean {
-        val db = appConfig.effectiveDatabaseConfig()
+        val db = appConfig.database
         if (!db.type.equals("sqlite", ignoreCase = true) || DatabaseFactory.isPostgresCompatible) return false
         return try {
             val a = File(candidatePath).canonicalFile.toPath().normalize()

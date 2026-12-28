@@ -3,6 +3,7 @@ package com.obsidianscout.db.orchestration
 import com.obsidianscout.admin.ActionResultResponse
 import com.obsidianscout.admin.ClusterManagementService
 import com.obsidianscout.admin.ServerLogService
+import com.obsidianscout.config.AppConfig
 import com.obsidianscout.config.AppConfigLoader
 import com.obsidianscout.config.JsonSupport
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +89,11 @@ object CockroachSecurityService {
     private val stagingDir get() = File(rootDir, "certs-staging")
     private val rollbackFile get() = File(rootDir, "security-rollback.json")
 
-    private fun isLocalSecure() = AppConfigLoader.load(forceReload = true).let { it.db_username.isNotBlank() || it.db_password.isNotBlank() }
+    private fun isLocalSecure() = AppConfigLoader.load(forceReload = true).let(::isSecure)
+
+    /** A login used to connect to someone else's CockroachDB directly doesn't make this a secure cluster node. */
+    private fun isSecure(config: AppConfig) =
+        config.database.cockroach.cluster.google_sheet_url.isNotBlank() && !CockroachOrchestrator.resolveAutonomousAuth(config).third
 
     // ---------------------------------------------------------------- certificates
 
@@ -395,7 +400,7 @@ object CockroachSecurityService {
             ip = ClusterManagementService.getLocalTailscaleIp(),
             reachable = true,
             mode = if (isLocalSecure()) "secure" else "insecure",
-            dbUser = config.db_username,
+            dbUser = if (isSecure(config)) CockroachOrchestrator.resolveAutonomousAuth(config).first else "",
             hasSharedCa = File(certsDir, "ca.crt").exists() && File(certsDir, "ca.key").exists(),
             canRollback = isLocalSecure(),
             lastChange = record?.let { java.time.Instant.ofEpochMilli(it.switchedAt).toString() },
@@ -446,7 +451,7 @@ object CockroachSecurityService {
         val config = AppConfigLoader.load(forceReload = true)
         val now = System.currentTimeMillis()
         val backupName = if (certsDir.exists()) "certs.pre-secure-$now" else null
-        writeRollback(RollbackRecord(config.db_username, config.db_password, backupName, now))
+        writeRollback(RollbackRecord(config.database.cockroach.user, config.database.cockroach.password, backupName, now))
         if (backupName != null && !certsDir.renameTo(File(rootDir, backupName))) {
             return ActionResultResponse(false, "Could not move the old certificates aside on $ip.", ip)
         }
