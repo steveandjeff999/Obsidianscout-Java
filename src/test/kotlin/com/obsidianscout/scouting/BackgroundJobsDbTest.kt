@@ -51,6 +51,7 @@ class BackgroundJobsDbTest {
         }
         SettingsService.ensureDefaultSettings()
         ClusterLease.availabilityOverride = { true }
+        com.obsidianscout.admin.NodeMonitoringService.clearLocalLocksForTests()
     }
 
     @AfterTest

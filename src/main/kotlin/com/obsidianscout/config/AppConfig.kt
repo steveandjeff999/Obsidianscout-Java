@@ -1,5 +1,7 @@
 package com.obsidianscout.config
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -18,7 +20,10 @@ data class AppConfig(
     val database: DatabaseConfig = DatabaseConfig(),
     val seed: SeedConfig = SeedConfig(),
     val vapid: VapidConfig = VapidConfig(),
-    val database_type: String = "sqlite", // Supported options: "sqlite", "postgres", "cockroach"
+    /** Legacy alias for [database.type]; kept for backward compatibility and omitted from newly generated configs. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val database_type: String = "", // Supported options: "sqlite", "postgres", "cockroach"
     val db_username: String = "",
     val db_password: String = "",
     val google_sheet_url: String = "",
@@ -293,6 +298,11 @@ data class CockroachConfig(
     val user: String = "root",
     val password: String = "",
     val ssl: Boolean = false,
+    /**
+     * Install and run a single-node CockroachDB on this machine when nothing is listening on localhost. Off by default:
+     * it creates a new, empty database. It has no password, so it needs host "localhost", user "root" and no password.
+     */
+    val auto_start: Boolean = false,
     /** Optional direct JDBC connection string (e.g. "jdbc:postgresql://remote-host:26257/obsidianscoutjava?sslmode=require") */
     val url: String = ""
 )
@@ -357,11 +367,14 @@ object AppConfigLoader {
             val fileHadSecrets = hasRealSecrets(config)
             config = withSecrets(config, mergeSecrets(config, storedSecrets))
 
+            // Fold legacy top-level database_type into database.type. The old field is kept when the file is written:
+            // releases before 0.7.9.1 need it for cluster mode, so dropping it would break a downgrade.
+            if (config.database_type.isNotBlank()) {
+                config = config.copy(database = config.effectiveDatabaseConfig())
+            }
+
             // If the configuration file is missing the new fields, write them back to disk.
             var needsWrite = false
-            if (!text.contains("database_type")) {
-                needsWrite = true
-            }
             if (!text.contains("site_url")) {
                 needsWrite = true
             }

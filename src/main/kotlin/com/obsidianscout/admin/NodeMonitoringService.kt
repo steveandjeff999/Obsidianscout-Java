@@ -35,6 +35,9 @@ object NodeMonitoringService {
     private val previousNodeStatuses = ConcurrentHashMap<String, String>()
     private val consecutiveFailures = ConcurrentHashMap<String, Int>()
     private val localNotificationLocks = ConcurrentHashMap<String, Long>()
+
+    /** Tests share one process, so a lock claimed by one test class would otherwise still be held in the next. */
+    internal fun clearLocalLocksForTests() = localNotificationLocks.clear()
     @Volatile
     private var cachedEnrolledSuperadmins: Pair<List<UUID>, List<String>>? = null
 

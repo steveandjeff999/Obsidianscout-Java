@@ -180,4 +180,55 @@ class AppConfigTest {
         assertEquals(120L, config.quorum_fallback.sync_interval_seconds)
         assertEquals(7, config.quorum_fallback.scouting_retention_days)
     }
+
+    @Test
+    fun testDefaultSerializedConfigOmitsLegacyDatabaseType() {
+        val encoded = JsonSupport.json.encodeToString(AppConfig.serializer(), AppConfig())
+        assertTrue(!encoded.contains("\"database_type\""), "Default app-config.json should omit legacy database_type")
+        val decoded = JsonSupport.json.decodeFromString(AppConfig.serializer(), encoded)
+        assertEquals("sqlite", decoded.database.type)
+    }
+
+    @Test
+    fun testLegacyDatabaseTypeIsFoldedIntoDatabaseConfigOnLoad() {
+        val tempDir = Files.createTempDirectory("app_config_legacy_db_type_test")
+        try {
+            val configFile = tempDir.resolve("app-config.json")
+            Files.writeString(configFile, """
+                {
+                    "database_type": "cockroach",
+                    "database": { "type": "sqlite" }
+                }
+            """.trimIndent())
+
+            val loaded = AppConfigLoader.load(configFile, forceReload = true)
+            assertEquals("cockroach", loaded.database.type)
+            assertEquals("cockroach", loaded.effectiveDatabaseConfig().type)
+            // This load rewrote the file (fields were missing). An older release still needs the old field after a downgrade.
+            val saved = Files.readString(configFile)
+            assertTrue(saved.contains("site_url"), "The config should have been rewritten")
+            assertTrue(Regex("\"database_type\"\\s*:\\s*\"cockroach\"").containsMatchIn(saved), "database_type must survive a rewrite")
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testDatabaseTypeOnlyInDatabaseBlockIsHonored() {
+        val tempDir = Files.createTempDirectory("app_config_single_db_type_test")
+        try {
+            val configFile = tempDir.resolve("app-config.json")
+            Files.writeString(configFile, """
+                {
+                    "database": { "type": "cockroach" }
+                }
+            """.trimIndent())
+
+            val loaded = AppConfigLoader.load(configFile, forceReload = true)
+            assertEquals("cockroach", loaded.database.type)
+            assertEquals("cockroach", loaded.effectiveDatabaseConfig().type)
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
 }

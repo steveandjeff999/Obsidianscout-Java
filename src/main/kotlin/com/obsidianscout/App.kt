@@ -62,7 +62,9 @@ import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import java.io.File
 import java.security.KeyStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -824,7 +826,7 @@ fun Application.module(appConfig: AppConfig) {
         var initialized = false
         var attempts = 0
         var dbConfig: com.obsidianscout.config.DatabaseConfig? = null
-        while (!initialized) {
+        while (isActive && !initialized) {
             try {
                 attempts++
                 if (attempts > 1) {
@@ -832,7 +834,9 @@ fun Application.module(appConfig: AppConfig) {
                     delay(10000)
                 }
 
-                val isAutonomousCockroach = appConfig.database_type.lowercase() == "cockroach" && appConfig.google_sheet_url.isNotBlank()
+                val effectiveDb = appConfig.effectiveDatabaseConfig()
+                val isCockroachType = effectiveDb.type.equals("cockroach", ignoreCase = true)
+                val isAutonomousCockroach = isCockroachType && appConfig.google_sheet_url.isNotBlank()
                 if (isAutonomousCockroach) {
                     val orchestrator = cockroachOrchestrator ?: run {
                         val newOrch = CockroachOrchestrator(appConfig)
@@ -842,15 +846,35 @@ fun Application.module(appConfig: AppConfig) {
                     if (dbConfig == null || !orchestrator.isProcessAlive()) {
                         dbConfig = orchestrator.orchestrate()
                     }
+                } else if (isCockroachType) {
+                    val runningManaged = dbConfig != null && cockroachOrchestrator?.isProcessAlive() == true
+                    if (!runningManaged) {
+                        val targetHost = effectiveDb.cockroach.host.trim().ifBlank { "localhost" }
+                        val targetPort = effectiveDb.cockroach.port.coerceIn(1, 65534)
+                        val plan = CockroachOrchestrator.planLocalStart(
+                            db = effectiveDb,
+                            attempt = attempts,
+                            reachable = CockroachOrchestrator.isTcpReachable(targetHost, targetPort),
+                            configPath = File("config/app-config.json").absolutePath
+                        )
+                        plan.message?.let { consoleLog.warn(it) }
+                        dbConfig = if (plan.startLocal) {
+                            consoleLog.info("[Cockroach] Nothing is listening at $targetHost:$targetPort and auto_start is on: starting a local single-node CockroachDB...")
+                            val orchestrator = cockroachOrchestrator ?: CockroachOrchestrator(appConfig).also { cockroachOrchestrator = it }
+                            orchestrator.orchestrateLocalSingleNode(targetPort, effectiveDb.cockroach.database)
+                        } else {
+                            effectiveDb
+                        }
+                    }
                 } else {
-                    dbConfig = appConfig.effectiveDatabaseConfig()
+                    dbConfig = effectiveDb
                 }
 
-                val isCockroach = (appConfig.database_type.equals("cockroach", ignoreCase = true) ||
-                    dbConfig!!.type.equals("cockroach", ignoreCase = true))
+                val resolvedDbConfig = dbConfig!!
+                val isCockroach = resolvedDbConfig.type.equals("cockroach", ignoreCase = true)
                 DatabaseFactory.orchestrator = cockroachOrchestrator
                 DatabaseFactory.init(
-                    config = dbConfig!!,
+                    config = resolvedDbConfig,
                     runMigration = true,
                     isCockroach = isCockroach
                 )
@@ -907,9 +931,13 @@ fun Application.module(appConfig: AppConfig) {
                 // Mark update boot successful once startup completes
                 com.obsidianscout.utils.UpdateRecoveryManager.markBootSuccessful()
 
-                // Start replication monitoring only after initial setup is fully complete and successful
-                cockroachOrchestrator?.startReplicationMonitor()
+                // Start replication monitoring only for multi-node autonomous clusters
+                if (isAutonomousCockroach) {
+                    cockroachOrchestrator?.startReplicationMonitor()
+                }
                 initialized = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 environment.log.error("Database orchestration failed (attempt #$attempts)", e)
                 try {

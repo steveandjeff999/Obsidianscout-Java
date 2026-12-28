@@ -450,6 +450,10 @@ object DatabaseFactory {
                             }
                         }
 
+                        // Exposed remembers which tables existed before the raw statements above ran. Without this, a later
+                        // SchemaUtils.create thinks they are still missing and fails adding their indexes a second time.
+                        transaction(primaryDb) { primaryDb.dialectMetadata.resetCaches() }
+
                         // 2. Auto-upgrade existing tables: check for missing columns and add them
                         for (table in tables) {
                             val tableName = table.tableName.lowercase()

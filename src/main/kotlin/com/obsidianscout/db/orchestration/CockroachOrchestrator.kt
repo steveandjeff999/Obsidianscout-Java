@@ -26,6 +26,18 @@ data class PeerStatus(val dbReady: Boolean, val isDbActive: Boolean)
 
 class CockroachOrchestrator(private val appConfig: AppConfig) {
 
+    private data class SingleNode(val port: Int, val database: String)
+
+    /** Set once this instance has been started in single-node mode, so [restart] brings it back the same way. */
+    private var singleNode: SingleNode? = null
+
+    /** Generous because a first start on a Raspberry Pi can be slow. Tests shorten it. */
+    internal var singleNodeStartTimeoutSeconds = 120
+
+    /** Tests replace these so nothing is downloaded and no real database runs. */
+    internal var installer: (() -> Unit)? = null
+    internal var launcher: ((List<String>) -> Process)? = null
+
     private var process: Process? = null
     private val rootDir: File = resolveRootDir()
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
@@ -54,6 +66,8 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
         consoleLog.info("[Cockroach] Starting autonomous leaderless database lifecycle...")
 
         // Clean up any orphaned processes from previous runs
+        consoleLog.warn("[Cockroach] Cluster mode is on (CockroachDB with google_sheet_url set): stopping every cockroach process on this machine before starting this node. " +
+            "If you run CockroachDB here yourself, clear google_sheet_url in config/app-config.json to connect to it directly.")
         killExistingProcesses()
 
         // 1. Ensure binary is installed and executable
@@ -164,6 +178,96 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 ssl = !isInsecure
             )
         )
+    }
+
+    /**
+     * Installs (if missing) and starts a local single-node CockroachDB instance without requiring Tailscale or Google
+     * Sheets peer discovery. It has no password, so callers must check [singleNodeBlocker] first: loopback only.
+     * If it can't be brought up, its process is stopped before this throws, so a retry never leaves two running.
+     */
+    fun orchestrateLocalSingleNode(port: Int, databaseName: String): DatabaseConfig {
+        val listenHost = "127.0.0.1"
+        singleNode = SingleNode(port, databaseName)
+        if (isProcessAlive()) stop()
+        consoleLog.info("[Cockroach] Starting local single-node CockroachDB on $listenHost:$port...")
+
+        installer?.invoke() ?: ensureInstalled()
+
+        val logFile = File(rootDir, "cockroach.log")
+        val cmd = mutableListOf(
+            binaryFile.absolutePath,
+            "start-single-node",
+            "--listen-addr=$listenHost:$port",
+            "--http-addr=$listenHost:${port + 1}",
+            // Not "data": that belongs to cluster mode, and a store can't move between the two.
+            "--store=${File(rootDir, "single-node-data").absolutePath}",
+            "--insecure",
+            "--logtostderr=INFO",
+            "--max-offset=500ms"
+        )
+        val isLowMem = System.getenv("LOW_RAM") == "1" || System.getenv("LOW_MEM") == "1"
+        if (isLowMem) {
+            cmd.add("--cache=.15")
+            cmd.add("--max-sql-memory=.15")
+        }
+
+        try {
+            consoleLog.info("[Cockroach] Executing command: ${cmd.joinToString(" ")}")
+            val dbProcess = launcher?.invoke(cmd) ?: ProcessBuilder(cmd)
+                .directory(rootDir)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+                .redirectError(ProcessBuilder.Redirect.appendTo(logFile))
+                .start()
+
+            this.process = dbProcess
+            this.tailscaleIp = listenHost
+            this.port = port
+            this.isInsecure = true
+            isDbActive = true
+
+            consoleLog.info("[Cockroach] Waiting for local single-node CockroachDB to start listening...")
+            if (!waitForPort(listenHost, port, singleNodeStartTimeoutSeconds)) {
+                val logSnippet = if (logFile.exists()) readTailLines(logFile, 20).joinToString("\n") else "No logs found."
+                throw IllegalStateException("Local CockroachDB failed to bind to $listenHost:$port within ${singleNodeStartTimeoutSeconds}s. Last logs:\n$logSnippet")
+            }
+
+            consoleLog.info("[Cockroach] Waiting for local single-node SQL engine to be ready...")
+            if (!waitForSqlReady(listenHost, port, isInsecure = true, timeoutSeconds = 60)) {
+                val logSnippet = if (logFile.exists()) readTailLines(logFile, 50).joinToString("\n") else "No logs found."
+                throw IllegalStateException("Local CockroachDB started but did not accept SQL within 60s. Last logs:\n$logSnippet")
+            }
+
+            runSqlViaJdbc(listenHost, port, isInsecure = true) { conn ->
+                conn.createStatement().use { stmt ->
+                    stmt.execute("CREATE DATABASE IF NOT EXISTS \"$databaseName\"")
+                }
+            }
+        } catch (e: Throwable) {
+            stop()
+            throw e
+        }
+        consoleLog.info("[Cockroach] Local single-node CockroachDB is ready at $listenHost:$port (database: $databaseName).")
+
+        return DatabaseConfig(
+            type = "cockroach",
+            cockroach = com.obsidianscout.config.CockroachConfig(
+                host = listenHost,
+                port = port,
+                database = databaseName,
+                user = "root",
+                password = "",
+                ssl = false,
+                auto_start = true
+            )
+        )
+    }
+
+    /** Stops the database and starts it again the way it was started: single-node or cluster. */
+    fun restart(): DatabaseConfig {
+        stop()
+        Thread.sleep(2000)
+        val local = singleNode
+        return if (local != null) orchestrateLocalSingleNode(local.port, local.database) else orchestrate()
     }
 
     /**
@@ -1529,6 +1633,85 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 curr = curr.cause
             }
             return false
+        }
+
+        internal fun isTcpReachable(host: String, port: Int, timeoutMs: Int = 2000): Boolean =
+            try {
+                java.net.Socket().use { socket ->
+                    socket.connect(java.net.InetSocketAddress(host, port), timeoutMs)
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+
+        /** What to do about a CockroachDB that isn't managed as a cluster. [message] is for the operator, if there is something to say. */
+        internal data class LocalStartPlan(val startLocal: Boolean, val message: String? = null)
+
+        /**
+         * Why this app must not start its own database for [db], or null if it may. The one it starts has no password,
+         * so it is loopback only, and configured credentials are refused rather than ignored.
+         */
+        internal fun singleNodeBlocker(db: DatabaseConfig): String? {
+            val ck = db.cockroach
+            val host = ck.host.trim().lowercase()
+            return when {
+                db.url.isNotBlank() || ck.url.isNotBlank() -> "a connection url is set"
+                host.isNotEmpty() && host != "localhost" && host != "127.0.0.1" -> "host is \"${ck.host}\" (it must be \"localhost\")"
+                ck.user.isNotBlank() && ck.user.trim() != "root" -> "user is \"${ck.user}\" (it must be \"root\")"
+                ck.password.isNotBlank() -> "a password is set (the local database has none; leave it empty)"
+                ck.ssl -> "ssl is true (it must be false)"
+                !ck.database.matches(Regex("[a-z0-9_]+")) -> "database is \"${ck.database}\" (use only lowercase letters, digits and underscores)"
+                else -> null
+            }
+        }
+
+        /** Starts a local database only when `auto_start` asks for it; otherwise the app keeps trying the configured one. */
+        internal fun planLocalStart(db: DatabaseConfig, attempt: Int, reachable: Boolean, configPath: String): LocalStartPlan {
+            val ck = db.cockroach
+            if (reachable) return LocalStartPlan(false)
+            val blocker = singleNodeBlocker(db)
+            if (ck.auto_start) {
+                if (blocker == null) return LocalStartPlan(true)
+                val message = "[Cockroach] database.cockroach.auto_start is on, but ObsidianScout won't start a local CockroachDB because $blocker. " +
+                    "Fix that in $configPath, or set auto_start to false. Trying the configured database instead."
+                return LocalStartPlan(false, message.takeIf { attempt % 10 == 1 })
+            }
+            val hasUrl = db.url.isNotBlank() || ck.url.isNotBlank()
+            // The third attempt, then every tenth after it: a database that is only slow to boot shouldn't trigger this.
+            if (attempt < 3 || attempt % 10 != 3 || hasUrl || !isLocalHost(ck.host)) return LocalStartPlan(false)
+            return LocalStartPlan(false, buildString {
+                appendLine("[Cockroach] Still can't reach CockroachDB at ${ck.host.ifBlank { "localhost" }}:${ck.port} (attempt #$attempt).")
+                appendLine("  If you already have a CockroachDB, make sure it is running. This server will keep retrying.")
+                appendLine("  To have ObsidianScout install and run one for you:")
+                appendLine("    1. Open $configPath")
+                appendLine("    2. In the \"cockroach\" section inside \"database\", set (or add):  \"auto_start\": true")
+                if (blocker != null) appendLine("       Also change this, or it won't start: $blocker")
+                appendLine("    3. Save the file and restart the server")
+                append("  This creates a new, empty database, so leave it off if your data is in an existing CockroachDB.")
+            })
+        }
+
+        internal fun isLocalHost(host: String): Boolean {
+            val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+            if (h.isBlank() || h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "0.0.0.0") {
+                return true
+            }
+            try {
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                if (interfaces != null) {
+                    while (interfaces.hasMoreElements()) {
+                        val addresses = interfaces.nextElement().inetAddresses
+                        while (addresses.hasMoreElements()) {
+                            val addr = addresses.nextElement().hostAddress.lowercase().substringBefore('%')
+                            if (addr == h) return true
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // ignore
+            }
+            return runCatching { java.net.InetAddress.getByName(h).isLoopbackAddress }.getOrDefault(false)
         }
 
         internal fun resolveAutonomousAuth(appConfig: AppConfig): Triple<String, String, Boolean> {

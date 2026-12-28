@@ -756,6 +756,8 @@ graalvmNative {
                 }
             )
             buildArgs.addAll(
+                // Target baseline CPU features (ARMv8.0-A / x86-64) so binaries run on Raspberry Pi 4B (Cortex-A72, no LSE) and older CPUs.
+                "-march=compatibility",
                 "-H:+UnlockExperimentalVMOptions",
                 "-H:+ReportExceptionStackTraces",
                 "-H:EnableURLProtocols=http,https",
@@ -967,15 +969,12 @@ val nativeBundleTasks = nativeArchs.map { arch ->
             runSh.writeText(
                 "#!/bin/sh\n" +
                 "chmod +x ./*native* ./*.sh 2>/dev/null || true\n" +
-                "BINARY_NAME=\"obsidianscout-server-native-$arch\"\n" +
-                "if [ -f \"./\$BINARY_NAME\" ]; then\n" +
-                "    chmod +x \"./\$BINARY_NAME\" 2>/dev/null || true\n" +
-                "    EXEC_CMD=\"./\$BINARY_NAME\"\n" +
-                "elif [ -f \"./obsidianscout-server-native\" ]; then\n" +
-                "    chmod +x \"./obsidianscout-server-native\" 2>/dev/null || true\n" +
-                "    EXEC_CMD=\"./obsidianscout-server-native\"\n" +
-                "else\n" +
-                "    echo \"[ObsidianScout Native] Native binary not found, checking GraalVM JDK for high-performance JVM execution...\"\n" +
+                "USE_NATIVE=0\n" +
+                "NATIVE_BIN=\"\"\n" +
+                "NATIVE_FAST_FAILS=0\n" +
+                "JAVA_EXEC=\"\"\n" +
+                "JAVA_OPTS=\"\"\n" +
+                "setup_jvm() {\n" +
                 "    GRAAL_JAVA=\"\$HOME/.graalvm/graalvm-jdk-25/bin/java\"\n" +
                 "    if [ ! -x \"\$GRAAL_JAVA\" ] && [ -n \"\$GRAALVM_HOME\" ] && [ -x \"\$GRAALVM_HOME/bin/java\" ]; then\n" +
                 "        GRAAL_JAVA=\"\$GRAALVM_HOME/bin/java\"\n" +
@@ -991,16 +990,65 @@ val nativeBundleTasks = nativeArchs.map { arch ->
                 "    fi\n" +
                 "    if [ -x \"\$GRAAL_JAVA\" ]; then\n" +
                 "        echo \"[ObsidianScout] Using GraalVM High-Performance JVM: \$GRAAL_JAVA\"\n" +
-                "        EXEC_CMD=\"\\\"\$GRAAL_JAVA\\\" -Djava.awt.headless=true --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=jdk.unsupported/sun.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -Xms256m -Xmx1024m -jar obsidianscout-server.jar\"\n" +
+                "        JAVA_EXEC=\"\$GRAAL_JAVA\"\n" +
                 "    else\n" +
-                "        EXEC_CMD=\"java -Djava.awt.headless=true --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=jdk.unsupported/sun.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -Xms256m -Xmx1024m -jar obsidianscout-server.jar\"\n" +
+                "        echo \"[ObsidianScout] Falling back to system default Java...\"\n" +
+                "        JAVA_EXEC=\"java\"\n" +
                 "    fi\n" +
+                "    JAVA_OPTS=\"-Djava.awt.headless=true --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=jdk.unsupported/sun.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -Xms256m -Xmx1024m\"\n" +
+                "}\n" +
+                "BINARY_NAME=\"obsidianscout-server-native-$arch\"\n" +
+                "if [ -f \"./\$BINARY_NAME\" ]; then\n" +
+                "    chmod +x \"./\$BINARY_NAME\" 2>/dev/null || true\n" +
+                "    NATIVE_BIN=\"./\$BINARY_NAME\"\n" +
+                "    USE_NATIVE=1\n" +
+                "elif [ -f \"./obsidianscout-server-native\" ]; then\n" +
+                "    chmod +x \"./obsidianscout-server-native\" 2>/dev/null || true\n" +
+                "    NATIVE_BIN=\"./obsidianscout-server-native\"\n" +
+                "    USE_NATIVE=1\n" +
+                "else\n" +
+                "    echo \"[ObsidianScout Native] Native binary not found, checking GraalVM JDK for high-performance JVM execution...\"\n" +
+                "    setup_jvm\n" +
                 "fi\n" +
                 "while true; do\n" +
-                "    echo \"[ObsidianScout Native] Starting server ($arch native binary)...\"\n" +
-                "    \$EXEC_CMD\n" +
-                "    EXIT_CODE=\$?\n" +
-                "    mkdir -p logs 2>/dev/null && echo \"\$EXIT_CODE\" > logs/last-exit-code.txt\n" +
+                "    if [ \"\$USE_NATIVE\" = \"1\" ]; then\n" +
+                "        echo \"[ObsidianScout Native] Starting server ($arch native binary)...\"\n" +
+                "        START_TS=\$(date +%s 2>/dev/null || echo 0)\n" +
+                "        \"\$NATIVE_BIN\"\n" +
+                "        EXIT_CODE=\$?\n" +
+                "        END_TS=\$(date +%s 2>/dev/null || echo 0)\n" +
+                "        ELAPSED=\$((END_TS - START_TS))\n" +
+                "        mkdir -p logs 2>/dev/null && echo \"\$EXIT_CODE\" > logs/last-exit-code.txt\n" +
+                "        if [ ! -f .update_pending ] && [ ! -f .update_result ] && [ -f obsidianscout-server.jar ]; then\n" +
+                "            case \"\$EXIT_CODE\" in\n" +
+                "                126|127|132)\n" +
+                "                    echo \"[ObsidianScout Native] Native binary cannot run on this machine (code \$EXIT_CODE). Falling back to JVM (obsidianscout-server.jar)...\"\n" +
+                "                    USE_NATIVE=0\n" +
+                "                    setup_jvm\n" +
+                "                    sleep 1\n" +
+                "                    continue\n" +
+                "                    ;;\n" +
+                "            esac\n" +
+                "            if [ \"\$EXIT_CODE\" -ne 0 ] && [ \"\$ELAPSED\" -lt 5 ]; then\n" +
+                "                NATIVE_FAST_FAILS=\$((NATIVE_FAST_FAILS + 1))\n" +
+                "                if [ \"\$NATIVE_FAST_FAILS\" -ge 2 ]; then\n" +
+                "                    echo \"[ObsidianScout Native] Native binary exited immediately (code \$EXIT_CODE) twice in a row. Falling back to JVM (obsidianscout-server.jar)...\"\n" +
+                "                    USE_NATIVE=0\n" +
+                "                    setup_jvm\n" +
+                "                    sleep 1\n" +
+                "                    continue\n" +
+                "                fi\n" +
+                "            else\n" +
+                "                NATIVE_FAST_FAILS=0\n" +
+                "            fi\n" +
+                "        fi\n" +
+                "    else\n" +
+                "        [ -n \"\$JAVA_EXEC\" ] || setup_jvm\n" +
+                "        echo \"[ObsidianScout] Starting server (JVM: \$JAVA_EXEC)...\"\n" +
+                "        \"\$JAVA_EXEC\" \$JAVA_OPTS -jar obsidianscout-server.jar\n" +
+                "        EXIT_CODE=\$?\n" +
+                "        mkdir -p logs 2>/dev/null && echo \"\$EXIT_CODE\" > logs/last-exit-code.txt\n" +
+                "    fi\n" +
                 "    sleep 3\n" +
                 "    if [ -f .update_pending ]; then\n" +
                 "        echo \"[Updater] Faulty installation detected! Exited code \$EXIT_CODE while update was pending.\"\n" +

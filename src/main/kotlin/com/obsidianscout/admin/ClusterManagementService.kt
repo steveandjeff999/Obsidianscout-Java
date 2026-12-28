@@ -722,11 +722,9 @@ object ClusterManagementService {
                     val orchestrator = DatabaseFactory.orchestrator
                     if (orchestrator != null) {
                         ServerLogService.appendLog("INFO", "ClusterManagementService", "Restarting CockroachDB process on $localIp...")
-                        orchestrator.stop()
-                        delay(2000)
-                        val dbConfig = orchestrator.orchestrate()
+                        val dbConfig = orchestrator.restart()
                         DatabaseFactory.init(dbConfig, runMigration = false, isCockroach = true)
-                        ServerLogService.appendLog("INFO", "ClusterManagementService", "Local node CockroachDB process successfully rebooted and re-joined cluster.")
+                        ServerLogService.appendLog("INFO", "ClusterManagementService", "Local node CockroachDB process successfully rebooted.")
                     } else {
                         ServerLogService.appendLog("INFO", "ClusterManagementService", "Scheduling process restart...")
                         delay(1000)

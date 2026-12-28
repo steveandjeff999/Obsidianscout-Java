@@ -40,6 +40,7 @@
             "user": "root",
             "password": "",
             "ssl": false,
+            "auto_start": false,
             "url": ""
         },
         "url": ""
@@ -54,7 +55,6 @@
         "privateKey": "",
         "subject": "mailto:admin@obsidianscout.com"
     },
-    "database_type": "sqlite",
     "db_username": "",
     "db_password": "",
     "google_sheet_url": "",

@@ -152,4 +152,28 @@ class ConfigEdgeCasesTest {
         val (jdbc, _, _) = DatabaseFactory.buildPostgresOrCockroachUrlWithCreds(returnedDb, isCockroachEngine = true)
         assertTrue(jdbc.startsWith("jdbc:postgresql://100.64.0.1:26257/obsidianscoutjava?sslmode=disable"))
     }
+
+    @Test
+    fun `isLocalHost recognizes loopback addresses and rejects remote hosts`() {
+        val isLocal = com.obsidianscout.db.orchestration.CockroachOrchestrator::isLocalHost
+        assertTrue(isLocal("localhost"))
+        assertTrue(isLocal("127.0.0.1"))
+        assertTrue(isLocal("::1"))
+        assertTrue(isLocal("0.0.0.0"))
+        assertTrue(isLocal(""))
+        assertFalse(isLocal("192.0.2.123"))
+        assertFalse(isLocal("remote.invalid"))
+    }
+
+    @Test
+    fun `isTcpReachable detects open and closed local sockets`() {
+        val socket = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val port = socket.localPort
+        try {
+            assertTrue(com.obsidianscout.db.orchestration.CockroachOrchestrator.isTcpReachable("127.0.0.1", port))
+        } finally {
+            socket.close()
+        }
+        assertFalse(com.obsidianscout.db.orchestration.CockroachOrchestrator.isTcpReachable("127.0.0.1", port))
+    }
 }
