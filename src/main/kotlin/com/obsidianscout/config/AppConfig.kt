@@ -21,7 +21,7 @@ data class AppConfig(
     val seed: SeedConfig = SeedConfig(),
     val vapid: VapidConfig = VapidConfig(),
     val site_url: String = DEFAULT_SITE_URL,
-    val current_version: String = "0.7.9.3", // The version this server is running — update this on each release
+    val current_version: String = "0.7.9.4", // The version this server is running — update this on each release
     val gist_update: GistUpdateConfig = GistUpdateConfig(),
     val quorum_fallback: QuorumFallbackConfig = QuorumFallbackConfig(),
     val auto_backup: AutoBackupConfig = AutoBackupConfig(),
