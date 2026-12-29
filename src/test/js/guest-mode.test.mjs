@@ -162,8 +162,12 @@ test("entries stay on the device, in the link's own queue, when the link has end
 });
 
 test("waiting entries upload once the link works again, and only those", async () => {
+    reset(() => [403, { error: "No", errorCode: "GUEST_LINK_FULL" }]);
+    await assert.rejects(request("/api/scouting", { method: "POST", json: { data: {} } }));
+    assert.equal(guest.getGuestStatus(), "full");
     reset(() => [200, { status: "saved" }]);
     await sync.syncOfflineEntries();
+    assert.equal(guest.getGuestStatus(), "ok", "a saved entry shows the link isn't full any more");
     const uploads = requests.filter((r) => r.method === "POST");
     assert.equal(uploads.length, 3);
     uploads.forEach((r) => { assert.equal(r.url, "/api/guest/scouting"); assert.doesNotMatch(r.body, /member/); });

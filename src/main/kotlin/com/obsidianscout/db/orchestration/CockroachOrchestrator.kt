@@ -38,7 +38,12 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
     internal var installer: (() -> Unit)? = null
     internal var launcher: ((List<String>) -> Process)? = null
 
+    @Volatile
     private var process: Process? = null
+    @Volatile
+    private var singleNodeMonitorJob: Job? = null
+    /** Held while the monitor's restart is allowed and launched, so [stop] sees either no new process or all of it. */
+    private val launchLock = Any()
     private val rootDir: File = resolveRootDir()
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
     private val isArm = System.getProperty("os.arch").lowercase().let { it.contains("arm") || it.contains("aarch64") }
@@ -181,10 +186,14 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
      * Sheets peer discovery. It has no password, so callers must check [singleNodeBlocker] first: loopback only.
      * If it can't be brought up, its process is stopped before this throws, so a retry never leaves two running.
      */
-    fun orchestrateLocalSingleNode(port: Int, databaseName: String): DatabaseConfig {
+    fun orchestrateLocalSingleNode(port: Int, databaseName: String): DatabaseConfig =
+        startLocalSingleNode(port, databaseName) { true }
+
+    /** [isWanted] is asked right before the process is launched; when it says no, this throws without starting one. */
+    private fun startLocalSingleNode(port: Int, databaseName: String, isWanted: () -> Boolean): DatabaseConfig {
         val listenHost = "127.0.0.1"
         singleNode = SingleNode(port, databaseName)
-        if (isProcessAlive()) stop()
+        if (isProcessAlive()) stopProcess(process)
         consoleLog.info("[Cockroach] Starting local single-node CockroachDB on $listenHost:$port...")
 
         installer?.invoke() ?: ensureInstalled()
@@ -207,15 +216,19 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
             cmd.add("--max-sql-memory=.15")
         }
 
+        var started: Process? = null
         try {
             consoleLog.info("[Cockroach] Executing command: ${cmd.joinToString(" ")}")
-            val dbProcess = launcher?.invoke(cmd) ?: ProcessBuilder(cmd)
-                .directory(rootDir)
-                .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
-                .redirectError(ProcessBuilder.Redirect.appendTo(logFile))
-                .start()
-
-            this.process = dbProcess
+            synchronized(launchLock) {
+                if (!isWanted()) throw CancellationException("The database was stopped before it could be started again")
+                val dbProcess = launcher?.invoke(cmd) ?: ProcessBuilder(cmd)
+                    .directory(rootDir)
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+                    .redirectError(ProcessBuilder.Redirect.appendTo(logFile))
+                    .start()
+                started = dbProcess
+                this.process = dbProcess
+            }
             this.tailscaleIp = listenHost
             this.port = port
             this.isInsecure = true
@@ -239,7 +252,7 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 }
             }
         } catch (e: Throwable) {
-            stop()
+            stopProcess(started)
             throw e
         }
         consoleLog.info("[Cockroach] Local single-node CockroachDB is ready at $listenHost:$port (database: $databaseName).")
@@ -260,10 +273,49 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
 
     /** Stops the database and starts it again the way it was started: single-node or cluster. */
     fun restart(): DatabaseConfig {
+        val wasMonitored = singleNodeMonitorJob?.isActive == true
         stop()
         Thread.sleep(2000)
-        val local = singleNode
-        return if (local != null) orchestrateLocalSingleNode(local.port, local.database) else orchestrate()
+        val local = singleNode ?: return orchestrate()
+        try {
+            return orchestrateLocalSingleNode(local.port, local.database)
+        } finally {
+            // Also after a failed start: the monitor keeps trying.
+            if (wasMonitored) startSingleNodeMonitor()
+        }
+    }
+
+    /**
+     * Starts the local single-node database again whenever its process ends without [stop]. The connection pool finds it
+     * at the same address by itself. Does nothing unless this instance started one.
+     */
+    fun startSingleNodeMonitor(intervalMs: Long = 5000) {
+        val local = singleNode ?: return
+        singleNodeMonitorJob?.cancel()
+        singleNodeMonitorJob = CoroutineScope(Dispatchers.IO).launch {
+            var failures = 0
+            while (isActive) {
+                // A database that can't start is tried less and less often, up to once a minute.
+                delay((intervalMs * (failures + 1)).coerceAtMost(maxOf(60_000L, intervalMs)))
+                if (isProcessAlive()) {
+                    failures = 0
+                    continue
+                }
+                // Someone else's database has taken the address, and the app is connected to that one now.
+                if (isTcpReachable("127.0.0.1", local.port)) continue
+                isDbActive = false
+                consoleLog.warn("[ProcessMonitor] The local single-node CockroachDB has stopped. Starting it again...")
+                try {
+                    startLocalSingleNode(local.port, local.database) { isActive }
+                    failures = 0
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures++
+                    if (isActive) consoleLog.error("[ProcessMonitor] Failed to restart the local CockroachDB: ${e.message}")
+                }
+            }
+        }
     }
 
     /**
@@ -271,7 +323,12 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
      */
     fun stop() {
         replicationJob?.cancel()
-        process?.let {
+        singleNodeMonitorJob?.cancel()
+        stopProcess(synchronized(launchLock) { process })
+    }
+
+    private fun stopProcess(target: Process?) {
+        target?.let {
             if (it.isAlive) {
                 consoleLog.info("[Cockroach] Stopping local database process...")
                 it.destroy()
@@ -282,7 +339,8 @@ class CockroachOrchestrator(private val appConfig: AppConfig) {
                 consoleLog.info("[Cockroach] Database process stopped.")
             }
         }
-        isDbActive = false
+        // A newer process may have replaced this one already.
+        if (target === process) isDbActive = false
     }
 
     fun isProcessAlive(): Boolean {

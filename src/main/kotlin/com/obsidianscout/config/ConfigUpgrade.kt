@@ -37,8 +37,12 @@ object ConfigUpgrade {
         val oldType = root.str("database_type").trim().lowercase()
         val type = if (declaredType.equals("sqlite", true) && oldType in setOf("postgres", "postgresql", "cockroach")) oldType else declaredType
 
+        // Releases before 0.7.9.1 always wrote database_type and only ran a cluster when it said "cockroach". Any other
+        // value next to type "cockroach" is a direct connection, and a sheet address left in the file was ignored.
+        val isDirect = declaredType.equals("cockroach", true) && oldType.isNotEmpty() && oldType != "cockroach"
+
         // An updater may have added the new, empty cluster section before this runs, so only a filled-in one counts.
-        val oldSheet = root.str("google_sheet_url").trim()
+        val oldSheet = if (isDirect) "" else root.str("google_sheet_url").trim()
         if (oldSheet.isNotEmpty() && JsonObject(cluster).str("google_sheet_url").isBlank()) {
             cluster["google_sheet_url"] = JsonPrimitive(oldSheet)
             cluster["google_sheet_password"] = JsonPrimitive(root.str("google_sheet_password"))

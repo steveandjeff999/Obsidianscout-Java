@@ -416,6 +416,15 @@ class GuestLinksTest {
         refused(good)
         val id = GuestLinkService.list(admin).links.first().id
         assertFailsWith<ApiException> { GuestLinkService.revoke(admin.copy(teamNumber = 1), id) }
+
+        // Extending an expired link counts as one more; extending a working one doesn't.
+        val longer = UpdateGuestLinkRequest(expiresInDays = 5)
+        runBlocking { GuestLinkService.update(admin, id, longer) }
+        transaction { GuestLinks.update({ GuestLinks.id eq UUID.fromString(id) }) { it[expiresAt] = Instant.now().minusSeconds(60) } }
+        val replacement = runBlocking { GuestLinkService.create(admin, good) }
+        assertFailsWith<ApiException> { runBlocking { GuestLinkService.update(admin, id, longer) } }
+        GuestLinkService.revoke(admin, replacement.id)
+        runBlocking { GuestLinkService.update(admin, id, longer) }
     }
 
     @Test

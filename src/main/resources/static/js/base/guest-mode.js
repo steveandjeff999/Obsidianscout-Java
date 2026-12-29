@@ -283,7 +283,8 @@ async function callWithSession(ctx, path, init, signal) {
     let result = await call(ctx, path, init, signal);
     if (result.response.status === 401 && await reopen(ctx)) result = await call(ctx, path, init, signal);
     if (!result.response.ok) throw failure(result);
-    if (status === "pin" || status === "gone") setStatus("ok");
+    // Only a saved entry shows that a full link takes entries again.
+    if (status === "pin" || status === "gone" || (status === "full" && init && init.method === "POST")) setStatus("ok");
     return result.data;
 }
 

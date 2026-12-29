@@ -24,6 +24,7 @@ let initialized = false;
 let cacheEventKey = "";
 let cacheFetchedAt = 0;
 let fetchPromise = null;
+let fetchingKey = "";
 let teamsByNum = new Map();
 let pitByNum = new Map();
 let scoutEntriesByNum = new Map();
@@ -87,14 +88,19 @@ function readEventKeySync() {
     return "";
 }
 
-async function ensureEventCaches(preferredEventKey) {
+/** Loads what the cards show about [preferredEventKey], or the current event. Exported for tests. */
+export async function ensureEventCaches(preferredEventKey) {
     const ek = preferredEventKey || readEventKeySync();
+    while (fetchPromise) {
+        if (fetchingKey === ek) return fetchPromise;
+        // Another event is loading; its answer is no use here.
+        await fetchPromise;
+    }
     const now = Date.now();
     if (cacheEventKey === ek && now - cacheFetchedAt < DATA_TTL_MS && teamsByNum.size > 0) {
         return;
     }
-    if (fetchPromise) return fetchPromise;
-
+    fetchingKey = ek;
     fetchPromise = (async () => {
         try {
             let resolved = ek;
@@ -102,13 +108,11 @@ async function ensureEventCaches(preferredEventKey) {
                 const sRes = await request("/api/settings").catch(() => null);
                 resolved = resolveEventKey(sRes && (sRes.settings || sRes));
             }
-            cacheEventKey = resolved || "";
-            cacheFetchedAt = Date.now();
-
             const requests = [
                 resolved ? request(`/api/teams?eventKey=${encodeURIComponent(resolved)}`).catch(() => []) : Promise.resolve([]),
                 request(`/api/pit-scouting?includePrescout=true`).catch(() => []),
-                request(`/api/scouting?includePrescout=true`).catch(() => []),
+                // Only this event's matches: "matches scouted" and the averages are about the event on screen.
+                request(resolved ? `/api/scouting?eventKey=${encodeURIComponent(resolved)}` : `/api/scouting`).catch(() => []),
                 request(`/api/config`).catch(() => null),
                 request(`/api/settings`).catch(() => null)
             ];
@@ -146,6 +150,8 @@ async function ensureEventCaches(preferredEventKey) {
                 nextEntries.get(num).push(s);
             });
             scoutEntriesByNum = nextEntries;
+            cacheEventKey = resolved || "";
+            cacheFetchedAt = Date.now();
         } catch (_) {
             // Silent fallback when offline
         } finally {
@@ -154,6 +160,11 @@ async function ensureEventCaches(preferredEventKey) {
     })();
 
     return fetchPromise;
+}
+
+/** The loaded entries of a team at the cached event. Exported for tests. */
+export function cachedScoutEntries(teamNumber) {
+    return scoutEntriesByNum.get(String(teamNumber)) || [];
 }
 
 function findPitPhoto(pitEntry) {
@@ -321,16 +332,17 @@ async function showPreview(info) {
     activeTeamNum = info.teamNumber;
 
     // Immediate skeleton/basic card while cache loads
-    const initialTeam = teamsByNum.get(info.teamNumber);
-    renderCardContent(info, initialTeam, pitByNum.get(info.teamNumber), scoutEntriesByNum.get(info.teamNumber) || [], teamsByNum.size === 0);
+    const isCached = teamsByNum.size > 0 && cacheEventKey === (info.eventKey || readEventKeySync());
+    if (isCached) renderCardContent(info, teamsByNum.get(info.teamNumber), pitByNum.get(info.teamNumber), cachedScoutEntries(info.teamNumber), false);
+    else renderCardContent(info, null, null, [], true);
     card.classList.add("is-visible");
     card.setAttribute("aria-hidden", "false");
     positionCard(info.element);
 
     await ensureEventCaches(info.eventKey);
-    if (activeTeamNum !== info.teamNumber || !card.classList.contains("is-visible")) return;
+    if (activeTarget !== info.element || activeTeamNum !== info.teamNumber || !card.classList.contains("is-visible")) return;
 
-    renderCardContent(info, teamsByNum.get(info.teamNumber), pitByNum.get(info.teamNumber), scoutEntriesByNum.get(info.teamNumber) || [], false);
+    renderCardContent(info, teamsByNum.get(info.teamNumber), pitByNum.get(info.teamNumber), cachedScoutEntries(info.teamNumber), false);
     positionCard(info.element);
 }
 

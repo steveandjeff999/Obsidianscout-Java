@@ -49,6 +49,22 @@ class ChatFileCleanupTest {
     }
 
     @Test
+    fun messagesSentDuringACleanupAreKept() {
+        val group = File(groups, "pit_group_chat_history.json")
+        val senders = (1..4).map { n ->
+            kotlin.concurrent.thread {
+                repeat(40) { i ->
+                    appendMessage(group, message("s$n-$i", "$n", "pit"))
+                    appendMessage(group, message("old$n-$i", "$n", "pit", at = "2020-01-01T00:00:00Z"))
+                }
+            }
+        }
+        while (senders.any { it.isAlive }) ChatFileCleanup.removeOlderThan(Instant.parse("2026-01-01T00:00:00Z"))
+        ChatFileCleanup.removeOlderThan(Instant.parse("2026-01-01T00:00:00Z"))
+        assertEquals(160, loadMessages(group).size)
+    }
+
+    @Test
     fun anotherServerFindsThemByAccountId() {
         val group = File(groups, "pit_group_chat_history.json").also { saveMessages(it, listOf(message("kid", "9", "pit"), message("ann", "1", "pit", by = listOf("kid")))) }
         val list = members("ann", "kid")

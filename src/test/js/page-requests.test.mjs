@@ -15,7 +15,9 @@ Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, config
 
 const asked = [];
 let answer = null; // stands in for the server when set
-globalThis.fetch = async (url) => {
+let lastInit = null;
+globalThis.fetch = async (url, init) => {
+    lastInit = init;
     const path = String(url).replace("http://localhost", "");
     asked.push(path);
     if (answer) return answer();
@@ -86,6 +88,26 @@ test("a refusal is reported, while an outage still shows the saved copy", async 
             answer = failing;
             assert.deepEqual(await request("/api/stats", { forceRefresh: true }), saved);
         }
+    } finally {
+        answer = null;
+    }
+});
+
+test("a delete sent as the page closes goes out at once and outlives the page", async () => {
+    const answers = [];
+    answer = () => new Promise((resolve) => answers.push(() => resolve(new Response("{}", { status: 200 }))));
+    try {
+        const waiting = Array.from({ length: 12 }, (_, i) => request(`/api/slow/${i}`, { noCache: true }));
+        await new Promise((r) => setTimeout(r, 5));
+        const last = request("/api/assignments/1", { method: "DELETE", keepalive: true });
+        await new Promise((r) => setTimeout(r, 5));
+        assert.equal(count("/api/assignments/1"), 1, "it doesn't wait for a free slot");
+        assert.equal(lastInit.keepalive, true);
+        answer = null;
+        answers.forEach((reply) => reply());
+        await Promise.all([...waiting, last]);
+        await request("/api/other", { method: "DELETE" });
+        assert.equal(lastInit.keepalive, undefined);
     } finally {
         answer = null;
     }

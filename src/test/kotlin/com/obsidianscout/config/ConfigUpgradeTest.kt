@@ -55,6 +55,18 @@ class ConfigUpgradeTest {
     }
 
     @Test
+    fun `a leftover sheet address doesn't turn a direct connection into a cluster`() {
+        // Before 0.7.9.1 only database_type "cockroach" ran a cluster, and it was always written.
+        val ck = cockroach("""
+            { "database_type": "sqlite", "google_sheet_url": "https://old.example", "google_sheet_password": "p",
+              "db_username": "other", "db_password": "else", "cockroach_port": 9999,
+              "database": { "type": "cockroach", "cockroach": { "host": "db.example", "user": "me", "password": "mine", "port": 26257 } } }
+        """)
+        assertEquals(listOf("db.example", "me", "mine", 26257), listOf(ck.host, ck.user, ck.password, ck.port))
+        assertEquals("", ck.cluster.google_sheet_url)
+    }
+
+    @Test
     fun `postgres values cockroach used to fall back to are copied over`() {
         val ck = cockroach("""
             { "cockroach_port": 26257, "database": { "type": "cockroach",

@@ -35,6 +35,7 @@ object TeamAvatarService {
     private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
     private const val EMPTY_RETRY_MS = 5L * 60L * 1000L
     private const val TBA_CONCURRENCY = 6
+    private const val MAX_AVATAR_PAGES = 20
     private const val MAX_CACHE_ENTRIES = 64
 
     private val EVENT_KEY_REGEX = Regex("^[a-z0-9_-]{2,32}$")
@@ -95,13 +96,20 @@ object TeamAvatarService {
 
         val avatars = mutableMapOf<String, String>()
 
-        // 1. FIRST FRC API: fetches every team avatar at the event in a single request.
+        var isComplete = true
+
+        // 1. FIRST FRC API: every team avatar at the event, in more than one page if the API says there are more.
         val hasFirst = settings.apiKeys.firstUsername.isNotBlank() && settings.apiKeys.firstKey.isNotBlank()
         if (hasFirst && EVENT_CODE_REGEX.matches(eventCode)) {
             try {
                 val encodedEventCode = URLEncoder.encode(eventCode, StandardCharsets.UTF_8)
-                val json = IntegrationService.fetchFirstJson(settings, year, "avatars?eventCode=$encodedEventCode")
-                if (json is JsonObject) {
+                var page = 1
+                var pageTotal = 1
+                while (page <= pageTotal) {
+                    val pageParam = if (page > 1) "&page=$page" else ""
+                    val json = IntegrationService.fetchFirstJson(settings, year, "avatars?eventCode=$encodedEventCode$pageParam") as? JsonObject ?: break
+                    pageTotal = (json["pageTotal"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtMost(MAX_AVATAR_PAGES)
+                    page++
                     val teamsArray = json["teams"] as? JsonArray
                     teamsArray?.forEach { elem ->
                         val obj = elem as? JsonObject ?: return@forEach
@@ -116,6 +124,8 @@ object TeamAvatarService {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Keep the pages that arrived, but ask again soon.
+                if (avatars.isNotEmpty()) isComplete = false
                 logger.debug("FIRST avatar fetch failed for $year/$eventCode: ${e.message}")
             }
         }
@@ -152,7 +162,7 @@ object TeamAvatarService {
         }
 
         val immutable = avatars.toMap()
-        val ttl = if (immutable.isNotEmpty()) CACHE_TTL_MS else EMPTY_RETRY_MS
+        val ttl = if (immutable.isNotEmpty() && isComplete) CACHE_TTL_MS else EMPTY_RETRY_MS
         putCached(cacheKey, CacheEntry(immutable, now + ttl), now)
         return immutable
     }

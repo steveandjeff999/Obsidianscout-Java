@@ -297,6 +297,15 @@ object GuestLinkService {
         return GuestLinkListDto(rows.map { dto(it) }, GuestPages.ALL, MAX_DAYS, DEFAULT_DAYS, MAX_ACTIVE)
     }
 
+    /** Call inside the transaction that makes one more link work. */
+    private fun requireRoomForLink(session: UserSession, now: Instant) {
+        val active = GuestLinks.selectAll().where {
+            (GuestLinks.teamNumber eq session.teamNumber) and (GuestLinks.program eq session.program) and
+                GuestLinks.revokedAt.isNull() and (GuestLinks.expiresAt greater now)
+        }.count()
+        if (active >= MAX_ACTIVE) throw bad("A team can have $MAX_ACTIVE working guest links. Turn one off first.")
+    }
+
     suspend fun create(session: UserSession, request: CreateGuestLinkRequest): GuestLinkDto {
         requireConfirmed(request.confirmedNoPersonalDetails)
         val role = checkedRole(request.role)
@@ -308,11 +317,7 @@ object GuestLinkService {
         val excludedJson = JsonSupport.json.encodeToString(checkedExcluded(request.excludedFields))
         val now = Instant.now()
         val id = writeTransactionWithRetry {
-            val active = GuestLinks.selectAll().where {
-                (GuestLinks.teamNumber eq session.teamNumber) and (GuestLinks.program eq session.program) and
-                    GuestLinks.revokedAt.isNull() and (GuestLinks.expiresAt greater now)
-            }.count()
-            if (active >= MAX_ACTIVE) throw bad("A team can have $MAX_ACTIVE working guest links. Turn one off first.")
+            requireRoomForLink(session, now)
             val account = GuestAccounts.create(session.teamNumber, session.program)
             GuestLinks.insertAndGetId {
                 it[token] = newToken()
@@ -347,6 +352,9 @@ object GuestLinkService {
         val pin = request.pin?.trim()
         val newHash = pin?.takeIf { it.isNotEmpty() }?.let { hashPin(it) }
         writeTransactionWithRetry {
+            // Extending an expired link makes it work again, so it counts like a new one.
+            val now = Instant.now()
+            if (newExpiry != null && row[GuestLinks.revokedAt] == null && !row[GuestLinks.expiresAt].isAfter(now)) requireRoomForLink(session, now)
             GuestLinks.update({ GuestLinks.id eq row[GuestLinks.id] }) {
                 newTitle?.let { v -> it[title] = v }
                 newForms?.let { v -> it[forms] = v.joinToString(",") }

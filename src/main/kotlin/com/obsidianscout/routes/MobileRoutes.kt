@@ -2858,15 +2858,14 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
                     val key = listOf(session.username, otherUser.username).sorted().joinToString("_")
                     val file = chatFile("instance/chat/users/${session.program}/$teamNumber/${key}_chat_history.json")
                     
-                    val list = loadMessages(file).toMutableList()
                     val fullMsg = msg.copy(recipient = otherUser.username, recipient_id = otherUser.id, conversation_id = otherUser.id)
-                    list.add(fullMsg)
-                    saveMessages(file, list)
+                    appendMessage(file, fullMsg)
 
                     val stateFile = chatFile("instance/chat/users/${session.program}/$teamNumber/chat_state_${otherUser.username}.json")
-                    val state = loadChatState(stateFile)
-                    val newState = state.copy(unreadCount = state.unreadCount + 1)
-                    saveChatState(stateFile, newState)
+                    synchronized(chatFileLock) {
+                        val state = loadChatState(stateFile)
+                        saveChatState(stateFile, state.copy(unreadCount = state.unreadCount + 1))
+                    }
 
                     call.respond(HttpStatusCode.Created, MobileChatSendResponse(message = fullMsg))
 
@@ -2882,10 +2881,8 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
                         chatFile("instance/chat/groups/${session.program}/$teamNumber/${groupName}_group_chat_history.json")
                     }
 
-                    val list = loadMessages(file).toMutableList()
                     val fullMsg = msg.copy(recipient = if (req.conversationType == "alliance") "alliance" else req.group)
-                    list.add(fullMsg)
-                    saveMessages(file, list)
+                    appendMessage(file, fullMsg)
 
                     call.respond(HttpStatusCode.Created, MobileChatSendResponse(message = fullMsg))
                 } else {
@@ -3043,14 +3040,10 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
                 val teamNumber = session.teamNumber
                 val program = session.program
                 val stateFile = chatFile("instance/chat/users/$program/$teamNumber/chat_state_${session.username}.json")
-                val state = loadChatState(stateFile)
-
-                val key = "${req.type}:${req.id}"
-                val lastReadMap = state.lastRead.toMutableMap()
-                lastReadMap[key] = req.lastReadMessageId
-
-                val newState = state.copy(lastRead = lastReadMap, unreadCount = 0)
-                saveChatState(stateFile, newState)
+                synchronized(chatFileLock) {
+                    val state = loadChatState(stateFile)
+                    saveChatState(stateFile, state.copy(lastRead = state.lastRead + ("${req.type}:${req.id}" to req.lastReadMessageId), unreadCount = 0))
+                }
 
                 call.respond(MobileChatReadResponse())
             }
@@ -3194,17 +3187,16 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
                     throw MobileApiException(HttpStatusCode.NotFound, "Group not found", "NOT_FOUND")
                 }
                 requireMobileGroupAccess(session, group)
-                val currentMembers = JsonSupport.json.decodeFromString<List<String>>(file.readText())
 
                 val teamUsers = transaction {
                     AuthService.listUsers(UserSession(userId = "", username = "system", teamNumber = session.teamNumber, role = UserRole.SUPERADMIN, program = session.program), teamFilter = session.teamNumber, programFilter = session.program)
                 }.map { it.username }.toSet()
 
                 val validAdd = req.members.filter { teamUsers.contains(it) }
-                val newMembersList = (currentMembers + validAdd).distinct()
-
-                file.parentFile.mkdirs()
-                file.writeText(JsonSupport.json.encodeToString(newMembersList))
+                val newMembersList = synchronized(chatFileLock) {
+                    val currentMembers = JsonSupport.json.decodeFromString<List<String>>(file.readText())
+                    (currentMembers + validAdd).distinct().also { file.writeText(JsonSupport.json.encodeToString(it)) }
+                }
 
                 call.respond(MobileGroupMembersResponse(members = newMembersList))
             }
@@ -3219,7 +3211,6 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
                 if (!file.exists()) {
                     throw MobileApiException(HttpStatusCode.NotFound, "Group not found", "NOT_FOUND")
                 }
-                val currentMembers = JsonSupport.json.decodeFromString<List<String>>(file.readText())
 
                 val listToRemove = if (req.members.isEmpty()) {
                     listOf(session.username)
@@ -3232,9 +3223,10 @@ fun Application.configureMobileRoutes(appConfig: AppConfig) {
                     requireMobileGroupAccess(session, group)
                 }
 
-                val newMembersList = currentMembers.filter { m -> !listToRemove.contains(m) }
-                file.parentFile.mkdirs()
-                file.writeText(JsonSupport.json.encodeToString(newMembersList))
+                val newMembersList = synchronized(chatFileLock) {
+                    val currentMembers = JsonSupport.json.decodeFromString<List<String>>(file.readText())
+                    currentMembers.filter { m -> !listToRemove.contains(m) }.also { file.writeText(JsonSupport.json.encodeToString(it)) }
+                }
 
                 call.respond(MobileGroupMembersResponse(members = newMembersList))
             }
@@ -3745,7 +3737,13 @@ fun parseEventLocation(eventKey: String): String {
 
 // Chat helper functions for files
 
-fun loadMessages(file: File): List<ChatMessage> {
+/**
+ * Held from reading a chat file to writing it back, so a message sent while another one is edited, or while old ones are
+ * cleaned up, isn't lost. Don't query the database or suspend while holding it.
+ */
+internal val chatFileLock = Any()
+
+fun loadMessages(file: File): List<ChatMessage> = synchronized(chatFileLock) {
     if (!file.exists()) return emptyList()
     return try {
         JsonSupport.json.decodeFromString<List<ChatMessage>>(file.readText())
@@ -3754,9 +3752,13 @@ fun loadMessages(file: File): List<ChatMessage> {
     }
 }
 
-fun saveMessages(file: File, messages: List<ChatMessage>) {
+fun saveMessages(file: File, messages: List<ChatMessage>) = synchronized(chatFileLock) {
     file.parentFile?.mkdirs()
     file.writeText(JsonSupport.json.encodeToString(messages))
+}
+
+internal fun appendMessage(file: File, message: ChatMessage) = synchronized(chatFileLock) {
+    saveMessages(file, loadMessages(file) + message)
 }
 
 fun loadChatState(file: File): ChatState {
@@ -3849,15 +3851,17 @@ fun editMessageInFiles(teamNumber: Int, messageId: String, newText: String, user
     val myDmFiles = dmHistoryFileNames(UserSession(userId = "", username = username, teamNumber = teamNumber, role = role, program = program))
     val userFiles = userDir.listFiles() ?: emptyArray()
     for (file in userFiles.filter { it.name in myDmFiles }) {
-        val messages = loadMessages(file)
-        val idx = messages.indexOfFirst { it.id == messageId }
-        if (idx != -1) {
-            val msg = messages[idx]
-            if (msg.sender == username) {
-                val updatedList = messages.toMutableList()
-                updatedList[idx] = msg.copy(text = newText, edited = true, edited_timestamp = Instant.now().toString())
-                saveMessages(file, updatedList)
-                return true
+        synchronized(chatFileLock) {
+            val messages = loadMessages(file)
+            val idx = messages.indexOfFirst { it.id == messageId }
+            if (idx != -1) {
+                val msg = messages[idx]
+                if (msg.sender == username) {
+                    val updatedList = messages.toMutableList()
+                    updatedList[idx] = msg.copy(text = newText, edited = true, edited_timestamp = Instant.now().toString())
+                    saveMessages(file, updatedList)
+                    return true
+                }
             }
         }
     }
@@ -3865,15 +3869,17 @@ fun editMessageInFiles(teamNumber: Int, messageId: String, newText: String, user
     val groupDir = chatFile("instance/chat/groups/$program/$teamNumber")
     val groupFiles = groupDir.listFiles() ?: emptyArray()
     for (file in groupFiles.filter { it.name.endsWith("_chat_history.json") && canAccessGroupHistoryFile(groupDir, it, username, role) }) {
-        val messages = loadMessages(file)
-        val idx = messages.indexOfFirst { it.id == messageId }
-        if (idx != -1) {
-            val msg = messages[idx]
-            if (msg.sender == username) {
-                val updatedList = messages.toMutableList()
-                updatedList[idx] = msg.copy(text = newText, edited = true, edited_timestamp = Instant.now().toString())
-                saveMessages(file, updatedList)
-                return true
+        synchronized(chatFileLock) {
+            val messages = loadMessages(file)
+            val idx = messages.indexOfFirst { it.id == messageId }
+            if (idx != -1) {
+                val msg = messages[idx]
+                if (msg.sender == username) {
+                    val updatedList = messages.toMutableList()
+                    updatedList[idx] = msg.copy(text = newText, edited = true, edited_timestamp = Instant.now().toString())
+                    saveMessages(file, updatedList)
+                    return true
+                }
             }
         }
     }
@@ -3885,15 +3891,17 @@ fun deleteMessageInFiles(teamNumber: Int, messageId: String, username: String, p
     val myDmFiles = dmHistoryFileNames(UserSession(userId = "", username = username, teamNumber = teamNumber, role = role, program = program))
     val userFiles = userDir.listFiles() ?: emptyArray()
     for (file in userFiles.filter { it.name in myDmFiles }) {
-        val messages = loadMessages(file)
-        val idx = messages.indexOfFirst { it.id == messageId }
-        if (idx != -1) {
-            val msg = messages[idx]
-            if (msg.sender == username) {
-                val updatedList = messages.toMutableList()
-                updatedList.removeAt(idx)
-                saveMessages(file, updatedList)
-                return true
+        synchronized(chatFileLock) {
+            val messages = loadMessages(file)
+            val idx = messages.indexOfFirst { it.id == messageId }
+            if (idx != -1) {
+                val msg = messages[idx]
+                if (msg.sender == username) {
+                    val updatedList = messages.toMutableList()
+                    updatedList.removeAt(idx)
+                    saveMessages(file, updatedList)
+                    return true
+                }
             }
         }
     }
@@ -3901,15 +3909,17 @@ fun deleteMessageInFiles(teamNumber: Int, messageId: String, username: String, p
     val groupDir = chatFile("instance/chat/groups/$program/$teamNumber")
     val groupFiles = groupDir.listFiles() ?: emptyArray()
     for (file in groupFiles.filter { it.name.endsWith("_chat_history.json") && canAccessGroupHistoryFile(groupDir, it, username, role) }) {
-        val messages = loadMessages(file)
-        val idx = messages.indexOfFirst { it.id == messageId }
-        if (idx != -1) {
-            val msg = messages[idx]
-            if (msg.sender == username) {
-                val updatedList = messages.toMutableList()
-                updatedList.removeAt(idx)
-                saveMessages(file, updatedList)
-                return true
+        synchronized(chatFileLock) {
+            val messages = loadMessages(file)
+            val idx = messages.indexOfFirst { it.id == messageId }
+            if (idx != -1) {
+                val msg = messages[idx]
+                if (msg.sender == username) {
+                    val updatedList = messages.toMutableList()
+                    updatedList.removeAt(idx)
+                    saveMessages(file, updatedList)
+                    return true
+                }
             }
         }
     }
@@ -3934,28 +3944,32 @@ fun reactMessageInFiles(teamNumber: Int, messageId: String, emoji: String, usern
     val myDmFiles = dmHistoryFileNames(UserSession(userId = "", username = username, teamNumber = teamNumber, role = role, program = program))
     val userFiles = userDir.listFiles() ?: emptyArray()
     for (file in userFiles.filter { it.name in myDmFiles }) {
-        val messages = loadMessages(file)
-        val idx = messages.indexOfFirst { it.id == messageId }
-        if (idx != -1) {
-            val (updatedMsg, summary) = updateReactionList(messages, idx)
-            val list = messages.toMutableList()
-            list[idx] = updatedMsg
-            saveMessages(file, list)
-            return summary
+        synchronized(chatFileLock) {
+            val messages = loadMessages(file)
+            val idx = messages.indexOfFirst { it.id == messageId }
+            if (idx != -1) {
+                val (updatedMsg, summary) = updateReactionList(messages, idx)
+                val list = messages.toMutableList()
+                list[idx] = updatedMsg
+                saveMessages(file, list)
+                return summary
+            }
         }
     }
 
     val groupDir = chatFile("instance/chat/groups/$program/$teamNumber")
     val groupFiles = groupDir.listFiles() ?: emptyArray()
     for (file in groupFiles.filter { it.name.endsWith("_chat_history.json") && canAccessGroupHistoryFile(groupDir, it, username, role) }) {
-        val messages = loadMessages(file)
-        val idx = messages.indexOfFirst { it.id == messageId }
-        if (idx != -1) {
-            val (updatedMsg, summary) = updateReactionList(messages, idx)
-            val list = messages.toMutableList()
-            list[idx] = updatedMsg
-            saveMessages(file, list)
-            return summary
+        synchronized(chatFileLock) {
+            val messages = loadMessages(file)
+            val idx = messages.indexOfFirst { it.id == messageId }
+            if (idx != -1) {
+                val (updatedMsg, summary) = updateReactionList(messages, idx)
+                val list = messages.toMutableList()
+                list[idx] = updatedMsg
+                saveMessages(file, list)
+                return summary
+            }
         }
     }
     return null

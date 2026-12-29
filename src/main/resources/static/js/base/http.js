@@ -617,13 +617,17 @@ async function requestInner(path, options = {}) {
     // the wait for a reply counts as stalled. Otherwise it would time out on every retry and never arrive.
     const firstResponseMs = idleMs + Math.round((bodyBytes / SLOW_UPLOAD_BYTES_PER_SEC) * 1000);
     const priority = options.priority !== undefined ? options.priority : priorityFor(method, path);
-    const send = (init) => schedule(priority, () => fetchWithProgress(path, init, idleMs, options.signal, firstResponseMs));
+    const sendNow = (init) => fetchWithProgress(path, init, idleMs, options.signal, firstResponseMs);
+    // A keepalive request may be the last thing a closing page does, so it can't wait for its turn.
+    const send = (init) => options.keepalive ? sendNow(init) : schedule(priority, () => sendNow(init));
 
     const opts = {
         method: method,
         headers: options.headers || {},
         credentials: "same-origin"
     };
+    // Lets the browser finish sending it after the page is closed.
+    if (options.keepalive) opts.keepalive = true;
     opts.headers["X-Requested-With"] = "XMLHttpRequest";
     // Lets the load profiler tell a page updating itself from someone using the site.
     if (isQuietRefresh()) opts.headers["X-Live-Refresh"] = "1";

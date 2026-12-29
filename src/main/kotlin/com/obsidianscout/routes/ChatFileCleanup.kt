@@ -23,12 +23,11 @@ object ChatFileCleanup {
     /** How many messages are older than [cutoff]; also deletes them unless [dryRun]. Messages without a readable time are kept. */
     fun removeOlderThan(cutoff: Instant, dryRun: Boolean = false): Long {
         var removed = 0L
-        for (kind in listOf("users", "groups")) for (file in teamDirs(kind).flatMap(::histories)) {
+        for (kind in listOf("users", "groups")) for (file in teamDirs(kind).flatMap(::histories)) synchronized(chatFileLock) {
             val messages = loadMessages(file)
             val kept = messages.filterNot { m -> runCatching { Instant.parse(m.timestamp) }.getOrNull()?.isBefore(cutoff) == true }
-            if (kept.size == messages.size) continue
             removed += messages.size - kept.size
-            if (dryRun) continue
+            if (dryRun || kept.size == messages.size) return@synchronized
             if (kept.isEmpty() && kind == "users") delete(file) else saveMessages(file, kept)
         }
         return removed
@@ -38,7 +37,7 @@ object ChatFileCleanup {
      * Removes the people with these account [ids]: their direct conversations as a whole, and their messages, reactions
      * and membership in groups. [username] finds messages in [program] team [team] from before messages had account ids.
      */
-    fun forget(ids: Set<String>, username: String? = null, program: String? = null, team: Int? = null) {
+    fun forget(ids: Set<String>, username: String? = null, program: String? = null, team: Int? = null): Unit = synchronized(chatFileLock) {
         if (ids.isEmpty()) return
         val dirs = (teamDirs("users") + teamDirs("groups")).groupBy { it.parentFile.name to it.name }
         for ((key, places) in dirs) {

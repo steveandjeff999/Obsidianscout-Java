@@ -112,4 +112,66 @@ class LocalSingleNodeTest {
             source.delete()
         }
     }
+
+    @Test
+    fun `a stopped database is started again until the app stops it`() {
+        val javaExe = ProcessHandle.current().info().command().get()
+        val starts = java.util.concurrent.atomic.AtomicInteger()
+        val port = java.net.ServerSocket(0).use { it.localPort }.coerceAtMost(65534)
+        val orchestrator = CockroachOrchestrator(AppConfig()).apply {
+            installer = {}
+            singleNodeStartTimeoutSeconds = 1
+            // Ends at once, like a database that keeps crashing.
+            launcher = { starts.incrementAndGet(); ProcessBuilder(javaExe, "-version").start() }
+        }
+        try {
+            orchestrator.startSingleNodeMonitor(20)
+            Thread.sleep(200)
+            assertEquals(0, starts.get(), "Nothing to watch before one was started")
+
+            assertFailsWith<IllegalStateException> { orchestrator.orchestrateLocalSingleNode(port, "scoutdb") }
+            orchestrator.startSingleNodeMonitor(20)
+            val deadline = System.currentTimeMillis() + 30_000
+            while (starts.get() < 3 && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertTrue(starts.get() >= 3, "Started ${starts.get()} times")
+        } finally {
+            orchestrator.stop()
+        }
+        // One start may already have been under way.
+        Thread.sleep(2500)
+        val after = starts.get()
+        Thread.sleep(1500)
+        assertEquals(after, starts.get(), "Stopped on purpose, so it stays stopped")
+    }
+
+    @Test
+    fun `a restart under way when the app stops doesn't leave a database running`() {
+        val javaExe = ProcessHandle.current().info().command().get()
+        val starts = java.util.concurrent.atomic.AtomicInteger()
+        val installs = java.util.concurrent.atomic.AtomicInteger()
+        val restarting = java.util.concurrent.CountDownLatch(1)
+        val stopped = java.util.concurrent.CountDownLatch(1)
+        val port = java.net.ServerSocket(0).use { it.localPort }.coerceAtMost(65534)
+        val orchestrator = CockroachOrchestrator(AppConfig()).apply {
+            // The monitor's restart is held here, just before it starts the process, until the app has stopped.
+            installer = {
+                if (installs.incrementAndGet() == 2) {
+                    restarting.countDown()
+                    stopped.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+            singleNodeStartTimeoutSeconds = 1
+            launcher = { starts.incrementAndGet(); ProcessBuilder(javaExe, "-version").start() }
+        }
+        try {
+            assertFailsWith<IllegalStateException> { orchestrator.orchestrateLocalSingleNode(port, "scoutdb") }
+            orchestrator.startSingleNodeMonitor(20)
+            assertTrue(restarting.await(30, java.util.concurrent.TimeUnit.SECONDS), "The monitor never tried a restart")
+        } finally {
+            orchestrator.stop()
+            stopped.countDown()
+        }
+        Thread.sleep(1000)
+        assertEquals(1, starts.get(), "Nothing may start after the app stopped")
+    }
 }

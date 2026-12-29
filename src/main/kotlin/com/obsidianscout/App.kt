@@ -931,9 +931,12 @@ fun Application.module(appConfig: AppConfig) {
                 // Mark update boot successful once startup completes
                 com.obsidianscout.utils.UpdateRecoveryManager.markBootSuccessful()
 
-                // Start replication monitoring only for multi-node autonomous clusters
+                // Replication monitoring is only for multi-node autonomous clusters; a database started for auto_start is
+                // only watched for crashes.
                 if (isAutonomousCockroach) {
                     cockroachOrchestrator?.startReplicationMonitor()
+                } else if (cockroachOrchestrator?.isProcessAlive() == true) {
+                    cockroachOrchestrator?.startSingleNodeMonitor()
                 }
                 initialized = true
             } catch (e: CancellationException) {

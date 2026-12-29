@@ -314,7 +314,8 @@ async function saveAutomation() {
             ? 0
             : (el.cap ? Math.max(0, Number(el.cap.value) || 0) : 10),
         executionMode: modeEl ? modeEl.value : "approval",
-        eventKey: el.eventKey.value.trim() || null
+        // Empty, not null: null would keep the event the automation had, and empty means the current one.
+        eventKey: el.eventKey.value.trim()
     };
     el.formError.classList.add("hidden");
     el.saveBtn.disabled = true;

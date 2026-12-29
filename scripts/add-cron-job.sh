@@ -133,6 +133,28 @@ require_crontab() {
     fi
 }
 
+# True when process $2 is the server the watchdog started in $1. A saved process ID alone proves nothing: after a crash
+# or a reboot the system may have given it to an unrelated program.
+is_server_process() {
+    kill -0 "$2" 2>/dev/null || return 1
+
+    pid_args=""
+    if [ -r "/proc/$2/cmdline" ]; then
+        pid_args=$(tr '\000' ' ' < "/proc/$2/cmdline" 2>/dev/null || true)
+    fi
+    if [ -z "$pid_args" ] && command -v ps >/dev/null 2>&1; then
+        pid_args=$(ps -p "$2" -o args= 2>/dev/null || true)
+    fi
+    case "$pid_args" in
+        *run.sh*|*obsidianscout-server*) ;;
+        *) return 1 ;;
+    esac
+
+    # Another program's run.sh runs in another folder.
+    pid_dir=$(readlink "/proc/$2/cwd" 2>/dev/null || true)
+    [ -z "$pid_dir" ] || [ "$pid_dir" = "$(CDPATH= cd -- "$1" && pwd -P)" ]
+}
+
 is_running_process() {
     lock_file="$1/.obsidianscout-cron.lock"
     pid_file="$1/logs/cron-runner.pid"
@@ -148,7 +170,7 @@ is_running_process() {
         case "$saved_pid" in
             ''|*[!0-9]*) ;;
             *)
-                if kill -0 "$saved_pid" 2>/dev/null; then
+                if is_server_process "$1" "$saved_pid"; then
                     return 0
                 fi
                 ;;
