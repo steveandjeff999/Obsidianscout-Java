@@ -7,7 +7,8 @@ import java.io.File
 
 class RedisOrchestrator(private val appConfig: AppConfig) {
     companion object {
-        private const val INSTALL_TIMEOUT_SECONDS = 600L
+        /** Killing apt partway leaves dpkg interrupted, and a slow mirror on a small board can take many minutes. */
+        private const val INSTALL_TIMEOUT_SECONDS = 1800L
         private const val NO_PACKAGE_MANAGER = 3
         /** How long a freshly launched WSL Redis gets to fail before it counts as started. */
         private const val EARLY_EXIT_WAIT_MS = 2_000L
@@ -15,27 +16,41 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         private const val MAX_LOG_BYTES = 5L * 1024 * 1024
         /** Newest stable Redis on Alpine. A pinned 7.x image can't load snapshots from an 8.x master. */
         internal const val DOCKER_IMAGE = "redis:alpine"
+        private const val SYSTEM_REDIS = "/usr/bin/redis-server"
         private const val UPGRADE_RETRY_MS = 6 * 60 * 60_000L
         private const val MIN_REDIS_MAJOR = 7
         private const val MIN_REDIS_MINOR = 4
         private const val MIN_REDIS_PATCH = 0
 
         /**
-         * Configures the official Redis APT repository on Debian/Ubuntu so `redis-server` is 7.4+ (RDB v12 compatible)
-         * instead of the older 7.0.x shipped in default distro repos, then installs/upgrades `redis-server`.
-         * Falls back to the distro repo if packages.redis.io is unreachable.
+         * Installs, upgrades or repairs `redis-server` on Debian/Ubuntu, and succeeds only if it actually runs after.
+         *
+         * - Finishes a dpkg run that was cut off (a restart mid-install); until then apt refuses to do anything.
+         * - Uses packages.redis.io, which is newer than what distros ship, but only on 4K memory pages: its arm64
+         *   build exits with "jemalloc: Unsupported system page size" on the 16K kernel of a Raspberry Pi 5.
+         * - Falls back to the distro's build, downgrading if needed, when that one is unavailable or does not run.
+         * - Replaces the repository key only with a valid one. A refused download used to leave an empty key behind.
          */
-        private const val APT_INSTALL_REDIS_SCRIPT =
+        internal const val APT_INSTALL_REDIS_SCRIPT =
             "export DEBIAN_FRONTEND=noninteractive; " +
-            "(apt-get update || true) && apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold lsb-release curl gpg ca-certificates && " +
-            "CODENAME=\$(lsb_release -cs 2>/dev/null || (. /etc/os-release && echo \"\$VERSION_CODENAME\")) && " +
-            "if [ -n \"\$CODENAME\" ] && curl -fsSL https://packages.redis.io/gpg | gpg --dearmor --yes -o /usr/share/keyrings/redis-archive-keyring.gpg; then " +
-            "chmod 644 /usr/share/keyrings/redis-archive-keyring.gpg && " +
-            "echo \"deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb \${CODENAME} main\" > /etc/apt/sources.list.d/redis.list && " +
-            "(apt-get update || true) && " +
-            "(apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold redis-server || " +
-            "apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold redis); " +
-            "else apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold redis-server; fi"
+            "KEY=/usr/share/keyrings/redis-archive-keyring.gpg; LIST=/etc/apt/sources.list.d/redis.list; " +
+            "apt_run() { apt-get -y -o DPkg::Lock::Timeout=120 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 " +
+            "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \"\$@\" </dev/null; }; " +
+            "works() { redis-server --version >/dev/null 2>&1; }; " +
+            "distro() { rm -f \"\$LIST\"; apt_run update || true; " +
+            "V=\$(apt-cache madison redis-server | awk 'NR==1{print \$3}'); " +
+            "[ -n \"\$V\" ] && apt_run install --allow-downgrades \"redis-server=\$V\" \"redis-tools=\$V\"; }; " +
+            "official() { apt_run update || true; apt_run install lsb-release curl gpg ca-certificates || return 1; " +
+            "CODENAME=\$(lsb_release -cs 2>/dev/null || (. /etc/os-release && echo \"\$VERSION_CODENAME\")); " +
+            "[ -n \"\$CODENAME\" ] || return 1; " +
+            "if curl -fsSL https://packages.redis.io/gpg -o \"\$KEY.asc\" && gpg --dearmor --yes -o \"\$KEY.new\" \"\$KEY.asc\" </dev/null; " +
+            "then chmod 644 \"\$KEY.new\"; mv -f \"\$KEY.new\" \"\$KEY\"; fi; rm -f \"\$KEY.asc\" \"\$KEY.new\"; " +
+            "[ -s \"\$KEY\" ] || return 1; " +
+            "echo \"deb [signed-by=\$KEY] https://packages.redis.io/deb \$CODENAME main\" > \"\$LIST\"; " +
+            "apt_run update || true; apt_run install redis-server || apt_run install redis; }; " +
+            "dpkg --force-confdef --force-confold --configure -a </dev/null || true; " +
+            "if [ \"\$(getconf PAGESIZE)\" = 4096 ]; then official; else distro; fi; " +
+            "works || { apt_run -f install || true; works; } || distro; works"
 
         /** Installs redis-server with whatever package manager the distro has; exits [NO_PACKAGE_MANAGER] if none. */
         private const val WSL_INSTALL_SCRIPT =
@@ -114,6 +129,8 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
     private var wslProxyIp: String? = null
     @Volatile private var lastUpgradeTarget: Triple<Int, Int, Int>? = null
     @Volatile private var lastUpgradeAttemptMs: Long = 0L
+    @Volatile private var lastRepairAttemptMs: Long = 0L
+    @Volatile private var warnedPageSize = false
     /** Set by an auto-upgrade that actually ran a package manager or docker pull (not just a version check). */
     @Volatile private var upgradeRan = false
     @Volatile var isExternalRunning: Boolean = false; private set
@@ -292,6 +309,30 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         }
     }
 
+    /** Switches the running local Redis from [oldPassword] to [newPassword]. Clients already connected stay connected. */
+    fun changePassword(port: Int, oldPassword: String, newPassword: String): Boolean = runCatching {
+        com.obsidianscout.cache.directJedis("127.0.0.1", port).use { jedis ->
+            if (oldPassword.isNotBlank()) jedis.auth(oldPassword)
+            jedis.configSet("masterauth", newPassword)
+            jedis.configSet("requirepass", newPassword)
+        }
+        true
+    }.getOrElse {
+        log.warn("[RedisOrchestrator] Changing the Redis password on port {} failed: {}", port, it.message)
+        false
+    }
+
+    /**
+     * Re-creates the WSL portproxy rule when peers can't get through it. Windows keeps these rules across reboots
+     * but may not listen on one whose Tailscale address wasn't there yet. Native and Docker Redis listen on the
+     * address themselves, so there is nothing to redo for them.
+     */
+    fun restorePeerAccess(tailscaleIp: String) {
+        if (!isWslProcess || tailscaleIp == "127.0.0.1") return
+        wslProxyIp = tailscaleIp
+        setupWindowsPortproxy(tailscaleIp, wslPort)
+    }
+
     /**
      * Deletes any RDB snapshot in [rootDir] before a launch. `--save ""` stops Redis writing one, but Redis still
      * loads `dump.rdb` at startup, and a replica writes its master's snapshot there. After the master moves to a
@@ -335,7 +376,7 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
      * Redis stopped (and vice versa), so a Redis answering on the loopback port counts too.
      */
     fun isAlive(): Boolean =
-        (process?.isAlive ?: false) || isDockerContainer || (isWslProcess && isLoopbackPortOpen(wslPort))
+        (process?.isAlive ?: false) || (isDockerContainer && isLoopbackPortOpen(activePort)) || (isWslProcess && isLoopbackPortOpen(wslPort))
 
     private fun isLoopbackPortOpen(port: Int): Boolean = port > 0 && runCatching {
         java.net.Socket().use { s ->
@@ -596,6 +637,8 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
     }
 
     private fun setupWindowsPortproxy(listenIp: String, port: Int) {
+        // Adding a rule that already exists (left over from before a reboot) does not make Windows listen again.
+        removeWindowsPortproxy(listenIp, port)
         val (code, out) = runCapture(listOf("netsh", "interface", "portproxy", "add", "v4tov4",
             "listenaddress=$listenIp", "listenport=$port",
             "connectaddress=127.0.0.1", "connectport=$port"), 10)
@@ -856,6 +899,58 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         }
     }
 
+    /** True when the packaged redis-server is there but can't run, e.g. after an upgrade this kernel can't execute. */
+    fun hasBrokenInstall(): Boolean =
+        !isWindows && File(SYSTEM_REDIS).exists() && !testBinaryExecution(SYSTEM_REDIS)
+
+    /**
+     * Reinstalls a redis-server that can't run (see [APT_INSTALL_REDIS_SCRIPT]), at most every [UPGRADE_RETRY_MS].
+     * Returns true once it runs again.
+     */
+    fun repairIfBroken(): Boolean {
+        val now = System.currentTimeMillis()
+        if (lastRepairAttemptMs != 0L && now - lastRepairAttemptMs < UPGRADE_RETRY_MS) return false
+        if (!hasBrokenInstall() || !installing.compareAndSet(false, true)) return false
+        lastRepairAttemptMs = now
+        try {
+            val output = runCapture(listOf(SYSTEM_REDIS, "--version"), 10).second.trim().take(300)
+            if (!canRunAsRoot()) {
+                log.warn("[RedisOrchestrator] {} does not run on this server ({}), and there is no passwordless sudo to repair it. Use Install Redis on the Redis Cache page.", SYSTEM_REDIS, output)
+                installProgress = "Redis on this node is broken. Install Redis here to repair it (needs the sudo password)."
+                return false
+            }
+            log.warn("[RedisOrchestrator] {} does not run on this server ({}). Reinstalling it...", SYSTEM_REDIS, output)
+            installProgress = "Repairing Redis..."
+            val (code, out) = runSudoCommand(listOf("sh", "-c", UPGRADE_SCRIPT), null)
+            runSudoCommand(listOf("sh", "-c", DISABLE_SERVICE_SCRIPT), null)
+            if (!testBinaryExecution(SYSTEM_REDIS)) {
+                installProgress = "Failed: could not repair Redis. See .redis/redis-install.log."
+                log.error("[RedisOrchestrator] Repairing Redis failed with code {}: {}", code, out.takeLast(1500))
+                return false
+            }
+            installProgress = null
+            log.info("[RedisOrchestrator] Redis repaired; {} runs again.", SYSTEM_REDIS)
+            return true
+        } catch (e: Exception) {
+            installProgress = "Failed: could not repair Redis (${e.message})."
+            log.error("[RedisOrchestrator] Repairing Redis failed: {}", e.message)
+            return false
+        } finally {
+            installing.set(false)
+        }
+    }
+
+    private fun canRunAsRoot(): Boolean =
+        System.getProperty("user.name") == "root" || probe(listOf("sudo", "-n", "true"), 5) == 0
+
+    /** Memory page size in bytes, or 4096 when it can't be read. */
+    private val pageSize: Int by lazy {
+        runCatching {
+            val p = ProcessBuilder("getconf", "PAGESIZE").start()
+            p.inputStream.bufferedReader().readText().trim().toInt()
+        }.getOrDefault(4096)
+    }
+
     private fun autoUpgradeWindows(required: Triple<Int, Int, Int>): Boolean =
         when (resolveWindowsBackend()) {
             WindowsBackend.WSL -> autoUpgradeWsl(required)
@@ -907,6 +1002,16 @@ class RedisOrchestrator(private val appConfig: AppConfig) {
         val bin = resolvedBinaryPath ?: return false
         val current = parseRedisVersion(runCapture(listOf(bin, "--version"), 10).second) ?: return false
         if (compareVersions(current, required) >= 0) return false
+
+        if (pageSize != 4096) {
+            // Only the distro's build runs here, so there is nothing newer to upgrade to.
+            if (!warnedPageSize) log.warn(
+                "[RedisOrchestrator] Local Redis {} is older than the required {}, but newer builds from packages.redis.io don't run on this kernel's {}-byte memory pages. Keeping it; this node uses the cluster's Redis without a standby replica. On a Raspberry Pi 5, kernel=kernel8.img in /boot/firmware/config.txt switches to 4096.",
+                formatVersion(current), formatVersion(required), pageSize
+            )
+            warnedPageSize = true
+            return false
+        }
 
         val from = formatVersion(current)
         val isRoot = System.getProperty("user.name") == "root"
